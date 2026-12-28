@@ -219,6 +219,7 @@ namespace CapFrameX.Test.Localization
 
         [TestMethod]
         [DataRow("es", "listo para capturar...")]
+        [DataRow("pt", "pronto para capturar...")]
         [DataRow("ru", "готов к захвату...")]
         [DataRow("de", "bereit zur Aufnahme...")]
         public void CaptureStatus_KeepsTheQuotedGameNameUntranslated(string language, string readyToCapture)
@@ -240,6 +241,7 @@ namespace CapFrameX.Test.Localization
         [TestMethod]
         [DataRow("de", "Temperatur (°C)")]
         [DataRow("es", "Temperatura (°C)")]
+        [DataRow("pt", "Temperatura (°C)")]
         public void StorageDescription_TranslatesTheMetricAndPreservesTheDeviceName(
             string language, string translatedMetric)
         {
@@ -335,8 +337,26 @@ namespace CapFrameX.Test.Localization
                 Assert.AreEqual(pair.Value, CxLang.Instance.TranslateOverlay(pair.Key), pair.Key);
         }
 
+        // Portuguese puts the device last, so these names need a rule of their own.
+        [TestMethod]
+        [DataRow("GPU Board Power", "Potência da placa GPU")]
+        [DataRow("GPU Memory Controller", "Controlador de memória GPU")]
+        [DataRow("GPU Memory Temperature Spread", "Variação de temperatura memória GPU")]
+        [DataRow("GPU Power Supply", "Fonte de alimentação GPU")]
+        [DataRow("Display 2 Resolution", "Resolução da tela 2")]
+        [DataRow("Chassis Fan #1", "Ventoinha do gabinete #1")]
+        [DataRow("System Fan #1", "Ventoinha do sistema #1")]
+        [DataRow("Power Fan", "Ventoinha da fonte")]
+        [DataRow("Pump Fan", "Ventoinha da bomba")]
+        public void PortugueseSensorNames_AreTranslatedAsAWhole(string name, string expected)
+        {
+            CxLang.Instance.SetOverlayLanguage("pt");
+            Assert.AreEqual(expected, CxLang.Instance.TranslateOverlay(name));
+        }
+
         [TestMethod]
         [DataRow("es", "ms")]
+        [DataRow("pt", "ms")]
         [DataRow("ru", "мс")]
         [DataRow("de", "ms")]
         public void OverlayUnits_KeepTheirLowerCaseStart(string language, string milliseconds)
@@ -355,6 +375,7 @@ namespace CapFrameX.Test.Localization
         // the "overlay" entries of its English labels. Both must read the same.
         [TestMethod]
         [DataRow("es")]
+        [DataRow("pt")]
         [DataRow("ru")]
         [DataRow("de")]
         public void HookStatus_ReadsTheSameOnTheOverlayAsInTheStatusBar(string language)

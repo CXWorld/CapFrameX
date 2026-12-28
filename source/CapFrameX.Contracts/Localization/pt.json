@@ -1,0 +1,2979 @@
+{
+  // =========================================================================
+  // CapFrameX Localization Catalog (Brazilian Portuguese)
+  // To translate CapFrameX into a new language:
+  // 1. Copy this file and name it using your ISO language code (e.g. es.json).
+  // 2. Set "name" to your native language name (e.g. "Español") and "culture" (e.g. "es-ES").
+  // 3. Translate "strings" (UI), "overlay" (OSD labels), and "phrases" (OSD sensors).
+  // All Localization/*.json files are automatically embedded on build.
+  // =========================================================================
+  "name": "Português (Brasil)",
+  "culture": "pt-BR",
+  "strings": {
+    "OverlayDesignError_LayoutDimensions": "O layout de origem da predefinição tem escala ou dimensões de grade inválidas.",
+    "OverlayDesignError_GroupLayout": "O grupo de sensores da predefinição não tem um layout nativo para seus membros.",
+    "OverlayDesignError_GroupWidth": "O grupo de sensores não tem largura interna utilizável.",
+    "OverlayDesignError_GroupBars": "O grupo de sensores tem dimensões de barra inválidas.",
+    "OverlayDesignError_GroupHeight": "O grupo de sensores precisa de mais altura. Alargue o bloco ou aumente o número de colunas.",
+    "OverlayDesignError_ChannelSecurity": "Não foi possível criar o descritor de segurança do canal de design.",
+    "OverlayDesignError_ChannelCreate": "Não foi possível criar o canal de design do overlay.",
+    "OverlayDesignError_ChannelMap": "Não foi possível mapear o canal de design do overlay.",
+    "OverlayDesignError_ChannelJson": "O JSON do canal de design não pode estar vazio nem conter NUL.",
+    "OverlayDesignError_ChannelSize": "O JSON do canal de design excede o limite de 1 MiB em UTF-8.",
+    "OverlayDesignStatus_RendererRejected": "O renderizador sem hook rejeitou o design salvo. O overlay anterior continua ativo.",
+    "OverlayDesignStatus_InGame": "No jogo",
+    "OverlayDesignStatus_HookFree": "Sem hook",
+    "OverlayDesignStatus_Off": "Renderizador desativado",
+    "OverlayEditor_Title": "CapFrameX · Editor do overlay de blocos",
+    "OverlayEditor_Profile": "Perfil de blocos",
+    "OverlayEditor_ProfileHint": "Perfis de blocos salvos. O perfil escolhido no editor será restaurado na próxima vez.",
+    "OverlayEditor_New": "Novo",
+    "OverlayEditor_Duplicate": "Duplicar",
+    "OverlayEditor_Rename": "Renomear",
+    "OverlayEditor_Delete": "Excluir",
+    "OverlayEditor_Save": "Salvar",
+    "OverlayEditor_Discard": "Descartar",
+    "OverlayEditor_Cancel": "Cancelar",
+    "OverlayEditor_SaveHint": "Salvar este design (Ctrl+S)",
+    "OverlayEditor_Use": "Usar overlay de blocos",
+    "OverlayEditor_UseHint": "Mostrar este perfil de blocos salvo com o renderizador do CapFrameX selecionado.",
+    "OverlayEditor_Import": "Importar…",
+    "OverlayEditor_ImportHint": "Importar um design do CapFrameX como novo perfil",
+    "OverlayEditor_Export": "Exportar…",
+    "OverlayEditor_ExportHint": "Exportar o design atual como JSON",
+    "OverlayEditor_Merge": "Mesclar…",
+    "OverlayEditor_MergeHint": "Adicionar a este design blocos ou contêineres de outro perfil",
+    "OverlayEditor_MergeTitle": "Mesclar perfil",
+    "OverlayEditor_MergeMessage": "Os blocos escolhidos são adicionados abaixo dos blocos de “{0}” e mantêm a disposição, as cores e os tamanhos. Valem a escala, a fonte, o raio dos cantos e a opacidade dos blocos de “{0}”. Nada é salvo até você salvar o perfil.",
+    "OverlayEditor_MergeSource": "Perfil",
+    "OverlayEditor_MergeTiles": "Blocos e contêineres a adicionar",
+    "OverlayEditor_MergeAll": "Todos",
+    "OverlayEditor_MergeContainerItem": "{0} · {1} elementos",
+    "OverlayEditor_MergeUnreadable": "Não é possível mesclar este perfil: {0}",
+    "OverlayEditor_MergeConfirm": "Mesclar",
+    "OverlayEditor_Loading": "Carregando perfis de blocos salvos…",
+    "OverlayEditor_SourceHelp": "Escolha uma predefinição e depois selecione um bloco para editar a fonte de dados e a aparência dele.",
+    "OverlayEditor_RefreshSources": "Atualizar fontes de dados",
+    "OverlayEditor_RefreshSourcesHint": "Procurar novamente todos os sensores de hardware disponíveis no CapFrameX.",
+    "OverlayEditor_DemoSources": "Prévia de demonstração. Conecte a telemetria do CapFrameX para selecionar fontes de hardware.",
+    "OverlayEditor_DiscoveringSources": "Procurando fontes de telemetria do CapFrameX…",
+    "OverlayEditor_SourcesReady": "{0} fontes de dados · Valores do overlay e telemetria de hardware · Leituras ausentes aparecem como —",
+    "OverlayEditor_SourcesFailed": "Não foi possível atualizar as fontes de dados: {0}",
+    "OverlayEditor_TelemetryStopped": "A telemetria ao vivo parou: {0}",
+    "OverlayEditor_PreviewUnavailable": "A prévia ao vivo não está disponível: {0}",
+    "OverlayEditor_RowsFailed": "Não foi possível atualizar as linhas clássicas: {0}",
+    "OverlayEditor_RuntimeRefreshFailed": "Não foi possível atualizar o design salvo no overlay. {0}",
+    "OverlayEditor_LoadFailed": "Não foi possível carregar os designs salvos. {0}",
+    "OverlayEditor_LibraryUnavailable": "A biblioteca de perfis não está disponível. {0}",
+    "OverlayEditor_ReadOnlyLibrary": "Biblioteca de perfis indisponível · O editor está em modo somente leitura. Os arquivos existentes foram preservados.",
+    "OverlayEditor_DesignLoadFailed": "Não foi possível carregar este design. O editor está em modo somente leitura; reabra-o para tentar novamente. {0}",
+    "OverlayEditor_RtssHint": "O RTSS usa o overlay de linhas. Selecione No jogo ou Sem hook nas opções do overlay para ativar o overlay de blocos.",
+    "OverlayEditor_DesignUnavailable": "Design indisponível · Os perfis salvos foram preservados.",
+    "OverlayEditor_UnsavedText": "Texto não salvo · Pressione Enter ou saia do campo para aplicar. Ctrl+S para salvar.",
+    "OverlayEditor_InvalidChanges": "Alterações não salvas · Corrija os valores destacados antes de salvar.",
+    "OverlayEditor_UnsavedChanges": "Alterações não salvas · Ctrl+S para salvar.",
+    "OverlayEditor_Saved": "Salvo · Este design será reaberto na próxima vez.",
+    "OverlayEditor_ShownThisProfile": "Este perfil",
+    "OverlayEditor_RtssInactive": "RTSS: o overlay de blocos está desativado. Selecione No jogo ou Sem hook para ativar um design.",
+    "OverlayEditor_SaveChangesTitle": "Salvar alterações?",
+    "OverlayEditor_SaveChangesMessage": "“{0}” tem alterações não salvas. Salvar antes de continuar?",
+    "OverlayEditor_SaveInvalidMessage": "“{0}” tem alterações não salvas. Alguns valores são inválidos. Cancele para corrigi-los ou descarte as alterações.",
+    "OverlayEditor_ChooseName": "Escolha um nome para este design.",
+    "OverlayEditor_NameLimit": "Use no máximo {0} caracteres.",
+    "OverlayEditor_NameExists": "Já existe um design com este nome.",
+    "OverlayEditor_NewDesign": "Novo design",
+    "OverlayEditor_DuplicateDesign": "Duplicar design",
+    "OverlayEditor_CopyName": "{0} (cópia)",
+    "OverlayEditor_RenameDesign": "Renomear design",
+    "OverlayEditor_DeleteTitle": "Excluir design?",
+    "OverlayEditor_DeleteMessage": "Excluir “{0}” dos seus designs salvos?",
+    "OverlayEditor_DeleteDirtyMessage": "Excluir “{0}” dos seus designs salvos? As alterações não salvas dele também serão descartadas.",
+    "OverlayEditor_FileFilter": "Design de overlay do CapFrameX (*.json)|*.json",
+    "OverlayEditor_ImportDesign": "Importar design",
+    "OverlayEditor_ImportGeneric": "Este design não cita nenhum hardware; ele lê os sensores deste PC.",
+    "OverlayEditor_ImportAdapted": "Adaptado a este PC: {0}.",
+    "OverlayEditor_ImportSameHardware": "Este PC tem o hardware para o qual o design foi feito.",
+    "OverlayEditor_ImportUnmapped": "Os sensores deste PC ainda não são conhecidos; o design é importado sem alterações.",
+    "OverlayEditor_ImportUnresolved": "{0} leituras não têm um sensor correspondente aqui e ficam vazias: {1}",
+    "OverlayEditor_ImportIssue_NoMatchingDevice": "nenhum dispositivo do mesmo tipo e fabricante",
+    "OverlayEditor_ImportIssue_AmbiguousDevice": "vários dispositivos correspondentes",
+    "OverlayEditor_ImportIssue_MissingCoreType": "tipo de núcleo ausente",
+    "OverlayEditor_ImportIssue_MissingReading": "sensor ausente",
+    "OverlayEditor_ImportIssue_UnknownDevice": "dispositivo desconhecido",
+    "OverlayEditor_ImportUntitledTile": "bloco sem título",
+    "OverlayEditor_NameHint": "Nome do design (1 a 80 caracteres)",
+    "OverlayEditor_EnterName": "Digite um nome para o design.",
+    "OverlayDesignStatus_Row": "Overlay de linhas",
+    "OverlayDesignStatus_Tile": "Overlay de blocos: {0}",
+    "OverlayDesignStatus_Deleted": "O design de blocos ativo foi excluído. O overlay de linhas foi restaurado.",
+    "OverlayDesignStatus_LoadFailedRows": "Não foi possível carregar os designs salvos; {0}. {1}",
+    "OverlayDesignStatus_LoadFailedActive": "Não foi possível carregar os designs salvos; o último design carregado continua ativo. {0}",
+    "OverlayDesignStatus_PublishFailed": "Não foi possível publicar o design salvo. O overlay de linhas continua disponível. {0}",
+    "OverlayDesignStatus_StreamStopped": "O fluxo de telemetria do design salvo parou. {0}",
+    "OverlayDesignStatus_StartersRecovered": "Os designs iniciais não foram adicionados porque a biblioteca de designs salvos está sendo recuperada. Primeiro salve a biblioteca recuperada.",
+    "OverlayDesignStatus_StartersFailed": "Não foi possível adicionar os designs iniciais. Os designs já salvos foram preservados. {0}",
+    "OverlayDesignStatus_Recovered": "A biblioteca de perfis do overlay foi recuperada do backup anterior. O arquivo danificado será mantido quando você salvar.",
+    "OverlayDesignError_ConfigureFirst": "Configure a biblioteca de perfis antes de carregar o editor.",
+    "OverlayDesignError_ProfileGone": "Este perfil de blocos salvo não existe mais. Atualize a lista de perfis e selecione outro.",
+    "OverlayDesignError_InvalidValues": "Corrija os valores inválidos do design antes de salvar ou descarte as alterações.",
+    "OverlayDesignError_ChangedElsewhere": "O perfil em edição foi alterado ou excluído em outro lugar. Suas edições continuam abertas; cancele para continuar editando ou descarte-as ao abrir outro perfil.",
+    "OverlayDesignError_ImportSize": "O arquivo de design excede 1 MB.",
+    "OverlayDesignError_Rtss": "O RTSS usa o overlay de linhas. Selecione No jogo ou Sem hook antes de ativar um design de blocos.",
+    "OverlayDesignError_ConfigurationFolder": "É necessária uma pasta de configuração.",
+    "OverlayDesignError_ProfileMissing": "O perfil do overlay não existe mais.",
+    "OverlayDesignError_ProfileLimit": "A biblioteca pode conter no máximo {0} perfis.",
+    "OverlayDesignError_KeepProfile": "Mantenha pelo menos um perfil do overlay. Crie outro antes de excluir este.",
+    "OverlayDesignError_LibraryMissing": "A biblioteca de perfis não foi encontrada.",
+    "OverlayDesignError_DamagedNoBackup": "A biblioteca de perfis do overlay está danificada e não há backup disponível. O arquivo original foi mantido.",
+    "OverlayDesignError_DamagedBackup": "A biblioteca de perfis do overlay e o backup dela estão danificados. Os dois arquivos foram mantidos.",
+    "OverlayDesignError_NewerLibrary": "Esta biblioteca de perfis foi salva por uma versão mais recente do CapFrameX.",
+    "OverlayDesignError_InvalidLibrary": "A versão ou o número de perfis da biblioteca é inválido.",
+    "OverlayDesignError_EmptyProfile": "A biblioteca contém um perfil vazio.",
+    "OverlayDesignError_DuplicateProfiles": "A biblioteca contém identificadores ou nomes de perfil duplicados.",
+    "OverlayDesignError_ModifiedDate": "Um perfil tem uma data de modificação inválida.",
+    "OverlayDesignError_SelectedMissing": "O perfil do overlay selecionado não está na biblioteca.",
+    "OverlayDesignError_LibraryTooLarge": "A biblioteca de perfis do overlay é grande demais. Primeiro exporte e remova os perfis não usados.",
+    "OverlayDesignError_ConcurrentChange": "A biblioteca de perfis do overlay foi alterada em outra janela. Reabra o editor antes de salvar; suas edições atuais não foram descartadas.",
+    "OverlayDesignError_NameExists": "Já existe um perfil do overlay com este nome.",
+    "OverlayDesignError_NameInvalid": "Use um nome de perfil com 1 a {0} caracteres, sem barras nem caracteres de controle.",
+    "OverlayDesignError_IdInvalid": "O identificador do perfil do overlay é inválido.",
+    "OverlayDesignError_DesignSize": "O design do overlay está vazio ou excede o limite de 1 MiB.",
+    "OverlayDesignError_LibrarySize": "A biblioteca de perfis do overlay excede o limite de 16 MiB.",
+    "OverlayDesignError_SessionInitialized": "A sessão de perfis do overlay já foi inicializada.",
+    "OverlayDesignError_SessionMissing": "Primeiro inicialize a sessão de perfis do overlay.",
+    "OverlayDesignError_StarterMissing": "Falta um design integrado do overlay de blocos: {0}",
+    "OverlayDesignError_NodeLimit": "Um design do overlay excede o limite de 512 nós ou 32 níveis.",
+    "OverlayDesignError_WidgetType": "Um widget do overlay não tem tipo.",
+    "OverlayDesignError_TelemetryKey": "Um widget do overlay tem uma chave de telemetria inválida.",
+    "OverlayDesignError_ChildInvalid": "Um widget do overlay contém um elemento filho inválido.",
+    "OverlayDesignError_ChildrenArray": "Os elementos filhos de um widget do overlay precisam ser uma matriz (array).",
+    "OverlayDesignError_SavedSize": "O design do overlay salvo está vazio ou excede o limite de 1 MiB.",
+    "OverlayDesignError_TrailingContent": "Há conteúdo inesperado depois do design do overlay salvo.",
+    "OverlayDesignError_SceneVersion": "O design do overlay salvo tem uma versão incompatível ou não tem uma cena nativa.",
+    "OverlayDesignError_TelemetryCapacity": "As leituras selecionadas excedem a capacidade do canal de telemetria.",
+    "OverlayDesignError_StreamStart": "Não foi possível iniciar o fluxo de telemetria.",
+    "OverlayView_OverlayMode": "Modo do overlay",
+    "OverlayDesigns_Tab": "Overlay de blocos",
+    "OverlayDesigns_Title": "Overlay de blocos",
+    "OverlayDesigns_Description": "Organize blocos de telemetria e um overlay de linhas vinculado em uma grade configurável e veja a prévia com o renderizador do CapFrameX.",
+    "OverlayDesigns_Open": "Abrir editor de blocos",
+    "OverlayDesigns_Refresh": "Atualizar perfis",
+    "OverlayDesigns_Empty": "Crie e salve um overlay de blocos no editor para selecioná-lo aqui.",
+    "OverlayDesigns_Saved": "Perfis de blocos salvos",
+    "OverlayDesignStarter_SlickVerticalPanel": "Painel de vidro fosco para um canto da tela, com todas as leituras de relance: FPS atual com média, 1% low e 0.1% low; nome, carga, clock, potência, temperatura e memória da GPU e da CPU; o gráfico de frametime com a API gráfica; e a versão do driver.",
+    "OverlayDesignStarter_SlickWide3Rows": "Todas as leituras em três linhas, em uma barra larga de vidro fosco para a borda superior ou inferior da tela: FPS com média e lows, GPU e CPU lado a lado, o gráfico de frametime com a API gráfica e a versão do driver.",
+    "OverlayDesignStarter_SlickCompact2x2": "Todas as leituras em pouco espaço: FPS com média e lows, o gráfico de frametime com a API gráfica e a versão do driver, e as leituras da GPU e da CPU em um painel de vidro fosco com quatro campos.",
+    "OverlayDesignStarter_SlickSingleLine": "Faixa minimalista de vidro fosco de um lado ao outro da tela: FPS com média e lows, leituras da GPU e da CPU, o gráfico de frametime, a API gráfica e a versão do driver. Cabe em telas com pelo menos 1920 pixels de largura.",
+    "OverlayDesignStarter_SlickCredit": "Adaptado do Slick Overlay para RivaTuner Statistics Server, de HeyOkay. Layouts, ícones e gráficos dos painéis © 2026 HeyOkay, usados sob a licença MIT.",
+    "OverlayDesignStarter_SlickNotes": "O original usa a fonte Adderley Bold; esta versão usa a Bahnschrift, que vem com o Windows. Como o original, ele identifica a CPU e a GPU apenas pelo modelo, como i5-14600K ou RTX 5070 Ti; um nome que ainda seja longo demais pode ser trocado em Nomes de hardware personalizados, nas opções.",
+    "OverlayDesignLink_SlickOverlay": "Slick Overlay no GitHub",
+    "OverlayDesignLink_SlickOverlayAuthor": "HeyOkay no GitHub",
+    "OverlayDesignLink_SlickOverlayLicense": "Licença MIT",
+    "OverlayDesignStarter_Greenline": "Painel largo sob um cabeçalho verde com o nome da GPU instalada: carga, temperatura, clock, potência e memória da GPU e da CPU em duas linhas; abaixo, o FPS atual entre o 1% low e a média, o frametime e um gráfico de frametime.",
+    "OverlayDesignStarter_GreenlineCredit": "Recriado a partir do overlay que o canal do YouTube Geralt Benchmarks desenhou para seus benchmarks de GPU.",
+    "OverlayDesignLink_GeraltBenchmarks": "Geralt Benchmarks no YouTube",
+    "OverlayDesigns_Edit": "Abrir no editor",
+    "OverlayDesigns_Show": "Mostrar no overlay",
+    "OverlayDesigns_Delete": "Excluir",
+    "OverlayDesigns_DeleteTitle": "Excluir perfil de blocos?",
+    "OverlayDesigns_DeleteMessage": "Excluir “{0}” dos perfis de blocos salvos?",
+    "OverlayDesigns_DeleteActiveNote": "O overlay voltará a ser o overlay de linhas.",
+    "OverlayDesigns_Cancel": "Cancelar",
+    "OverlayDesigns_KeepOneProfile": "Mantenha pelo menos um perfil de blocos salvo.",
+    "OverlayDesigns_Classic": "Usar overlay de linhas",
+    "OverlayDesigns_Output": "Saída do overlay de blocos",
+    "OverlayDesigns_OutputHelp": "Os modos No jogo e Sem hook são compatíveis com o overlay de linhas e com o overlay de blocos. Escolha acima um perfil de blocos salvo para usá-lo.",
+    "OverlayDesigns_RendererHint": "Usar o perfil de blocos selecionado com o renderizador atual, No jogo ou Sem hook.",
+    "OverlayDesigns_InGame": "Overlay no jogo",
+    "OverlayDesigns_HookFree": "Overlay sem hook",
+    "OverlayDesigns_Visible": "Overlay visível",
+    "OverlayDesigns_Shown": "Mostrado no overlay",
+    "OverlayDesigns_ShownBadge": "No overlay",
+
+    // =========================================================================
+    // AGGREGATION VIEW - Merging and averaging multiple benchmark sessions
+    // =========================================================================
+    "AggregationViewModel_ErrorWhileCalculatingResult": "Erro ao calcular o resultado. Tente novamente.",
+    "AggregationViewModel_OutlierToolTip01": "Outlier: mais de {0}% distante da mediana de todos os itens ({1})",
+    "AggregationViewModel_LeftOut01": "Não adicionado: {0}. A tabela contém capturas de {1}, e só é possível agregar capturas do mesmo jogo ou aplicativo.",
+    "AggregationView_Aggregate": "Agregar",
+    "AggregationView_AggregateAllEntries": "Agregar todos os itens",
+    "AggregationView_AggregateExcludingOutliers": "Agregar sem os outliers",
+    "AggregationView_AggregateIncludingOutliers": "Agregar\ncom os outliers",
+    "AggregationView_AggregationSettings": "Configurações de agregação",
+    "AggregationView_AggregationTable": "Tabela de agregação",
+    "AggregationView_Average": "Média",
+    "AggregationView_Date": "Data",
+    "AggregationView_DropItemsHereOrDouble": "Arraste itens para cá ou clique duas vezes neles na lista de capturas para agregá-los manualmente.\n\nPara a agregação automática durante os benchmarks, use as configurações da página de captura.",
+    "AggregationView_Game": "Jogo",
+    "AggregationView_MetricUsedToDetermineOutliers": "Métrica usada para identificar os outliers",
+    "AggregationView_OnlyUseEntiresThatAre": "Agregar apenas os itens que não são outliers",
+    "AggregationView_OutlierMetric": "Métrica de outlier",
+    "AggregationView_OutlierPercentage": "Porcentagem de outlier",
+    "AggregationView_RemoveAllEntries": "Remover todos os itens",
+    "AggregationView_SecondMetric": "Segunda métrica",
+    "AggregationView_SecondMetricShownInAggregation": "Segunda métrica mostrada na tabela de agregação",
+    "AggregationView_ThePercentageTheFPSOf": "Diferença máxima, em porcentagem, entre o FPS de um item e a mediana de todos; acima dela, o item é considerado um outlier",
+    "AggregationView_ThirdMetric": "Terceira métrica",
+    "AggregationView_ThirdMetricShownInAggregation": "Terceira métrica mostrada na tabela de agregação",
+    "AggregationView_Time": "Hora",
+    "AggregationView_UseAllEntriesForAggregation": "Agregar todos os itens, mesmo os outliers",
+
+    // =========================================================================
+    // APPLICATION SHELL & GENERAL DIALOGS
+    // =========================================================================
+    "AppHelper_ThereIsAlreadyAnInstance": "O CapFrameX já está em execução...",
+    "Appxaml_AnUnexpectedErrorOccuredDo": "Ocorreu um erro inesperado. Deseja enviar o log do CapFrameX para uma análise mais detalhada?",
+    "Appxaml_EtwSessionConflictDetected": "Conflito de sessão ETW detectado",
+    "Appxaml_FatalError": "Erro fatal",
+    "Appxaml_FrameViewEtwSessionDetected": "Sessão ETW do FrameViewService detectada.\n\nO NVIDIA FrameView SDK está executando uma sessão de rastreamento ETW que pode entrar em conflito com o PresentMon. Se o CapFrameX não mostrar as métricas de desempenho durante a captura, considere desinstalar o NVIDIA FrameView SDK.\n\nClique em 'Sim' para continuar e mostrar este aviso novamente na próxima vez.\nClique em 'Não' para continuar e nunca mais mostrar este aviso.",
+    "Appxaml_InstallOlderVersion01": "A instalação do CapFrameX {0} está pendente. Ela é mais antiga que a versão em execução, {1}.\n\nInstalar a versão mais antiga agora? Escolha Não se você não a selecionou na janela de atualização do CapFrameX.",
+    "Appxaml_InstallOlderVersionTitle": "Instalar uma versão mais antiga",
+    "Appxaml_InstallUnverifiedVersion01": "A instalação do CapFrameX {0} está pendente. É um pacote MSI, cuja versão o CapFrameX não consegue verificar. A versão em execução é a {1}.\n\nInstalar agora? Escolha Não se você não iniciou esta atualização na janela de atualização do CapFrameX.",
+    "Appxaml_InstallUnverifiedVersionTitle": "Instalar um pacote de atualização",
+    "Appxaml_LogFolderUnavailable01": "O CapFrameX não consegue usar a pasta de logs:\n{0}\n\n{1}\n\nVerifique se a unidade existe e se é possível gravar na pasta. Na versão portátil, \"logs\" em portable.json define essa pasta. O CapFrameX será fechado agora.",
+    "Appxaml_LogFolderUnavailableTitle": "Pasta de logs indisponível",
+    "Appxaml_PortableConfigInvalid01": "O CapFrameX não consegue ler a configuração portátil:\n{0}\n\n{1}\n\nCorrija o arquivo e inicie o CapFrameX novamente. Os caminhos precisam de barras invertidas duplas (D:\\\\Captures) ou barras normais (D:/Captures). O CapFrameX será fechado agora para não usar as configurações de uma versão instalada.",
+    "Appxaml_PortableConfigInvalidTitle": "portable.json não é válido",
+    "Appxaml_SettingsDamaged0": "O CapFrameX não conseguiu ler o arquivo de configurações e por isso iniciou com as configurações padrão.\n\nSuas capturas continuam lá. Se não aparecerem na lista, escolha novamente a pasta delas.\n\nO arquivo danificado foi guardado aqui:\n{0}",
+    "Appxaml_SettingsDamagedTitle": "Configurações redefinidas",
+    "Appxaml_SettingsNotSavedInstalled0": "O CapFrameX não consegue salvar as configurações nesta pasta:\n{0}\n\nVerifique se a pasta existe e se nenhum programa de segurança bloqueia o CapFrameX, por exemplo o Acesso a pastas controladas da Segurança do Windows.\n\nAté lá, as configurações alteradas serão perdidas ao fechar o CapFrameX.",
+    "Appxaml_SettingsNotSavedPortable0": "O CapFrameX não consegue salvar as configurações nesta pasta:\n{0}\n\nProvavelmente um programa de segurança bloqueia a pasta, por exemplo o Acesso a pastas controladas da Segurança do Windows. Permita o CapFrameX nele ou mova a pasta do CapFrameX para outro lugar, por exemplo C:\\CapFrameX.\n\nAté lá, as configurações alteradas serão perdidas ao fechar o CapFrameX.",
+    "Appxaml_SettingsNotSavedTitle": "Configurações não salvas",
+    "Appxaml_SettingsUnreadable01": "O CapFrameX não consegue ler as configurações nesta pasta:\n{0}\n\n{1}\n\nFeche outros programas que possam estar usando o arquivo e inicie o CapFrameX novamente.",
+    "Appxaml_SettingsUnreadableTitle": "Não é possível ler as configurações",
+    "Appxaml_TemporaryFolderStart0": "O CapFrameX foi iniciado de uma pasta temporária:\n{0}\n\nProgramas de compactação e o Windows excluem essas pastas, mesmo com o CapFrameX em execução. As configurações e as capturas seriam perdidas.\n\nExtraia o arquivo compactado para uma pasta própria, por exemplo C:\\CapFrameX, e inicie o CapFrameX a partir dela. O CapFrameX será fechado agora.",
+    "Appxaml_TemporaryFolderTitle": "Iniciado de uma pasta temporária",
+    "Appxaml_YourReportIdIs0": "O ID do seu relatório é {0}.\nInclua esse ID ao pedir suporte. Mais informações em https://www.capframex.com/support.",
+
+    // =========================================================================
+    // BENCHLAB - Power unit label
+    // =========================================================================
+    "BenchlabMetricsManager_W": "W",
+
+    // =========================================================================
+    // CAPTURE VIEW - Benchmark recording triggers, hotkeys, process monitoring
+    // =========================================================================
+    "CaptureViewModel_0AutoDetected": "\"{0}\" detectado automaticamente.",
+    "CaptureViewModel_0AutoSelectedFrom1Processes": "\"{0}\" selecionado automaticamente entre {1} processos.",
+    "CaptureViewModel_0Selected": "\"{0}\" selecionado.",
+    "CaptureViewModel_CaptureDurationSavedFor": "Duração da captura salva para {0} ({1}). Clique para usar a duração global.",
+    "CaptureViewModel_CaptureHotkeyDisabled": "Tecla de captura desativada.",
+    "CaptureViewModel_CaptureStartingWithDelay": "A captura começa em {0} segundos...",
+    "CaptureViewModel_CapturingInProgress": "Captura em andamento...",
+    "CaptureViewModel_CapturingInProgressSetTime": "Captura em andamento (tempo definido: {0} segundos)...",
+    "CaptureViewModel_ChangesApplyTo0Only": "As alterações valem apenas para {0}",
+    "CaptureViewModel_CreatingCaptureFile": "Criando o arquivo de captura...",
+    "CaptureViewModel_FrametimeMs": "Frametime [ms]",
+    "CaptureViewModel_Global": "Global",
+    "CaptureViewModel_GlobalCaptureDuration": "Duração global da captura",
+    "CaptureViewModel_GlobalCaptureDurationClick": "Duração global da captura. Clique para guardar uma duração própria para o jogo selecionado.",
+    "CaptureViewModel_MultipleProcessesDetected": "Vários processos detectados.",
+    "CaptureViewModel_NoLimit": "Sem limite",
+    "CaptureViewModel_Press0ToStartCapture": "Pressione \"{0}\" para iniciar a captura.",
+    "CaptureViewModel_Press0ToStartCaptureOfRunningProcess": "Pressione {0} para iniciar a captura do processo em execução.",
+    "CaptureViewModel_Press0ToStopCapture": "Pressione {0} para parar a captura.",
+    "CaptureViewModel_ProcessListClear": "A lista de processos está vazia.",
+    "CaptureViewModel_RemoteCapturingInProgress": "Captura remota em andamento...",
+    "CaptureViewModel_RemovesThisGamesCustom": " · Remove a duração própria deste jogo",
+    "CaptureViewModel_Samples": "Amostras",
+    "CaptureViewModel_SelectAProcessFirst": "Primeiro selecione um processo",
+    "CaptureViewModel_SelectOneOrMoveUnwanted": "Selecione um deles ou mova os indesejados para a lista de ignorados.",
+    "CaptureViewModel_ServiceReady": "Serviço pronto...",
+    "CaptureViewModel_StartAnyGameAndPress0": "Inicie um jogo ou aplicativo e pressione \"{0}\" para iniciar a captura.",
+    "CaptureViewModel_ThisGame": "Este jogo",
+    "CaptureViewModel_UsedByGamesWithoutA": " · Usada pelos jogos sem duração própria",
+    "CaptureView_AdvancedInfo": "Informações avançadas",
+    "CaptureView_AggregationOfRunHistory": "Agregação do histórico",
+    "CaptureView_BasicInfo": "Informações básicas",
+    "CaptureView_CaptureDelayS": "Atraso da captura [s]",
+    "CaptureView_CaptureDurationScope": "Onde vale a duração da captura",
+    "CaptureView_CaptureHotkey": "Tecla de captura",
+    "CaptureView_CaptureLogger": "Log de captura",
+    "CaptureView_CaptureServiceLoggerOutput": "Saída do log do serviço de captura...",
+    "CaptureView_CaptureSettings": "Configurações de captura",
+    "CaptureView_CaptureTimeS": "Tempo de captura [s]",
+    "CaptureView_ClearLoggerOutput": "Limpar a saída do log",
+    "CaptureView_EnterAValidDuration": "Digite uma duração válida de 0 segundos ou mais (0 = sem limite).",
+    "CaptureView_Errors": "Erros",
+    "CaptureView_HotkeyPressBackspaceDeleteOrEsc": "Tecla de atalho, combinável com até duas teclas modificadoras (Ctrl, Shift ou Alt). Pressione Backspace, Delete ou Esc para limpar.",
+    "CaptureView_HotkeySound": "Som da tecla",
+    "CaptureView_IfCheckedTheSingleRuns": "Com esta opção marcada, as execuções individuais não são salvas junto com o resultado agregado.",
+    "CaptureView_IfTheSelectedMetricOf": "Se a métrica selecionada de uma execução diferir da mediana de todas as execuções mais do que a porcentagem definida, ela será marcada como outlier.\n\n\nMarcar e usar\nTodas as execuções são agregadas quando o histórico estiver cheio.\n\n\nMarcar e substituir\nAs execuções marcadas precisam ser substituídas por novas execuções.\n\nAs execuções são agregadas quando não houver mais outliers no histórico.",
+    "CaptureView_MessageFilter": "Filtro de mensagens",
+    "CaptureView_MetricUsedToDetermineOutliers": "Métrica usada para identificar os outliers",
+    "CaptureView_MoveToIgnoreList": "Mover para os ignorados",
+    "CaptureView_NoDelay": "0 = sem atraso",
+    "CaptureView_NoLimitPressEnterOrLeave": "0 = sem limite. Pressione Enter ou saia do campo para salvar.",
+    "CaptureView_NumberOfRuns": "Número de execuções",
+    "CaptureView_OnceTheRunHistoryIs": "Quando o histórico de execuções estiver cheio, todos os dados de frametime são combinados e salvos em um único novo arquivo de captura.\n\n\nIsto NÃO é o mesmo que calcular a média dos parâmetros de vários arquivos de captura. É como executar a mesma cena várias vezes em um único benchmark.\nOs parâmetros de desempenho são calculados uma só vez, com todos os dados de frametime.",
+    "CaptureView_OutlierHandling": "Tratamento de outliers",
+    "CaptureView_OutlierMetric": "Métrica de outlier",
+    "CaptureView_OutlierPercentage": "Porcentagem de outlier",
+    "CaptureView_ProcessIgnoreList": "Processos ignorados",
+    "CaptureView_RememberForThisGame": "Lembrar para este jogo",
+    "CaptureView_RemoveFromIgnoreList": "Remover dos ignorados",
+    "CaptureView_ResetAndRescanProcesses": "Redefinir e procurar processos novamente",
+    "CaptureView_ResetRunHistory": "Limpar histórico",
+    "CaptureView_RunHistory": "Histórico de execuções",
+    "CaptureView_RunHistoryAndAggregation": "Histórico e agregação",
+    "CaptureView_RunningProcesses": "Processos ativos",
+    "CaptureView_SaveAggregatedResultOnly": "Salvar apenas o resultado agregado",
+    "CaptureView_SavesASetNumberOf": "Salva um número definido de execuções em um histórico, que também pode ser mostrado no overlay",
+    "CaptureView_SecondMetric": "Segunda métrica",
+    "CaptureView_SecondMetricShownForHistory": "Segunda métrica mostrada no overlay para os itens do histórico",
+    "CaptureView_ShowProcessDetails": "Mostrar detalhes dos processos",
+    "CaptureView_SoundLevelControl": "Controle de volume",
+    "CaptureView_TheMaxPercentageTheFPS": "Diferença máxima, em porcentagem, entre o FPS de uma execução e a mediana de todas; acima dela, a execução é considerada um outlier",
+    "CaptureView_TheNumberOfRunsWritten": "Número de execuções gravadas no histórico.\nSem a agregação, cada nova execução substitui a mais antiga quando o histórico está cheio.",
+    "CaptureView_ThirdMetric": "Terceira métrica",
+    "CaptureView_ThirdMetricShownForHistory": "Terceira métrica mostrada no overlay para os itens do histórico",
+    "CaptureView_UseGlobalDuration": "Usar a duração global",
+
+    // =========================================================================
+    // CLOUD VIEW - Sharing benchmarks on capframex.com
+    // =========================================================================
+    "CloudViewModel_DownloadFailed0": "O download falhou: {0}",
+    "CloudViewModel_ServerNotReached": "Sem conexão com o servidor. Verifique sua conexão com a internet e tente novamente.",
+    "CloudViewModel_UploadFailed0": "O envio falhou: {0}",
+    "CloudViewModel_UploadSizeLimitExceeded0": "O tamanho das sessões selecionadas excede o limite de {0} bytes por envio",
+    "CloudView_AnyNewGameNameOr": "Cada novo nome de jogo ou processo ignorado que você adicionar será enviado para nós, para que possamos incluí-lo na nossa própria lista",
+    "CloudView_AutoUpdateList": "Atualizar a lista automaticamente",
+    "CloudView_Comment": "Comentário",
+    "CloudView_CopyToClipboard": "Copiar para a área de transferência",
+    "CloudView_Date": "Data",
+    "CloudView_DownloadFolder": "Pasta de download",
+    "CloudView_DownloadLinkID": "Link / ID de download",
+    "CloudView_DownloadLinkID2": "Link / ID de download",
+    "CloudView_DownloadRecords": "Baixar capturas",
+    "CloudView_DownloadTheRecordsBoundTo": "Baixar as capturas vinculadas ao ID de download para a pasta de download definida",
+    "CloudView_Downloading": "Baixando...",
+    "CloudView_DropItemsHereOrDouble": "Arraste itens para cá ou clique duas vezes neles na lista de capturas.",
+    "CloudView_Game": "Jogo",
+    "CloudView_ItHoldsInformationAboutThe": "Ela guarda o nome mostrado de cada processo e se o serviço de captura o ignora ou não.",
+    "CloudView_ObserveDownloadFolder": "Mostrar a pasta de download na lista",
+    "CloudView_OnFirstStartupYourOwn": "Na primeira inicialização, sua própria lista de processos é criada a partir de uma lista padrão, que também a mantém atualizada. Essa lista padrão vem com cada nova versão do CapFrameX e já contém muitos processos de jogos com os nomes corretos e outros processos que devem ser ignorados.",
+    "CloudView_OnStartupYourOwnProcess": "Ao iniciar, sua lista de processos é comparada com a nossa lista online, e tudo o que não estiver na sua lista é adicionado.\n\nIsso não altera se um processo que já está na sua lista é ignorado ou não, nem o nome de jogo que você deu a ele",
+    "CloudView_OptionalUploadDescription": "Descrição do envio (opcional)",
+    "CloudView_ProcessListOptions": "Opções da lista de processos",
+    "CloudView_RecordDownload": "Download de capturas",
+    "CloudView_RecordUpload": "Envio de capturas",
+    "CloudView_RemoveAllEntries": "Remover todos os itens",
+    "CloudView_ShareNewEntries": "Compartilhar novos itens",
+    "CloudView_TheOptionsBelowHelpUs": "As opções abaixo nos ajudam a obter mais itens para a nossa lista padrão e também podem trazer diretamente para você as nossas últimas adições.",
+    "CloudView_TheProcessListContainsAll": "A lista de processos contém todos os processos conhecidos pelo CapFrameX.",
+    "CloudView_Time": "Hora",
+    "CloudView_UploadRecords": "Enviar capturas",
+    "CloudView_UploadYourRecordsToOur": "Envie suas capturas para o nosso servidor e receba um ID para compartilhá-las",
+    "CloudView_Uploading": "Enviando...",
+    "CloudView_WhatIsTheProcessList": "O que é a lista de processos?",
+
+    // =========================================================================
+    // SETTINGS & NAVIGATION (COLORBAR) - Options, hardware detection, overlay
+    // =========================================================================
+    "ColorbarView_AGGREGATION": "AGREGAÇÃO",
+    "ColorbarView_ANALYSIS": "ANÁLISE",
+    "ColorbarView_ActiveSensorsWebSocketURL": "URL WebSocket dos sensores ativos",
+    "ColorbarView_AddsPresentMonSMsPCLatencyColumn": "Adiciona aos dados de captura a coluna MsPCLatency do PresentMon. É necessário reiniciar o serviço de captura.",
+    "ColorbarView_AdjustAppearanceStartupBehaviorAnd": "Ajuste a aparência, a inicialização e os serviços de todo o aplicativo.",
+    "ColorbarView_AllowNetworkAccess": "Permitir acesso pela rede",
+    "ColorbarView_AllowsYouToReceiveImportant": "Permite receber mensagens importantes da equipe do CX ao iniciar o aplicativo",
+    "ColorbarView_AppearanceAndNotifications": "Aparência e notificações",
+    "ColorbarView_Application": "Aplicativo",
+    "ColorbarView_Application2": "Aplicativo",
+    "ColorbarView_AskTheCapFrameXUpdateServer": "Consultar o servidor de atualizações do CapFrameX para saber se há uma versão mais recente",
+    "ColorbarView_AutomaticChecksFollowTheInstalled": "As verificações automáticas seguem o canal instalado. Todas as versões Release e Beta publicadas continuam disponíveis abaixo.",
+    "ColorbarView_AvailableEndpoints": "Endpoints disponíveis",
+    "ColorbarView_AverageTimeWindowInMilliseconds": "Janela da média em ms.",
+    "ColorbarView_CAPTURE": "CAPTURA",
+    "ColorbarView_CHECKFORUPDATES": "PROCURAR ATUALIZAÇÕES",
+    "ColorbarView_CLOUD": "NUVEM",
+    "ColorbarView_COMPARISON": "COMPARAÇÃO",
+    "ColorbarView_CPU": "CPU",
+    "ColorbarView_CXRemoteServiceInfoURL": "URL de informações do serviço remoto do CX",
+    "ColorbarView_CapFrameXCom": "CapFrameX.com",
+    "ColorbarView_CaptureFileMode": "Formato dos arquivos de captura",
+    "ColorbarView_CaptureMetrics": "Métricas de captura",
+    "ColorbarView_ChartsAndExport": "Gráficos e exportação",
+    "ColorbarView_CheckForANewerCapFrameX": "Procurar uma versão mais recente do CapFrameX sempre que o aplicativo iniciar.",
+    "ColorbarView_CheckForUpdatesEveryTime": "Procurar atualizações sempre que o CapFrameX iniciar",
+    "ColorbarView_CheckForUpdatesOrDeliberately": "Procure atualizações ou volte, se quiser, para uma versão anterior compatível.",
+    "ColorbarView_CheckOnStart": "Verificar ao iniciar",
+    "ColorbarView_ChooseThePrimaryAdapterUsed": "Escolha o adaptador principal usado no monitoramento e no registro dos sensores. Reinicie o CapFrameX depois de alterá-lo.",
+    "ColorbarView_ChooseTheTimingDataStored": "Escolha os dados de tempo usados na análise de desempenho e como as capturas são salvas.",
+    "ColorbarView_ChooseWhereScreenshotsCreatedFrom": "Escolha onde salvar as capturas de tela feitas pela barra de ferramentas.",
+    "ColorbarView_ChooseWhetherTheHardwareNamesStored": "Escolha se os nomes de hardware salvos com as capturas são detectados ou digitados manualmente.",
+    "ColorbarView_Close": "Fechar",
+    "ColorbarView_CloseThisMessageAndNot": "Fechar esta mensagem e não mostrá-la novamente até haver uma nova",
+    "ColorbarView_ConfigureCapFrameXToMatchYour": "Configure o CapFrameX para o seu jeito de trabalhar.",
+    "ColorbarView_ConfigureChartsCaptureMetricsLatency": "Configure os gráficos, as métricas e o formato dos arquivos de captura, a medição de latência e as capturas de tela.",
+    "ColorbarView_ConfigureLocalServiceAccessAnd": "Configure o acesso ao serviço local e veja os endpoints oferecidos pelo CapFrameX.",
+    "ColorbarView_ControlHowCapFrameXStartsAnd": "Defina como o CapFrameX inicia e o que ele faz ao ser minimizado.",
+    "ColorbarView_ControlHowFPSValuesAre": "Defina como os valores de FPS são calculados, mostrados e exportados.",
+    "ColorbarView_ControlWhichPowerSensorIs": "Defina qual sensor de potência é usado nas métricas de potência.",
+    "ColorbarView_Copy": "Copiar",
+    "ColorbarView_CustomHardwareLabels": "Nomes de hardware personalizados",
+    "ColorbarView_DarkMode": "Modo escuro",
+    "ColorbarView_DecimalPlaces": "Casas decimais",
+    "ColorbarView_DisplayedDecimalPlaces": "Casas decimais mostradas.",
+    "ColorbarView_EnableMCPServer": "Ativar servidor MCP",
+    "ColorbarView_EnablePCLatencyTrackingVia": "Ativa a medição da latência do PC pelo PresentMon. Quando ativada, a coluna \"MsPCLatency\" fica disponível nos dados de captura.\nÉ necessário reiniciar o serviço de captura para que tenha efeito.",
+    "ColorbarView_EnablesTheLocalMCPEndpoint": "Ativa o endpoint MCP local para integrar ferramentas. Reinicie o CapFrameX depois de alterar esta configuração.",
+    "ColorbarView_Events": "Eventos",
+    "ColorbarView_ExposeTheLocalMCPEndpoint": "Oferece o endpoint MCP local para integrar ferramentas. É necessário reiniciar.",
+    "ColorbarView_FPSDecimals": "Decimais do FPS",
+    "ColorbarView_FPSGraphFilter": "Filtro do gráfico de FPS",
+    // Dropdown hint for selecting capture file format (JSON vs JSON + CSV)
+    "ColorbarView_FileMode": "Formato",
+    "ColorbarView_GPU": "GPU",
+    "ColorbarView_GraphExportResolution": "Resolução dos gráficos exportados",
+    "ColorbarView_GraphicsAdapter": "Adaptador gráfico",
+    "ColorbarView_HTTPURLToAccessThe": "URL HTTP para acessar a saída atual do overlay (o overlay precisa estar ativo)",
+    "ColorbarView_Hardware": "Hardware",
+    "ColorbarView_Hardware2": "Hardware",
+    "ColorbarView_HardwareInfoSource": "Origem das informações de hardware",
+    // Settings card title for hardware info source
+    "ColorbarView_HardwareLabels": "Nomes de hardware",
+    "ColorbarView_Height": "Altura",
+    "ColorbarView_Help": "Ajuda",
+    "ColorbarView_Help2": "Ajuda",
+    "ColorbarView_HideOSDOnRTSS": "Ocultar OSD no RTSS",
+    "ColorbarView_INFO": "INFO",
+    "ColorbarView_IfCheckedTheOverlayWill": "Com esta opção ativada, o overlay não é mostrado no RTSS, mas continua acessível pela API remota.",
+    "ColorbarView_IfSensorDataOfA": "Se os dados de sensores de uma captura contiverem valores \"TBP Sim\" (apenas GPUs RDNA e Intel Arc), eles serão usados em análises como FPS/W no lugar de \"GPU Total\".\nPara que a alteração tenha efeito, recarregue as páginas de análise e de comparação e adicione novamente as capturas que já estão no relatório.",
+    "ColorbarView_ImportantMessage": "Mensagem importante:",
+    "ColorbarView_InstallAnyPublishedReleaseFrom": "Instale qualquer versão publicada da",
+    "ColorbarView_InstalledVersion": "Versão instalada",
+    "ColorbarView_InterfaceLanguage": "Idioma da interface",
+    // Description for "JSON + CSV" file mode option
+    "ColorbarView_JSONCSVAdditionallySaves": "JSON + CSV também salva todos os dados do PresentMon de cada captura em um arquivo CSV.",
+    "ColorbarView_JSONRecordsAreSavedAs": "JSON:\nAs capturas são salvas como arquivos JSON com todos os dados necessários.\n\nJSON + CSV:\nPara cada captura é criado um arquivo CSV além do arquivo JSON. O CSV contém todos os dados do PresentMon e serve para análises especiais.",
+    "ColorbarView_KeepCapFrameXRunningInThe": "Manter o CapFrameX em execução na área de notificação quando minimizado.",
+    "ColorbarView_KeepTheOverlayAvailableThrough": "Manter o overlay disponível pela API remota sem mostrá-lo no RTSS.",
+    "ColorbarView_LanguageOfMenusPagesAnd": "Idioma dos menus, das páginas e das janelas.",
+    "ColorbarView_LanguageOfOverlayLabelsSuch": "Idioma dos textos do overlay, como CPU, GPU Hot Spot e frametime. Não depende do idioma da interface.",
+    "ColorbarView_LatestBeta": "Última beta",
+    "ColorbarView_LatestRelease": "Última release",
+    "ColorbarView_LaunchCapFrameXAutomaticallyAfterSigning": "Iniciar o CapFrameX automaticamente depois de entrar no Windows.",
+    "ColorbarView_ListeningPortForTheLocal": "Porta usada pelo serviço remoto local. É necessário reiniciar.",
+    "ColorbarView_Login": "Entrar",
+    "ColorbarView_Logout": "Sair",
+    "ColorbarView_Mainboard": "Placa-mãe",
+    "ColorbarView_ManageTheLocalWebService": "Gerencie o serviço web local, a saída do RTSS e a integração MCP.",
+    "ColorbarView_McpAccessToken": "Token de acesso MCP",
+    "ColorbarView_McpClientsSendThisToken": "Os clientes MCP enviam este token no cabeçalho \"Authorization: Bearer <token>\".",
+    "ColorbarView_MinimizeToTray": "Minimizar para a área de notificação",
+    "ColorbarView_MoreCloselyReflectsDisplayedFrames": "Representa melhor os quadros exibidos e é recomendado com Frame Generation.",
+    "ColorbarView_NetworkTarget": "Destino de rede",
+    "ColorbarView_NumberOfPresentEventsPresentMon": "Número de eventos de present que o PresentMon mantém no buffer circular (--set_circular_buffer_size). Aumente se quadros forem perdidos em taxas de quadros muito altas; o padrão do próprio PresentMon é 2048.\nAlterar este valor reinicia o serviço de captura, o que leva um momento. A configuração fica bloqueada enquanto o serviço está parado ou uma captura está em andamento.",
+    "ColorbarView_OSDHTTPURL": "URL HTTP do OSD",
+    "ColorbarView_OSDLanguage": "Idioma do OSD",
+    "ColorbarView_OSDWebSocketURL": "URL WebSocket do OSD",
+    "ColorbarView_OVERLAY": "OVERLAY",
+    "ColorbarView_OnwardSelectingAnOlderVersion": "em diante. Selecionar uma versão mais antiga inicia uma reversão explícita.",
+    "ColorbarView_OpenCapFrameXWithoutBringingThe": "Abrir o CapFrameX sem trazer a janela principal para o primeiro plano.",
+    "ColorbarView_OpenScreenshotFolder": "Abrir a pasta de capturas de tela",
+    "ColorbarView_Options": "Opções",
+    "ColorbarView_Options2": "Opções",
+    "ColorbarView_OtherDevicesInTheNetwork": "Outros dispositivos da rede podem ler o overlay, os sensores e as métricas e iniciar capturas. Desativado: apenas este PC.",
+    "ColorbarView_OverrideTheHardwareNamesStored": "Substitua os nomes de hardware salvos com as capturas.",
+    "ColorbarView_PMD": "PMD",
+    "ColorbarView_PackagesAreVerifiedBeforeInstallation": "Os pacotes são verificados antes da instalação.",
+    "ColorbarView_PersonalizeTheInterfaceAndChoose": "Personalize a interface e escolha se o CapFrameX pode mostrar mensagens da equipe.",
+    "ColorbarView_PingURL": "URL do ping",
+    "ColorbarView_PixelDimensionsUsedByGraph": "Tamanho em pixels dos gráficos exportados.",
+    "ColorbarView_Port": "Porta",
+    "ColorbarView_PowerAnalysis": "Análise de potência",
+    "ColorbarView_PreferSimulatedTotalBoardPower": "Preferir os dados simulados de potência total da placa nas GPUs RDNA e Intel Arc compatíveis.",
+    "ColorbarView_PresentMonEventBuffer": "Buffer de eventos do PresentMon",
+    "ColorbarView_PrimaryGraphicsAdapter": "Adaptador gráfico principal",
+    "ColorbarView_PublishedVersion": "Versão publicada",
+    "ColorbarView_QuickReferenceForWorkingWith": "Referência rápida para trabalhar com o CapFrameX.",
+    "ColorbarView_RAM": "RAM",
+    "ColorbarView_REPORT": "RELATÓRIO",
+    "ColorbarView_ReadOnlyAddressesGeneratedFrom": "Endereços somente leitura, gerados a partir da configuração atual do serviço.",
+    "ColorbarView_ReceiveNotifications": "Receber notificações",
+    "ColorbarView_Remote": "Remoto",
+    "ColorbarView_Remote2": "Remoto",
+    "ColorbarView_RollbackReplacesTheApplicationVersion": "A reversão substitui a versão do aplicativo. As capturas e as configurações são mantidas, mas configurações mais recentes podem não ser compatíveis com a versão selecionada.",
+    "ColorbarView_SENSOR": "SENSOR",
+    "ColorbarView_SHOWUPDATE": "MOSTRAR ATUALIZAÇÃO",
+    "ColorbarView_Save": "Salvar",
+    "ColorbarView_ScreenshotDirectory": "Pasta de capturas de tela",
+    "ColorbarView_Screenshots": "Capturas de tela",
+    "ColorbarView_SelectMonitoringHardwareAndControl": "Selecione o hardware monitorado e defina como as informações do sistema são salvas.",
+    "ColorbarView_SelectResolutionForGraphExport": "Selecione a resolução dos gráficos exportados (pelo menu de contexto)",
+    "ColorbarView_SelectScreenshotFolder": "Selecionar a pasta de capturas de tela",
+    "ColorbarView_SensorStreamWebSocketURL": "URL WebSocket do fluxo de sensores",
+    "ColorbarView_ServiceConfiguration": "Configuração do serviço",
+    "ColorbarView_SetTheHostUsedBy": "Defina o host usado pelo item de ping de rede do overlay.",
+    "ColorbarView_SetsTheNumberOfDecimal": "Define o número de casas decimais dos valores de FPS mostrados",
+    "ColorbarView_SetsThePrimaryGraphicsAdapter": "Define o adaptador gráfico principal para o monitoramento e o registro dos sensores. Reinicie o CapFrameX depois de alterar o adaptador.",
+    "ColorbarView_SetsTheTimeWindowFor": "Define a janela de tempo do intervalo dos gráficos de FPS médio",
+    "ColorbarView_Settings": "Configurações",
+    "ColorbarView_SettingsMarkedInTheirDescription": "As configurações que indicam isso na descrição podem exigir uma reinicialização.",
+    "ColorbarView_ShowImportantMessagesFromThe": "Mostrar mensagens importantes da equipe do CapFrameX ao iniciar.",
+    "ColorbarView_ShowWhatTheAvailableUpdate": "Mostrar o que a atualização disponível contém",
+    "ColorbarView_SizeOfPresentMonSPresent": "Tamanho do buffer circular de eventos de present do PresentMon. Reinicia o serviço de captura.",
+    "ColorbarView_StartMinimized": "Iniciar minimizado",
+    "ColorbarView_StartWithWindows": "Iniciar com o Windows",
+    "ColorbarView_NotAvailableInPortable": "Não disponível na versão portátil.",
+    "ColorbarView_TakeAScreenshot": "Fazer uma captura de tela",
+    "ColorbarView_TargetVersion": "Versão de destino",
+    "ColorbarView_TimeWindowMs": "Janela de tempo (ms)",
+    "ColorbarView_URLToUseForThe": "URL usada pelo item de ping de rede do overlay",
+    "ColorbarView_Update": "Atualização",
+    "ColorbarView_Update2": "Atualização",
+    "ColorbarView_UpdateStatus": "Status da atualização",
+    "ColorbarView_UseMsBetweenDisplayChangeMetrics": "Usar métricas MsBetweenDisplayChange",
+    "ColorbarView_UseMsBetweenDisplayChangeToCalculatePerformance": "Usa \"MsBetweenDisplayChange\" para calcular as métricas de desempenho. Esta opção oferece métricas mais consistentes ao usar Frame Generation.\nMsBetweenDisplayChange está mais próximo do que o usuário percebe.",
+    "ColorbarView_UsePCLatency": "Usar latência do PC",
+    "ColorbarView_UseTBPSimValuesFor": "Usar valores TBP Sim na análise, se disponíveis",
+    "ColorbarView_UseTheDarkCapFrameXColor": "Usar o tema escuro do CapFrameX.",
+    "ColorbarView_VersionHistory": "Histórico de versões",
+    "ColorbarView_VersionStatus": "Status da versão",
+    "ColorbarView_WebSocketURLToAccessAll": "URL WebSocket para acessar todos os sensores selecionados na página Sensor",
+    "ColorbarView_WebSocketURLToAccessThe": "URL WebSocket para acessar a saída atual do overlay (o overlay precisa estar ativo)",
+    "ColorbarView_WebSocketURLToAccessThe2": "URL WebSocket para acessar o fluxo completo de sensores",
+    "ColorbarView_WebservicePort": "Porta do serviço web",
+    "ColorbarView_Width": "Largura",
+    "ColorbarView_WindowsBehavior": "Comportamento no Windows",
+
+    // =========================================================================
+    // COMPARISON VIEW - Multi-run comparison graphs, bar charts, custom labels
+    // =========================================================================
+    // Chart Y-axis label: frames per second calculated from display change
+    "ComparisonViewModel_DisplayFPS": "FPS de exibição",
+    // Chart Y-axis label with unit: frames per second calculated from display change
+    "ComparisonViewModel_DisplayFPSPerSecond": "FPS de exibição [1/s]",
+    // Distribution chart Y-axis label: share of time per display-change interval
+    "ComparisonViewModel_DisplayTimeDistribution": "Distribuição do tempo de exibição [%]",
+    // Chart axis label with unit: time between display change samples
+    "ComparisonViewModel_DisplayTimeMs": "Tempo de exibição [ms]",
+    // L-shape chart axis label: time between display change samples
+    "ComparisonViewModel_DisplayTimeMsLShape": "Tempo de exibição [ms]",
+    "ComparisonViewModel_FPS": "FPS",
+    "ComparisonViewModel_FPS1S": "FPS [1/s]",
+    "ComparisonViewModel_FrameTimeDistribution": "Distribuição de frametimes [%]",
+    "ComparisonViewModel_FrameTimeMs2": "Frametime [ms]",
+    "ComparisonViewModel_FramesIn01": "{0} quadros em {1} s",
+    "ComparisonViewModel_FrametimeMs": "Frametime [ms]",
+    "ComparisonViewModel_Frametimes": "Frametimes",
+    "ComparisonViewModel_GPUActiveTimeMs": "Tempo ativo da GPU [ms]",
+    "ComparisonViewModel_LegendDisplay": "Exibição",
+    "ComparisonViewModel_LegendGPUActive": "GPU ativa",
+    "ComparisonViewModel_LegendPresent": "Present",
+    "ComparisonViewModel_MetricFps01": "{0} de FPS ({1})",
+    // Chart Y-axis label: frames per second calculated from present calls
+    "ComparisonViewModel_PresentFPS": "FPS de present",
+    // Chart Y-axis label with unit: frames per second calculated from present calls
+    "ComparisonViewModel_PresentFPSPerSecond": "FPS de present [1/s]",
+    // Distribution chart Y-axis label: share of time per present interval
+    "ComparisonViewModel_PresentFrametimeDistribution": "Distribuição do frametime de present [%]",
+    // Chart axis label with unit: time between present calls
+    "ComparisonViewModel_PresentFrametimeMs": "Frametime de present [ms]",
+    // L-shape chart axis label: time between present calls
+    "ComparisonViewModel_PresentFrametimeMsLShape": "Frametime de present [ms]",
+    "ComparisonViewModel_RecordAlreadyInList": "Esta captura já está na lista e por isso não pode ser adicionada. Selecione outra captura para a comparação.",
+    "ComparisonViewModel_RecordingTimeS": "Tempo de gravação [s]",
+    "ComparisonViewModel_RecordingTimeS2": "Tempo de gravação [s]",
+    "ComparisonViewModel_SortCPULabel": "Nome da CPU",
+    "ComparisonViewModel_SortCommentLabel": "Comentário",
+    "ComparisonViewModel_SortFirstMetric": "Primeira métrica",
+    "ComparisonViewModel_SortGPULabel": "Nome da GPU",
+    "ComparisonViewModel_SortSecondMetric": "Segunda métrica",
+    "ComparisonViewModel_SortThirdMetric": "Terceira métrica",
+    "ComparisonViewModel_SourceDisplayChangesAverageFPS": "Origem: trocas de quadro na tela (FPS médio: presents)",
+    "ComparisonViewModel_SourcePresents": "Origem: presents",
+    "ComparisonViewModel_SourcePresentsDisplayDataUnavailable": "Origem: presents (sem dados de exibição)",
+    "ComparisonView_AllComparedRecordsUseThis": "Todas as capturas comparadas usam esta origem de tempos; não é possível misturar exibição e present em uma comparação.",
+    "ComparisonView_AutoScale": "Escala automática:",
+    "ComparisonView_AutoScaleVarianceBarsBased": "Ajustar a escala das barras de variância pelo primeiro grupo de variâncias",
+    "ComparisonView_BarCharts": "Gráficos de barras",
+    "ComparisonView_ChangeTheOrderInWhich": "Alterar a ordem em que os novos gráficos recebem as cores",
+    "ComparisonView_ColorOrder": "Ordem\ndas cores",
+    "ComparisonView_Comparisons": "Comparações",
+    "ComparisonView_CustomTitle": "Título personalizado:",
+    "ComparisonView_DropItemsHereOrDouble": "Arraste itens para cá ou clique duas vezes neles na lista de capturas.",
+    "ComparisonView_EndS": "Fim (s)",
+    "ComparisonView_EndS2": "Fim (s)",
+    "ComparisonView_FilterMode": "Modo do filtro",
+    "ComparisonView_FirstLabel": "Primeiro rótulo",
+    "ComparisonView_FirstMetric": "Primeira métrica",
+    "ComparisonView_FrameTimeDistribution": "Distribuição de frametimes",
+    "ComparisonView_Frametimes": "Frametimes",
+    "ComparisonView_FurtherSettings": "Mais configurações",
+    "ComparisonView_GPUBusyTimes": "Tempos GPU-Busy:",
+    "ComparisonView_Grouping": "Agrupar:",
+    "ComparisonView_Labels": "Rótulos",
+    "ComparisonView_Legend": "Legenda:",
+    "ComparisonView_LegendSize": "Tamanho da legenda",
+    "ComparisonView_LineChartsLShapes": "Linhas / curvas L",
+    "ComparisonView_MaximumTheSingleHighestValue": "Máximo:\n\nO valor mais alto\n\n\nMédia:\n\nA média de todos os valores\n\n\nMediana:\n\nO valor do meio quando todos são ordenados do menor para o maior\n\n\nMínimo:\n\nO valor mais baixo\n\n\nPercentil X% (por exemplo, percentil 1% = P1):\n\nX% de todos os valores são menores que este\n\n\nMédia X% low:\n\nA média dos X% de valores mais baixos\n\n\nIntegral X% low:\n\nDurante X% do tempo total do benchmark, os valores são menores que este\n\n\nSTDEV adaptativo:\n\nO desvio padrão dos valores em relação à média móvel\n\n\nFPS/10W da CPU/GPU:\n\nA taxa de quadros média por 10 W de potência (multiplicada por 10 para gerar gráficos de barras mais comparáveis quando usada junto com outras métricas de FPS)",
+    "ComparisonView_MetricInfo": "Sobre as métricas",
+    "ComparisonView_Metrics": "Métricas",
+    "ComparisonView_OrderInWhichColorsAre": "Ordem em que\nas cores são aplicadas\nàs capturas adicionadas",
+    "ComparisonView_Percentiles": "Percentis [%]",
+    "ComparisonView_Range": "Intervalo:",
+    "ComparisonView_Range2": "Intervalo:",
+    "ComparisonView_RangeSlider": "Seletor de intervalo:",
+    "ComparisonView_RangeSliderEndPoint": "Fim do seletor de intervalo",
+    "ComparisonView_RangeSliderEndPoint2": "Fim do seletor de intervalo",
+    "ComparisonView_RangeSliderStartPoint": "Início do seletor de intervalo",
+    "ComparisonView_RangeSliderStartPoint2": "Início do seletor de intervalo",
+    "ComparisonView_RealTimeUpdate": "Atualização em tempo real",
+    "ComparisonView_RealTimeUpdate2": "Atualização em tempo real",
+    "ComparisonView_RelativeMode": "Modo relativo:",
+    "ComparisonView_RemoveAllComparisons": "Remover todas as comparações",
+    "ComparisonView_SavePlotAsPNG": "Salvar gráfico como PNG",
+    "ComparisonView_SavePlotAsPNG2": "Salvar gráfico como PNG",
+    "ComparisonView_SavePlotAsPNG3": "Salvar gráfico como PNG",
+    "ComparisonView_SavePlotAsSVG": "Salvar gráfico como SVG",
+    "ComparisonView_SavePlotAsSVG2": "Salvar gráfico como SVG",
+    "ComparisonView_SavePlotAsSVG3": "Salvar gráfico como SVG",
+    "ComparisonView_SecondLabel": "Segundo rótulo",
+    "ComparisonView_SecondMetric": "Segunda métrica",
+    "ComparisonView_SelectMetricsToBeShown": "Selecione as métricas a mostrar",
+    "ComparisonView_SelectUpTo2Labels": "Selecione até 2 rótulos para mostrar em cada captura",
+    "ComparisonView_ShowCustomTitleEditBox": "Mostrar o campo de título personalizado",
+    "ComparisonView_ShowGPUBusyTimesInstead": "Mostrar os tempos GPU-Busy no lugar dos frametimes normais",
+    "ComparisonView_ShowSelectedLabelsAsChart": "Mostrar os rótulos selecionados como legenda do gráfico",
+    "ComparisonView_SortEntriesByGameFirst": "Ordenar os itens primeiro por jogo",
+    "ComparisonView_SortMethod": "Ordenar por",
+    "ComparisonView_SortDirection": "Alternar entre crescente e decrescente",
+    "ComparisonView_StartS": "Início (s)",
+    "ComparisonView_StartS2": "Início (s)",
+    "ComparisonView_ThirdMetric": "Terceira métrica",
+    "ComparisonView_TimeDifferencesBetweenTwoConsecutive": "Diferenças de tempo entre dois valores de frametime consecutivos",
+    "ComparisonView_ToggleFixedRelativeModeTarget": "Ativar ou desativar o modo relativo fixo. O valor de referência é escolhido com um clique do mouse.",
+    "ComparisonView_TypeYourTitleHere": "Digite seu título aqui...",
+    "ComparisonView_TypeYourTitleHere2": "Digite seu título aqui...",
+    "ComparisonView_TypeYourTitleHere3": "Digite seu título aqui...",
+    "ComparisonView_TypeYourTitleHere4": "Digite seu título aqui...",
+    "ComparisonView_Values": "Valores",
+    "ComparisonView_Variances": "Variâncias",
+
+    // =========================================================================
+    // MESSAGE DIALOGS - Shared close buttons
+    // =========================================================================
+    "ConditionalMessageDialog_Close": "Fechar",
+
+    // =========================================================================
+    // RECORD LIST (CONTROL VIEW) - Capture folders, record list and record details
+    // =========================================================================
+    "ControlViewModel_DeleteFolderQuestion01": "Mover a pasta “{0}” e tudo o que há nela para a Lixeira?\n\nArquivos na pasta: {1}",
+    "ControlViewModel_DeleteRecordQuestion0": "Mover o arquivo de captura “{0}” para a Lixeira?",
+    "ControlViewModel_DeleteRecordsQuestion0": "Mover {0} arquivos de captura para a Lixeira?",
+    "ControlViewModel_SearchIn01Items": "Pesquisar em \"{0}\" ({1})",
+    "ControlView_Aggregated": "Agregada",
+    "ControlView_Aggregated2": "Agregada",
+    "ControlView_ApplyTheDescriptionsToThe": "Aplicar as descrições às capturas selecionadas. Pressionar Enter em um campo também salva.",
+    "ControlView_CPU": "CPU",
+    "ControlView_CPU2": "CPU",
+    "ControlView_CPUDescription": "Descrição da CPU",
+    "ControlView_Captures": "Capturas",
+    "ControlView_ColumnOptions": "Opções da lista",
+    "ControlView_GroupByGame": "Agrupar por jogo ou aplicativo",
+    "ControlView_ExpandAllGroups": "Expandir todos os grupos",
+    "ControlView_CollapseAllGroups": "Recolher todos os grupos",
+    "ControlView_Comment": "Comentário",
+    "ControlView_Comment2": "Comentário",
+    "ControlView_Comment3": "Comentário",
+    "ControlView_CopyPasteRecordingFileS": "Copiar arquivo(s) de captura para uma pasta…",
+    "ControlView_CreateNewSubfolder": "Criar nova subpasta",
+    "ControlView_DateTime": "Data / hora",
+    "ControlView_DateTime2": "Data / hora",
+    "ControlView_DeleteFolder": "Excluir pasta",
+    "ControlView_DeleteRecordingFileS": "Excluir arquivo(s) de captura",
+    "ControlView_DirectoryIsEmptyRefreshDirectory": "A pasta está vazia. Atualize a pasta (menu de contexto) ou inicie um jogo e pressione a tecla de captura para fazer uma captura.",
+    "ControlView_GPU": "GPU",
+    "ControlView_GPU2": "GPU",
+    "ControlView_GPUDescription": "Descrição da GPU",
+    "ControlView_Game": "Jogo",
+    "ControlView_NoRecordsFound": "Nenhuma captura encontrada. Tente outra palavra ou limpe a pesquisa.",
+    "ControlView_LoadingRecords": "Carregando capturas...",
+    "ControlView_MoveRecordingFileS": "Mover arquivo(s) de captura",
+    "ControlView_ObservedDirectoryMissingOpenThe": "A pasta mostrada não existe mais.\nAbra o seletor de pastas acima e selecione uma pasta.",
+    "ControlView_OpenFolder": "Abrir pasta",
+    "ControlView_RAM": "RAM",
+    "ControlView_RAM2": "RAM",
+    "ControlView_RAMDescription": "Descrição da RAM",
+    "ControlView_RecordInfo": "Informações da captura",
+    "ControlView_RefreshDirectory": "Atualizar pasta",
+    "ControlView_ReloadRootFolder": "Recarregar a pasta raiz",
+    "ControlView_Resolution": "Resolução",
+    "ControlView_RootCaptureFolder": "Pasta raiz das capturas",
+    "ControlView_SAVE": "SALVAR",
+    "CreateFolderDialog_Cancel": "Cancelar",
+    "CreateFolderDialog_Create": "Criar",
+    "CreateFolderDialog_NewSubfolderName": "Nome da nova subpasta",
+
+    // =========================================================================
+    // ANALYSIS VIEW - Frametime graphs, FPS trends, L-shape curves, percentiles
+    // =========================================================================
+    "DataThresholdViewModel_Frames": "Quadros",
+    "DataThresholdViewModel_Time": "Tempo",
+    "DataViewModel_BarAdaptiveSTDEV": "STDEV adaptativo",
+    "DataViewModel_BarAverage": "Média",
+    "DataViewModel_BarAverageAnimationError": "Média |erro de animação|",
+    "DataViewModel_BarCpuFpsPer10W": "FPS/10W CPU",
+    "DataViewModel_BarGpuBusyAverage": "GPU-Busy média",
+    "DataViewModel_BarGpuBusyOnePercentHighAverage": "GPU-Busy méd. 1% high",
+    "DataViewModel_BarGpuBusyOnePercentLowAverage": "GPU-Busy méd. 1% low",
+    "DataViewModel_BarGpuBusyP1": "GPU-Busy P1",
+    "DataViewModel_BarGpuBusyP99": "GPU-Busy P99",
+    "DataViewModel_BarGpuFpsPer10W": "FPS/10W GPU",
+    "DataViewModel_BarMax": "Máx.",
+    "DataViewModel_BarMedian": "Mediana",
+    "DataViewModel_BarMin": "Mín.",
+    "DataViewModel_BarOnePercentHighAverage": "Média 1% high",
+    "DataViewModel_BarOnePercentHighIntegral": "Integral 1% high",
+    "DataViewModel_BarOnePercentLowAverage": "Média 1% low",
+    "DataViewModel_BarOnePercentLowIntegral": "Integral 1% low",
+    "DataViewModel_BarP99AnimationError": "P99 |erro de animação|",
+    "DataViewModel_BarPointOnePercentHighAverage": "Média 0.1% high",
+    "DataViewModel_BarPointOnePercentHighIntegral": "Integral 0.1% high",
+    "DataViewModel_BarPointOnePercentLowAverage": "Média 0.1% low",
+    "DataViewModel_BarPointOnePercentLowIntegral": "Integral 0.1% low",
+    "DataViewModel_ChartAverageFps": "FPS médio",
+    "DataViewModel_ChartDisplayTimes": "Tempos de exibição",
+    "DataViewModel_ChartLowFps": "FPS baixo",
+    "DataViewModel_ChartMovingAverage": "Média móvel",
+    "DataViewModel_ChartPercentage": "Porcentagem [%]",
+    "DataViewModel_ChartRawFps": "FPS bruto",
+    "DataViewModel_ChartScene": "Cena",
+    "DataViewModel_FrametimesMs": "Frametimes [ms]",
+    "DataViewModel_LowFPS01": "FPS baixo: {0} s ({1}%)",
+    "DataViewModel_NoSensorDataToCopy": "Esta captura não tem dados de sensores para copiar.",
+    "DataViewModel_OutlierCleaned0": "{0} (sem outliers)",
+    "DataViewModel_RemoveOutliersIsOnlyASimulation": "Remover outliers apenas simula como seriam os parâmetros se não houvesse outliers.\nIsso não vale como uma avaliação conclusiva do benchmark.",
+    "DataViewModel_Smooth01": "Fluido: {0} s ({1}%)",
+    "DataViewModel_Stuttering01": "Stuttering: {0} s ({1}%)",
+    "DataView_01Percentile": "Percentil 0.1%",
+    "DataView_02Percentile": "Percentil 0.2%",
+    "DataView_1Percentile": "Percentil 1%",
+    "DataView_1Percentile2": "Percentil 1%",
+    "DataView_5Percentile": "Percentil 5%",
+    "DataView_5Percentile2": "Percentil 5%",
+    "DataView_95Percentile": "Percentil 95%",
+    "DataView_95Percentile2": "Percentil 95%",
+    "DataView_998Percentile": "Percentil 99.8%",
+    "DataView_999Percentile": "Percentil 99.9%",
+    "DataView_99Percentile": "Percentil 99%",
+    "DataView_99Percentile2": "Percentil 99%",
+    "DataView_AdaptiveSTDEV": "STDEV adaptativo",
+    "DataView_AdaptiveSTDEV2": "STDEV adaptativo",
+    "DataView_AdditionalGraphs": "Mais gráficos:",
+    "DataView_AnimationError": "Erro de animação",
+    "DataView_Average": "Média",
+    "DataView_Average2": "Média",
+    "DataView_Average3": "Média",
+    "DataView_AverageAnimationErrorOnlyMs": "Média |erro de animação| (só ms)",
+    "DataView_Avg": "Méd.",
+    "DataView_CPUBusyTimes": "Tempos CPU-Busy",
+    "DataView_CPUFPS10W": "FPS/10W CPU",
+    "DataView_CPUFPS10W2": "FPS/10W CPU",
+    "DataView_ChangeFpsThresholdsDirection": "Inverter a direção dos limites de FPS",
+    "DataView_ChangeFpsThresholdsDirection2": "Inverter a direção dos limites de FPS",
+    "DataView_CopyMetrics": "Copiar métricas",
+    "DataView_CopyQuantiles": "Copiar quantis",
+    "DataView_CopyRawSensorData": "Copiar dados brutos dos sensores",
+    "DataView_CopyRawSensorData2": "Copiar dados brutos dos sensores",
+    "DataView_CopySensorDataMinAvg": "Copiar dados dos sensores (mín., méd., máx.)",
+    "DataView_CopySensorDataMinAvg2": "Copiar dados dos sensores (mín., méd., máx.)",
+    "DataView_CopySystemInfo": "Copiar informações do sistema",
+    "DataView_CopyThresholdData": "Copiar dados dos limites",
+    "DataView_CopyThresholdData2": "Copiar dados dos limites",
+    "DataView_Counts": "Quantidade",
+    "DataView_Counts2": "Quantidade",
+    "DataView_CustomTitle": "Título personalizado:",
+    "DataView_CutInside": "Cortar dentro",
+    "DataView_CutOutside": "Cortar fora",
+    "DataView_EndS": "Fim (s)",
+    "DataView_FPS": "FPS",
+    "DataView_FPS2": "FPS",
+    "DataView_FPSThresholdForTheLow": "Limite de FPS para o tempo de FPS baixo.\nTodo frametime que ainda não conta como stuttering e cujo FPS convertido fica abaixo deste limite é somado ao tempo de FPS baixo.",
+    "DataView_FPSThresholds": "Limites FPS",
+    "DataView_FPSThresholds2": "Limites FPS",
+    "DataView_FPSThresholdsExplanation": "Parcela dos quadros, ou do tempo, abaixo ou acima de cada valor de FPS.\nCom 60 FPS estáveis, cerca de metade dos quadros fica um pouco abaixo de 60, por exemplo 59.9.",
+    "DataView_FactorForTheStutteringTime": "Fator para o tempo de stuttering.\nTodo frametime maior que a média móvel correspondente x fator é somado ao tempo de stuttering.",
+    "DataView_FilterMode": "Modo do filtro",
+    "DataView_FrameTimeDistribution": "Distribuição de frametimes",
+    "DataView_FrameTimes": "Frametimes",
+    "DataView_GPUBusy1HighAverage": "GPU-Busy média 1% high (só ms)",
+    "DataView_GPUBusy1HighAvg": "GPU-Busy méd. 1% high (só ms)",
+    "DataView_GPUBusy99PercentileOnly": "GPU-Busy percentil 99% (só ms)",
+    "DataView_GPUBusy99PercentileOnly2": "GPU-Busy percentil 99% (só ms)",
+    "DataView_GPUBusyAverageOnlyMs": "GPU-Busy média (só ms)",
+    "DataView_GPUBusyAverageOnlyMs2": "GPU-Busy média (só ms)",
+    "DataView_GPUBusyDeviation": "Desvio GPU-Busy:",
+    "DataView_GPUBusyTimes": "Tempos GPU-Busy",
+    "DataView_GPUFPS10W": "FPS/10W GPU",
+    "DataView_GPUFPS10W2": "FPS/10W GPU",
+    "DataView_GPULoad": "Carga da GPU",
+    "DataView_GPUPowerLimit": "Limite de potência da GPU",
+    "DataView_HardwareTelemetry": "Telemetria de hardware",
+    "DataView_LShape": "Curva L",
+    "DataView_LowFPSThreshold": "Limite de FPS baixo",
+    "DataView_Max": "Máx.",
+    "DataView_Max2": "Máx.",
+    "DataView_MaxCPUThreadLoad": "Carga máx. de thread da CPU",
+    "DataView_Maximum": "Máximo",
+    "DataView_Maximum2": "Máximo",
+    "DataView_MaximumTheSingleHighestValue": "Máximo:\n\nO valor mais alto\n\n\nMédia:\n\nA média de todos os valores\n\n\nMediana:\n\nO valor do meio quando todos são ordenados do menor para o maior\n\n\nMínimo:\n\nO valor mais baixo\n\n\nPercentil X% (por exemplo, percentil 1% = P1):\n\nX% de todos os valores são menores que este\n\n\nMédia X% low:\n\nA média dos X% de valores mais baixos\n\n\nIntegral X% low:\n\nDurante X% do tempo total do benchmark, os valores são menores que este\n\n\nGPU-Busy:\n\nO tempo que a GPU trabalhou em um quadro\n\n\nSTDEV adaptativo:\n\nO desvio padrão dos valores em relação à média móvel",
+    "DataView_MaximumTheSingleHighestValue2": "Máximo:\n\nO valor mais alto\n\n\nMédia:\n\nA média de todos os valores\n\n\nMediana:\n\nO valor do meio quando todos são ordenados do menor para o maior\n\n\nMínimo:\n\nO valor mais baixo\n\n\nPercentil X% (por exemplo, percentil 99% = P99):\n\nX% de todos os valores são menores que este\n\n\nMédia X% high:\n\nA média dos X% de valores mais altos\n\n\nIntegral X% high:\n\nDurante X% do tempo total do benchmark, os valores são maiores que este\n\n\nGPU-Busy:\n\nO tempo que a GPU trabalhou em um quadro\n\n\nSTDEV adaptativo:\n\nO desvio padrão dos valores em relação à média móvel",
+    "DataView_Median": "Mediana",
+    "DataView_Median2": "Mediana",
+    "DataView_Metric": "Métrica",
+    "DataView_Min": "Mín.",
+    "DataView_Min2": "Mín.",
+    "DataView_Minimum": "Mínimo",
+    "DataView_Minimum2": "Mínimo",
+    "DataView_Ms": "ms",
+    "DataView_OnePercentHighAverage": "Média 1% high",
+    "DataView_OnePercentHighIntegral": "Integral 1% high",
+    "DataView_OnePercentLowAverage": "Média 1% low",
+    "DataView_OnePercentLowIntegral": "Integral 1% low",
+    "DataView_Options": "Opções",
+    "DataView_OptionsForTheStutterAnd": "Opções dos valores de stuttering e de FPS baixo do gráfico de pizza",
+    "DataView_P99AnimationErrorOnlyMs": "P99 |erro de animação| (só ms)",
+    "DataView_PCLatency": "Latência do PC",
+    "DataView_Percentiles": "Percentis [%]",
+    "DataView_PointOnePercentHighAverage": "Média 0.1% high",
+    "DataView_PointOnePercentHighIntegral": "Integral 0.1% high",
+    "DataView_PointOnePercentLowAverage": "Média 0.1% low",
+    "DataView_PointOnePercentLowIntegral": "Integral 0.1% low",
+    "DataView_PresentMetrics": "Métricas de present",
+    "DataView_Range": "Intervalo:",
+    "DataView_RangeSlider": "Seletor de intervalo:",
+    "DataView_SelectATimeRange": "Selecionar um intervalo de tempo para analisar ou cortar",
+    "DataView_RangeSliderEndPoint": "Fim do seletor de intervalo",
+    "DataView_RangeSliderStartPoint": "Início do seletor de intervalo",
+    "DataView_RealTimeUpdate": "Atualização em tempo real",
+    "DataView_RemoveDataInsideOfRange": "Remover os dados dentro do intervalo selecionado (azul) e criar um novo arquivo com os dados restantes (vermelho)",
+    "DataView_RemoveDataOutsideOfRange": "Remover os dados fora do intervalo selecionado (vermelho) e criar um novo arquivo com os dados restantes (azul)",
+    "DataView_RemoveOutliers": "Remover outliers:",
+    "DataView_ShowResultsWithoutOutliers": "Mostrar os resultados sem os 0.1% de quadros mais lentos. O arquivo de captura não é alterado.",
+    "DataView_SYSTEMINFO": "INFO DO SISTEMA",
+    "DataView_Sensor": "Sensor",
+    "DataView_Sensor2": "Sensor",
+    "DataView_SensorData": "Sensores",
+    "DataView_SensorData2": "Sensores",
+    "DataView_ShowAdditionalGraphsForCPU": "Mostrar mais gráficos com a carga da CPU e da GPU",
+    "DataView_ShowAggregation": "Mostrar agregação:",
+    "DataView_ShowAnimationErrorGraph": "Mostrar gráfico do erro de animação",
+    "DataView_ShowCPUBusyTimeIn": "Mostrar o tempo CPU-Busy nos gráficos de frametime",
+    "DataView_ShowCPUUsageGraph": "Mostrar gráfico da carga da CPU",
+    "DataView_ShowCustomTitleEditBox": "Mostrar o campo de título personalizado",
+    "DataView_ShowMetricsAsFpsOrMs": "Mostrar estas métricas como FPS ou como frametimes em ms",
+    "DataView_ShowGPUBusyTimeIn": "Mostrar o tempo GPU-Busy nos gráficos de frametime",
+    "DataView_ShowGPUPowerLimit": "Mostrar o limite de potência da GPU",
+    "DataView_ShowGPUUsageGraph": "Mostrar gráfico da carga da GPU",
+    "DataView_ShowInCharts": "Mostrar nos gráficos",
+    "DataView_ShowMaxCPUThreadUsage": "Mostrar gráfico da carga máx. de thread da CPU",
+    "DataView_ShowNumberOfFramesAbove": "Mostrar o número de quadros acima ou abaixo dos limites",
+    "DataView_ShowNumberOfFramesAbove2": "Mostrar o número de quadros acima ou abaixo dos limites",
+    "DataView_ShowOrHideTheSystemInfo": "Mostrar ou ocultar as informações do sistema desta captura",
+    "DataView_ShowPCLatencyGraph": "Mostrar gráfico da latência do PC",
+    "DataView_ShowSeparatorLinesForThe": "Mostrar linhas que separam as execuções da sessão",
+    "DataView_ShowThresholdLinesForStuttering": "Mostrar as linhas de limite de stuttering e de FPS baixo nos gráficos de frametime e de FPS",
+    "DataView_ShowTimeAboveOrBelow": "Mostrar o tempo acima ou abaixo dos limites",
+    "DataView_ShowTimeAboveOrBelow2": "Mostrar o tempo acima ou abaixo dos limites",
+    "DataView_StartS": "Início (s)",
+    "DataView_StatisticParameterSettings": "Parâmetros estatísticos:",
+    "DataView_StatisticParameterSettings2": "Parâmetros estatísticos:",
+    "DataView_Stuttering": "Stuttering",
+    "DataView_StutteringFactor": "Fator de stuttering",
+    "DataView_TimeDifferencesBetweenTwoConsecutive": "Diferenças de tempo entre dois\nvalores de frametime consecutivos",
+    "DataView_Times": "Tempo",
+    "DataView_Times2": "Tempo",
+    "DataView_ToggleBetweenAbsoluteAndRelative": "Alternar entre valores absolutos e relativos",
+    "DataView_ToggleBetweenAbsoluteAndRelative2": "Alternar entre valores absolutos e relativos",
+    "DataView_TotalCPULoad": "Carga total da CPU",
+    "DataView_TypeYourTitleHere": "Digite seu título aqui...",
+    "DataView_Variances": "Variâncias",
+    "DataView_NoRecordSelected": "Clique em uma captura na lista à esquerda para ver os gráficos dela aqui.",
+    "DataView_YAxisScale": "Escala do eixo Y",
+
+    // =========================================================================
+    // DEBUG MONITOR - CapFrameX and PresentMon resource usage, ETW buffer status
+    // =========================================================================
+    "DebugMonitorWindow_BufferFill": "% de buffer ocupado:",
+    "DebugMonitorWindow_BuffersInUse": "Buffers em uso:",
+    "DebugMonitorWindow_BuffersLost": "Buffers perdidos:",
+    "DebugMonitorWindow_CPUUsage": "Uso da CPU:",
+    "DebugMonitorWindow_CPUUsage2": "Uso da CPU:",
+    "DebugMonitorWindow_DebugMonitor": "Monitor de depuração",
+    "DebugMonitorWindow_ETWBufferStatus": "Status dos buffers ETW",
+    "DebugMonitorWindow_Error": "Erro",
+    "DebugMonitorWindow_EventsLost": "Eventos perdidos:",
+    "DebugMonitorWindow_MemoryUsage": "Uso de memória:",
+    "DebugMonitorWindow_MemoryUsage2": "Uso de memória:",
+    "DebugMonitorWindow_NotRunning": "Não está em execução",
+    "DebugMonitorWindow_ProcessingDelay": "Atraso de processamento:",
+    "DebugMonitorWindow_Running": "Em execução",
+    "DebugMonitorWindow_Status": "Status:",
+    "DebugMonitorWindow_TotalBuffers": "Total de buffers:",
+
+    // =========================================================================
+    // ENUMS & METRICS - Metric descriptions, sensor types, capture file formats
+    // =========================================================================
+    "ECaptureFileMode_Json": "JSON",
+    "ECaptureFileMode_JsonCsv": "JSON + CSV",
+    "EChartYAxisSetting_FullFit": "Ajuste total",
+    "EChartYAxisSetting_IQR": "Intervalo interquartil",
+    "EChartYAxisSetting_Zero_Eighty": "0-80 ms",
+    "EChartYAxisSetting_Zero_Forty": "0-40 ms",
+    "EChartYAxisSetting_Zero_Hundred": "0-100 ms",
+    "EChartYAxisSetting_Zero_Sixty": "0-60 ms",
+    "EChartYAxisSetting_Zero_Ten": "0-10 ms",
+    "EChartYAxisSetting_Zero_Thirty": "0-30 ms",
+    "EChartYAxisSetting_Zero_Twenty": "0-20 ms",
+    "EComparisonContext_API": "API",
+    "EComparisonContext_CPU": "CPU",
+    "EComparisonContext_Custom": "Comentário personalizado",
+    "EComparisonContext_DateTime": "Data e hora",
+    "EComparisonContext_GPU": "GPU",
+    "EComparisonContext_GPUDriver": "Driver da GPU",
+    "EComparisonContext_None": "Nenhum",
+    "EComparisonContext_SystemRam": "RAM",
+    "EFilterMode_None": "Dados brutos",
+    "EFilterMode_RawPlusAverage": "Brutos + média",
+    "EFilterMode_TimeIntervalAverage": "Média",
+    "EHardwareInfoSource_Auto": "Detecção automática",
+    "EHardwareInfoSource_Custom": "Descrição personalizada",
+    "EHookOverlayStatus_Active": "Ativo",
+    "EHookOverlayStatus_Blocked": "Bloqueado",
+    "EHookOverlayStatus_Disabled": "Desativado",
+    "EHookOverlayStatus_Error": "Erro",
+    "EHookOverlayStatus_Hidden": "Oculto",
+    "EHookOverlayStatus_Idle": "Ocioso",
+    "EHookOverlayStatus_Initializing": "Iniciando",
+    "EHookOverlayStatus_Injected": "Injetado",
+    "EHookOverlayStatus_Injecting": "Injetando",
+    "EHookOverlayStatus_Probing": "Testando",
+    "EHookOverlayStatus_RestartPending": "Reinicie o jogo",
+    "EHookOverlayStatus_Unavailable": "Indisponível",
+    "EHookOverlayStatus_Waiting": "Aguardando",
+    "ELogMessageType_AdvancedInfo": "Informações avançadas",
+    "ELogMessageType_BasicInfo": "Informações básicas",
+    "ELogMessageType_Error": "Erro",
+    "EMetric_AdaptiveStd": "STDEV adaptativo",
+    // Compact / abbreviated label for EMetric_AdaptiveStd (used in tight table headers or OSD)
+    "EMetric_AdaptiveStd_Short": "STDEV adp.",
+    "EMetric_Average": "Média",
+    // Compact / abbreviated label for EMetric_Average (used in tight table headers or OSD)
+    "EMetric_Average_Short": "Méd.",
+    "EMetric_CpuActiveAverage": "CPU Active média",
+    // Compact / abbreviated label for EMetric_CpuActiveAverage (used in tight table headers or OSD)
+    "EMetric_CpuActiveAverage_Short": "CPU méd.",
+    "EMetric_CpuFpsPerWatt": "FPS por 10 watts CPU",
+    // Compact / abbreviated label for EMetric_CpuFpsPerWatt (used in tight table headers or OSD)
+    "EMetric_CpuFpsPerWatt_Short": "FPS/10W CPU",
+    "EMetric_GpuActiveAverage": "GPU Active média",
+    // Compact / abbreviated label for EMetric_GpuActiveAverage (used in tight table headers or OSD)
+    "EMetric_GpuActiveAverage_Short": "GPU méd.",
+    "EMetric_GpuActiveOnePercentLowAverage": "GPU Active média 1% low",
+    // Compact / abbreviated label for EMetric_GpuActiveOnePercentLowAverage (used in tight table headers or OSD)
+    "EMetric_GpuActiveOnePercentLowAverage_Short": "GPU méd. 1% low",
+    "EMetric_GpuActiveP1": "GPU Active percentil 1%",
+    // Compact / abbreviated label for EMetric_GpuActiveP1 (used in tight table headers or OSD)
+    "EMetric_GpuActiveP1_Short": "GPU P1",
+    "EMetric_GpuFpsPerWatt": "FPS por 10 watts GPU",
+    // Compact / abbreviated label for EMetric_GpuFpsPerWatt (used in tight table headers or OSD)
+    "EMetric_GpuFpsPerWatt_Short": "FPS/10W GPU",
+    "EMetric_Max": "Máximo",
+    // Compact / abbreviated label for EMetric_Max (used in tight table headers or OSD)
+    "EMetric_Max_Short": "Máx.",
+    "EMetric_Median": "Mediana",
+    // Compact / abbreviated label for EMetric_Median (used in tight table headers or OSD)
+    "EMetric_Median_Short": "Mediana",
+    "EMetric_Min": "Mínimo",
+    // Compact / abbreviated label for EMetric_Min (used in tight table headers or OSD)
+    "EMetric_Min_Short": "Mín.",
+    "EMetric_None": "Nenhuma",
+    // Compact / abbreviated label for EMetric_None (used in tight table headers or OSD)
+    "EMetric_None_Short": "Nenhuma",
+    "EMetric_OnePercentLowAverage": "Média 1% low",
+    // Compact / abbreviated label for EMetric_OnePercentLowAverage (used in tight table headers or OSD)
+    "EMetric_OnePercentLowAverage_Short": "Méd. 1% low",
+    "EMetric_OnePercentLowIntegral": "Integral 1% low",
+    // Compact / abbreviated label for EMetric_OnePercentLowIntegral (used in tight table headers or OSD)
+    "EMetric_OnePercentLowIntegral_Short": "Int. 1% low",
+    "EMetric_P0dot1": "Percentil 0.1%",
+    // Compact / abbreviated label for EMetric_P0dot1 (used in tight table headers or OSD)
+    "EMetric_P0dot1_Short": "P0.1",
+    "EMetric_P0dot2": "Percentil 0.2%",
+    // Compact / abbreviated label for EMetric_P0dot2 (used in tight table headers or OSD)
+    "EMetric_P0dot2_Short": "P0.2",
+    "EMetric_P1": "Percentil 1%",
+    // Compact / abbreviated label for EMetric_P1 (used in tight table headers or OSD)
+    "EMetric_P1_Short": "P1",
+    "EMetric_P5": "Percentil 5%",
+    // Compact / abbreviated label for EMetric_P5 (used in tight table headers or OSD)
+    "EMetric_P5_Short": "P5",
+    "EMetric_P95": "Percentil 95%",
+    // Compact / abbreviated label for EMetric_P95 (used in tight table headers or OSD)
+    "EMetric_P95_Short": "P95",
+    "EMetric_P99": "Percentil 99%",
+    // Compact / abbreviated label for EMetric_P99 (used in tight table headers or OSD)
+    "EMetric_P99_Short": "P99",
+    "EMetric_ZerodotOnePercentLowAverage": "Média 0.1% low",
+    // Compact / abbreviated label for EMetric_ZerodotOnePercentLowAverage (used in tight table headers or OSD)
+    "EMetric_ZerodotOnePercentLowAverage_Short": "Méd. 0.1% low",
+    "EMetric_ZerodotOnePercentLowIntegral": "Integral 0.1% low",
+    // Compact / abbreviated label for EMetric_ZerodotOnePercentLowIntegral (used in tight table headers or OSD)
+    "EMetric_ZerodotOnePercentLowIntegral_Short": "Int. 0.1% low",
+    "EMetric_ZerodotTwoPercentLowAverage": "Média 0.2% low",
+    // Compact / abbreviated label for EMetric_ZerodotTwoPercentLowAverage (used in tight table headers or OSD)
+    "EMetric_ZerodotTwoPercentLowAverage_Short": "Méd. 0.2% low",
+    "EMetric_ZerodotTwoPercentLowIntegral": "Integral 0.2% low",
+    // Compact / abbreviated label for EMetric_ZerodotTwoPercentLowIntegral (used in tight table headers or OSD)
+    "EMetric_ZerodotTwoPercentLowIntegral_Short": "Int. 0.2% low",
+    "EOutlierHandling_Ignore": "Marcar e usar",
+    "EOutlierHandling_Replace": "Marcar e substituir",
+    "EOverlayEntryType_CPU": "Sensor da CPU",
+    // Compact / abbreviated label for EOverlayEntryType_CPU (used in tight table headers or OSD)
+    "EOverlayEntryType_CPU_Short": "CPU",
+    "EOverlayEntryType_CX": "Informações do aplicativo",
+    // Compact / abbreviated label for EOverlayEntryType_CX (used in tight table headers or OSD)
+    "EOverlayEntryType_CX_Short": "App",
+    "EOverlayEntryType_FanController": "Sensor do controlador de ventoinhas",
+    // Compact / abbreviated label for EOverlayEntryType_FanController (used in tight table headers or OSD)
+    "EOverlayEntryType_FanController_Short": "Ventoinha",
+    "EOverlayEntryType_GPU": "Sensor da GPU",
+    // Compact / abbreviated label for EOverlayEntryType_GPU (used in tight table headers or OSD)
+    "EOverlayEntryType_GPU_Short": "GPU",
+    "EOverlayEntryType_HDD": "Sensor de armazenamento",
+    // Compact / abbreviated label for EOverlayEntryType_HDD (used in tight table headers or OSD)
+    "EOverlayEntryType_HDD_Short": "Disco",
+    "EOverlayEntryType_Mainboard": "Sensor da placa-mãe",
+    // Compact / abbreviated label for EOverlayEntryType_Mainboard (used in tight table headers or OSD)
+    "EOverlayEntryType_Mainboard_Short": "Placa-mãe",
+    "EOverlayEntryType_OnlineMetric": "Métrica de desempenho",
+    // Compact / abbreviated label for EOverlayEntryType_OnlineMetric (used in tight table headers or OSD)
+    "EOverlayEntryType_OnlineMetric_Short": "Métrica",
+    "EOverlayEntryType_RAM": "Sensor de memória",
+    // Compact / abbreviated label for EOverlayEntryType_RAM (used in tight table headers or OSD)
+    "EOverlayEntryType_RAM_Short": "RAM",
+    "EOverlayEntryType_Undefined": "Outros",
+    // Compact / abbreviated label for EOverlayEntryType_Undefined (used in tight table headers or OSD)
+    "EOverlayEntryType_Undefined_Short": "Outros",
+    "EOverlayTemplate_Basic": "Básico",
+    "EOverlayTemplate_Detailed": "Detalhado",
+    "EOverlayTemplate_Enthusiast": "Entusiasta",
+    "EPmdDriverStatus_Connected": "Conectado",
+    "EPmdDriverStatus_Error": "Erro",
+    "EPmdDriverStatus_Ready": "Não conectado",
+    "EPmdServiceStatus_Error": "Erro",
+    "EPmdServiceStatus_Running": "Em execução",
+    "EPmdServiceStatus_Stopped": "Parado",
+    "EPmdServiceStatus_Waiting": "Aguardando",
+    "EPresentMode_ComposedCompositionAtlas": "Composed: Composition Atlas",
+    "EPresentMode_ComposedCopyWithCPUGDI": "Composed: Copy with CPU GDI",
+    "EPresentMode_ComposedCopyWithGPUGDI": "Composed: Copy with GPU GDI",
+    "EPresentMode_ComposedFlip": "Composed: Flip",
+    "EPresentMode_HardwareComposedIndependentFlip": "Hardware Composed: Independent Flip",
+    "EPresentMode_HardwareIndependentFlip": "Hardware: Independent Flip",
+    "EPresentMode_HardwareLegacyCopyToFrontBuffer": "Hardware: Legacy Copy to front buffer",
+    "EPresentMode_HardwareLegacyFlip": "Hardware: Legacy Flip",
+    "EPresentMode_Other": "Outro",
+    "EPresentMode_Unknown": "Desconhecido",
+    "EReportSensorName_CpuMaxClock": "Clock máx. da CPU (MHz)",
+    "EReportSensorName_CpuMaxThreadUsage": "Carga máx. de thread da CPU (%)",
+    "EReportSensorName_CpuPower": "Potência da CPU (W)",
+    "EReportSensorName_CpuTemp": "Temp. da CPU (°C)",
+    "EReportSensorName_CpuUsage": "Carga da CPU (%)",
+    "EReportSensorName_GpuClock": "Clock da GPU (MHz)",
+    "EReportSensorName_GpuLoadLimit": "Tempo no limite de carga da GPU (%)",
+    "EReportSensorName_GpuPower": "Potência da GPU (W)",
+    "EReportSensorName_GpuTBPSim": "TBP Sim da GPU (W)",
+    "EReportSensorName_GpuTemp": "Temp. da GPU (°C)",
+    "EReportSensorName_GpuUsage": "Carga da GPU (%)",
+    "EReportSensorName_RamUsage": "Uso de RAM (GB)",
+    "EReportSensorName_VRamUsage": "Uso de VRAM da GPU (MB)",
+    "EReportSensorName_VRamUsageGB": "Uso de VRAM da GPU (GB)",
+
+    // =========================================================================
+    // EDITING DIALOG - Custom hardware names and benchmark run comments
+    // =========================================================================
+
+    // =========================================================================
+    // OVERLAY DIAGNOSTICS - Extended OSD logging errors
+    // =========================================================================
+    "ExtendedOsdLoggingViewModel_CouldNotBeRead0": "Não foi possível ler o registro detalhado do OSD: {0}",
+    "ExtendedOsdLoggingViewModel_CouldNotBeUpdated0": "Não foi possível alterar o registro detalhado do OSD: {0}",
+    "ExtendedOsdLoggingViewModel_FolderCouldNotBeOpened0": "Não foi possível abrir a pasta de logs do OSD: {0}",
+
+    // =========================================================================
+    // CHART CONTEXT MENUS - Copy and export actions of the analysis charts
+    // =========================================================================
+    "FpsGraphControl_CopyFpsGPUBusyFps": "Copiar valores de FPS + FPS GPU-Busy (f)",
+    "FpsGraphControl_CopyFpsGPUBusyFps2": "Copiar pontos de FPS + FPS GPU-Busy (t, f(t))",
+    "FpsGraphControl_CopyFpsPointsTF": "Copiar pontos de FPS (t, f(t))",
+    "FpsGraphControl_CopyFpsValuesF": "Copiar valores de FPS (f)",
+    "FpsGraphControl_SavePlotAsPNG": "Salvar gráfico como PNG",
+    "FpsGraphControl_SavePlotAsSVG": "Salvar gráfico como SVG",
+    "FrametimeDistributionGraphControl_CopyDistributionPointsMs": "Copiar pontos da distribuição (ms, %)",
+    "FrametimeDistributionGraphControl_SavePlotAsPNG": "Salvar gráfico como PNG",
+    "FrametimeDistributionGraphControl_SavePlotAsSVG": "Salvar gráfico como SVG",
+    "FrametimeGraphControl_CopyFrametimeGPUBusyFrametime": "Copiar valores de frametime + frametime GPU-Busy (f)",
+    "FrametimeGraphControl_CopyFrametimeGPUBusyFrametime2": "Copiar pontos de frametime + frametime GPU-Busy (t, f(t))",
+    "FrametimeGraphControl_CopyFrametimePointsTF": "Copiar pontos de frametime (t, f(t))",
+    "FrametimeGraphControl_CopyFrametimeValuesF": "Copiar valores de frametime (f)",
+    "FrametimeGraphControl_SavePlotAsPNG": "Salvar gráfico como PNG",
+    "FrametimeGraphControl_SavePlotAsSVG": "Salvar gráfico como SVG",
+
+    // =========================================================================
+    // HOTKEY FIELDS - Placeholder and validation message of hotkey text boxes
+    // =========================================================================
+    "HotkeyValidationRule_HotkeyIsNotValid": "A tecla de atalho não é válida.",
+    "HotkeyValidationRule_NotSet": "Não definida",
+
+    // =========================================================================
+    // SYSTEM INFO VIEW - CPU, GPU, RAM, motherboard and driver details
+    // =========================================================================
+    "InfoViewModel_Detecting": "Detectando...",
+    "InfoViewModel_Disabled": "Desativado",
+    "InfoViewModel_Enabled": "Ativado",
+    "InfoViewModel_GraphicsCard": "Placa de vídeo",
+    "InfoViewModel_Mainboard": "Placa-mãe",
+    "InfoViewModel_Memory": "Memória",
+    "InfoViewModel_OperatingSystem": "Sistema operacional",
+    "InfoViewModel_Processor": "Processador",
+    // {0}: CapFrameX version, {1}: release channel
+    "InfoViewModel_ReportHeader01": "CapFrameX {0} ({1})",
+    "InfoViewModel_Unknown": "Desconhecido",
+    "InfoViewModel_VirtualizationBasedSecurity": "Segurança baseada em virtualização",
+    "InfoView_Available": "Disponível",
+    "InfoView_COPYSYSTEMINFO": "COPIAR INFO DO SISTEMA",
+    "InfoView_Clock": "Clock",
+    "InfoView_Clock2": "Clock",
+    "InfoView_CopyTheSystemInformationAsText": "Copiar as informações do sistema como texto, por exemplo para relatar um problema",
+    "InfoView_Driver0": "Driver {0}",
+    "InfoView_GRAPHICSCARD": "PLACA DE VÍDEO",
+    "InfoView_HardwareAcceleratedGPUScheduling": "Agendamento de GPU acelerado por hardware",
+    "InfoView_InUse": "Em uso",
+    "InfoView_Load": "Carga",
+    "InfoView_Load2": "Carga",
+    "InfoView_MAINBOARD": "PLACA-MÃE",
+    "InfoView_MEMORY": "MEMÓRIA",
+    "InfoView_MemoryIntegrity": "Integridade da memória",
+    "InfoView_OPERATINGSYSTEM": "SISTEMA OPERACIONAL",
+    "InfoView_PLATFORMSECURITY": "SEGURANÇA DA PLATAFORMA",
+    "InfoView_PROCESSOR": "PROCESSADOR",
+    "InfoView_PawnIODriver": "Driver PawnIO",
+    "InfoView_Power": "Potência",
+    "InfoView_Power2": "Potência",
+    "InfoView_PresentMon": "PresentMon",
+    "InfoView_RTSS": "RTSS",
+    "InfoView_ResizableBAR": "Resizable BAR",
+    "InfoView_SOFTWARECOMPONENTS": "COMPONENTES DE SOFTWARE",
+    "InfoView_SecureBoot": "Inicialização Segura",
+    "InfoView_Temperature": "Temperatura",
+    "InfoView_Temperature2": "Temperatura",
+    "InfoView_TestSigning": "Assinatura de teste",
+    "InfoView_Usage": "Uso",
+    "InfoView_VBS": "VBS",
+    "InfoView_VRAM": "VRAM",
+    "InfoView_RemoveVulkanLayerRegistration": "Remover o registro das camadas Vulkan da versão portátil",
+    "InfoView_VulkanLayer": "Camada Vulkan",
+    "InfoView_WindowsGameMode": "Modo de Jogo do Windows",
+
+    // =========================================================================
+    // MESSAGE DIALOGS - Shared close buttons
+    // =========================================================================
+    "MessageDialog_Close": "Fechar",
+
+    // =========================================================================
+    // OVERLAY CONFIGURATION - OSD layout, grouped sensors, colors, font sizes
+    // =========================================================================
+    "OverlayViewModel_InjectedIntoTheGameFor": "Injetado no jogo para gráficos dentro da swapchain.",
+    "OverlayViewModel_LearnedProfilesNoGame": "{0} perfil(is) de compatibilidade aprendido(s); nenhum jogo selecionado.",
+    "OverlayViewModel_NoLearnedCompatibilityProfiles": "Ainda não há perfis de compatibilidade aprendidos.",
+    "OverlayViewModel_NoLearnedProfileForProcess": "Ainda não há um perfil de compatibilidade aprendido para {0} ({1} no total).",
+    "OverlayViewModel_ProfileExhausted0": "{0}: não foi possível estabelecer a compatibilidade; um novo teste será feito na próxima vez que o jogo iniciar.",
+    "OverlayViewModel_ProfileNextLaunchStage01": "{0}: na próxima vez, o jogo iniciará com {1}.",
+    "OverlayViewModel_ProfileNotVerified01": "{0}: última tentativa com {1}, ainda não verificada.",
+    "OverlayViewModel_ProfileVerified012": "{0}: {1} (verificado em {2}).",
+    "OverlayViewModel_ProfilesUnavailable0": "Perfis de compatibilidade aprendidos indisponíveis ({0}).",
+    "OverlayRows_AddAll": "Adicionar tudo",
+    "OverlayRows_AddEmptyLine": "Adicionar linha vazia acima",
+    "OverlayRows_AddToOverlay": "Adicionar ao overlay",
+    "OverlayRows_AddValue": "Adicionar valor",
+    "OverlayRows_AddValues": "Adicionar valores",
+    "OverlayRows_AppNameHint": "No overlay, <APP> é substituído pela API gráfica do jogo, por exemplo D3D12.",
+    "OverlayRows_BlockHandle": "Arraste para mover o grupo de linhas, clique para selecioná-lo",
+    "OverlayRows_CatalogAvailable": "{0} disponíveis",
+    "OverlayRows_CatalogShown": "{0} no overlay, {1} disponíveis",
+    "OverlayRows_CategoryApp": "App",
+    "OverlayRows_CategoryFans": "Ventoinhas",
+    "OverlayRows_CategoryMainboard": "Placa-mãe",
+    "OverlayRows_CategoryMetrics": "Métricas",
+    "OverlayRows_CategoryOther": "Outros",
+    "OverlayRows_CategoryStorage": "Discos",
+    "OverlayRows_CopyStyleTo": "Copiar estilo para",
+    "OverlayRows_CopyToNames": "Todos os nomes de linha",
+    "OverlayRows_CopyToRow": "Esta linha",
+    "OverlayRows_CopyToSensorType": "Mesmo tipo de sensor",
+    "OverlayRows_CopyToSensorType0": "Mesmo tipo de sensor: {0}",
+    "OverlayRows_CopyToValues": "Todos os valores",
+    "OverlayRows_CopyWhat": "O que copiar",
+    "OverlayRows_CopyWhere": "Copiar para",
+    "OverlayRows_DragHint": "Arrastar entre linhas: mover. Sobre uma linha: juntar. Botão direito: menu.",
+    "OverlayRows_DragRows": "{0} linhas",
+    "OverlayRows_EmptyLine": "Linha vazia",
+    "OverlayRows_GraphNone": "Nenhum",
+    "OverlayRows_GraphOnly": "Só o gráfico",
+    "OverlayRows_GraphWithValue": "Com valor",
+    "OverlayRows_InOverlay": "No overlay",
+    "OverlayRows_JoinRowAbove": "Juntar à linha acima",
+    "OverlayRows_LowerLimit": "Limite inferior e cor",
+    "OverlayRows_MinimumOverlay": "Overlay mínimo",
+    "OverlayRows_Mixed": "misto",
+    "OverlayRows_MoreActions": "Mais ações do perfil",
+    "OverlayRows_MoreOptions": "Mais opções",
+    "OverlayRows_MoreOptionsSummary": "Tamanhos, exibição, gráfico",
+    "OverlayRows_MoveDown": "Mover para baixo",
+    "OverlayRows_MoveUp": "Mover para cima",
+    "OverlayRows_Name": "Nome",
+    "OverlayRows_NameColor": "Cor do nome",
+    "OverlayRows_NameSize": "Tamanho do nome",
+    "OverlayRows_NameSizeHint": "Tamanho do nome da linha, em porcentagem. 100 é o tamanho normal.\nApenas no RTSS: um texto menor fica no topo da linha; com sinal de menos (-50), fica embaixo.",
+    "OverlayRows_NoLabel": "Sem nome",
+    "OverlayRows_NotAvailable": "Não disponível com o renderizador ou as configurações atuais.",
+    "OverlayRows_NothingFound": "Nenhum valor encontrado. Tente outra palavra ou limpe a pesquisa.",
+    "OverlayRows_NothingShown": "O overlay está vazio. Adicione valores pela lista à direita.",
+    "OverlayRows_Profile": "Perfil",
+    "OverlayRows_ProfileName": "Perfil {0}",
+    "OverlayRows_Redo": "Refazer",
+    "OverlayRows_RemoveAll": "Remover tudo",
+    "OverlayRows_RemoveEmptyLine": "Remover a linha vazia acima",
+    "OverlayRows_RemoveFromOverlay": "Remover do overlay",
+    "OverlayRows_RemoveRow": "Remover a linha do overlay",
+    "OverlayRows_RemoveThisEmptyLine": "Remover esta linha vazia",
+    "OverlayRows_RemoveValue": "Remover o valor do overlay",
+    "OverlayRows_Replace": "Substituir",
+    "OverlayRows_ReplaceMessage": "Tudo no perfil {0} será substituído por uma cópia do perfil {1}. Isso não pode ser desfeito.",
+    "OverlayRows_ReplaceTitle": "Substituir o perfil {0}?",
+    "OverlayRows_ResetColors": "Redefinir cores e limites",
+    "OverlayRows_Row": "LINHA",
+    "OverlayRows_RowsSelected": "{0} linhas selecionadas",
+    "OverlayRows_Save": "Salvar",
+    "OverlayRows_SaveCopy": "Salvar cópia em",
+    "OverlayRows_SearchHint": "Digite uma ou mais palavras, por exemplo \"gpu clock\". Um valor é encontrado se todas as palavras coincidirem.",
+    "OverlayRows_SaveFailedMessage": "Suas alterações continuam nesta página. Verifique se o arquivo está protegido contra gravação ou se o disco está cheio e salve novamente.",
+    "OverlayRows_SaveFailedTitle": "O perfil {0} não foi salvo",
+    "OverlayRows_SelectRowHint": "Selecione uma linha à esquerda para configurá-la.",
+    "OverlayRows_SelectedRow": "Linha selecionada",
+    "OverlayRows_ShowAs": "Mostrar como",
+    "OverlayRows_Summary": "{0} linhas, {1} valores",
+    "OverlayRows_SwitchDiscard": "Descartar alterações",
+    "OverlayRows_SwitchMessage": "Salvar as alterações antes de mudar para o perfil {0}?",
+    "OverlayRows_SwitchSave": "Salvar e mudar",
+    "OverlayRows_SwitchTitle": "Alterações não salvas no perfil {0}",
+    "OverlayRows_Template": "Modelo",
+    "OverlayRows_Undo": "Desfazer",
+    "OverlayRows_UpperLimit": "Limite superior e cor",
+    "OverlayRows_Value": "VALOR",
+    "OverlayRows_ValueColor": "Cor do valor",
+    "OverlayRows_ValueSize": "Tamanho do valor",
+    "OverlayRows_ValueSizeHint": "Tamanho do valor, em porcentagem. 100 é o tamanho normal.\nApenas no RTSS: um texto menor fica no topo da linha; com sinal de menos (-50), fica embaixo.",
+    "OverlayView_ActiveRenderer": "Renderizador: {0}",
+    "OverlayView_AddsDisplayTimesOffUses": "Adiciona os tempos de exibição. Com a opção desativada, usa os frametimes locais do hook; designs de blocos com gráfico de tempo de exibição usam o PresentMon de qualquer forma.",
+    "OverlayView_AdjustThePlacementAndBackground": "Ajuste a posição e o fundo do conteúdo do overlay do CapFrameX.",
+    "OverlayView_AlwaysLearnsCompatibilitySettingsFor": "Sempre aprende as configurações de compatibilidade de cada jogo.",
+    "OverlayView_AnchorCornerAndDistanceIn": "Canto e distância até ele em pixels, para os dois renderizadores do CapFrameX. A posição do RTSS é definida nas próprias configurações dele ou com \"Posição personalizada\".",
+    "OverlayView_AnimateIntermediateValuesBetweenData": "Anima os valores intermediários entre as atualizações dos dados. Desative para mostrar cada valor publicado imediatamente; não afeta o RTSS.",
+    "OverlayView_AppearanceAndPosition": "Aparência e posição",
+    "OverlayView_AutoDisableWhileCapturing": "Ocultar durante a captura",
+    "OverlayView_BackgroundOpacity": "Opacidade do fundo",
+    "OverlayView_BackgroundOpacityDescription": "Vale para os dois renderizadores do CapFrameX; o RTSS usa a própria configuração.",
+    "OverlayView_BoldText": "Texto em negrito",
+    "OverlayView_BoldTextDescription": "Mostra todo o texto em negrito. Apenas nas linhas clássicas dos renderizadores do CapFrameX.",
+    "OverlayView_BottomLeft": "Inferior esquerdo",
+    "OverlayView_BottomRight": "Inferior direito",
+    "OverlayView_CPUCoreClocks": "Clocks dos núcleos da CPU",
+    "OverlayView_CPUCoreLoads": "Cargas dos núcleos da CPU",
+    "OverlayView_CPUCorePowers": "Potências dos núcleos da CPU",
+    "OverlayView_CPUCoreTemps": "Temperaturas dos núcleos da CPU",
+    "OverlayView_CPUCoreVoltages": "Tensões dos núcleos da CPU",
+    "OverlayView_CalculationTimeFrame": "Período de cálculo",
+    "OverlayView_CapFrameXHookFree": "CapFrameX sem hook",
+    "OverlayView_CapFrameXInGame": "CapFrameX no jogo",
+    "OverlayView_CaptureItems": "Itens de captura",
+    "OverlayView_ChartRefreshRate": "Taxa de atualização dos gráficos",
+    "OverlayView_ChooseOneOutputBackendRenderer": "Escolha uma forma de saída. As opções próprias de cada renderizador ficam junto dele.",
+    "OverlayView_CollectDetailedDataForTroubleshooting": "Coleta dados detalhados para resolver problemas dos renderizadores do overlay do CapFrameX.",
+    "OverlayView_Colors": "Cores",
+    "OverlayView_ConfigHotkey": "Atalho de perfil",
+    "OverlayView_ConfigureOverlayControlsAndData": "Configure os controles do overlay e os intervalos de atualização dos dados.",
+    "OverlayView_ControlWhenTheOverlayIs": "Defina quando o overlay fica visível e como os itens comuns se comportam.",
+    "OverlayView_CustomPosition": "Posição personalizada",
+    "OverlayView_CustomPositionDescription": "Coloca o overlay em coordenadas fixas no RTSS. Com a opção desativada, valem as configurações do RTSS.",
+    "OverlayView_CyclePosition": "Próxima posição",
+    "OverlayView_DetailedDirectXVulkanAndHook": "Logs detalhados do DirectX, do Vulkan e do modo sem hook, com estatísticas de cada present.",
+    "OverlayView_Diagnostics": "Diagnóstico",
+    "OverlayView_DisableHideOSDOnRTSS": "Desative \"Ocultar OSD no RTSS\" para mostrar o overlay.",
+    "OverlayView_Display": "Tela",
+    "OverlayView_DisplayUsedByTheHook": "Tela usada pelo overlay sem hook",
+    "OverlayView_ExtendedOSDLogging": "Registro detalhado do OSD",
+    "OverlayView_Format": "Formato",
+    "OverlayView_FramelessGraphs": "Gráficos sem moldura",
+    "OverlayView_FramelessGraphsDescription": "Desenha os gráficos sem fundo, borda nem margem interna. Apenas nas linhas clássicas dos renderizadores do CapFrameX.",
+    "OverlayView_PercentageDisplayHint": "Para itens com a unidade %. As barras usam uma escala fixa de 0 a 100%. No modo Número + barra, a porcentagem aparece antes da barra.",
+    "OverlayView_ValueDisplayText": "Número",
+    "OverlayView_ValueDisplayBar": "Barra",
+    "OverlayView_ValueDisplayTextAndBar": "Número + barra",
+    "OverlayView_GPUBasics": "GPU: básico",
+    "OverlayView_General": "Geral",
+    "OverlayView_Graph": "Gráfico",
+    "OverlayView_HideTheOSDWhileA": "Ocultar o OSD enquanto uma captura está em andamento.",
+    "OverlayView_HookFreeAppliesLiveRestart": "No modo sem hook, vale imediatamente. Para o registro no jogo, reinicie o CapFrameX e o jogo.",
+    "OverlayView_HookFreeMpoConsequence": "o jogo passa pela composição do Windows enquanto o overlay está visível, o que aumenta a latência e deixa o ritmo dos quadros irregular. Prefira o renderizador no jogo.",
+    "OverlayView_HookFreeMpoMissing": "Sem MPO nesta tela:",
+    "OverlayView_HookFreeMpoSwitchedOff": "O MPO está desativado (OverlayTestMode = 5):",
+    "OverlayView_HookFreeOutputDisplay": "Tela de saída do modo sem hook",
+    "OverlayView_Hotkey": "Atalho",
+    "OverlayView_HotkeyPressBackspaceDeleteOrEsc": "Tecla de atalho, combinável com até duas teclas modificadoras (Ctrl, Shift ou Alt). Pressione Backspace, Delete ou Esc para limpar.",
+    "OverlayView_IncludeSecondsInTheSystem": "Incluir os segundos no item de hora do sistema do overlay.",
+    "OverlayView_LaunchPreviewApp": "Abrir aplicativo de prévia",
+    "OverlayView_Limits": "Limites",
+    "OverlayView_LowerLimitColorHint": "Muda a cor do valor quando ele é igual ou menor\nDeixe este campo vazio para desativar o limite",
+    "OverlayView_MaximumVisibleChartUpdatesPer": "Máximo de atualizações visíveis dos gráficos por segundo",
+    "OverlayView_MetricIntervalS": "Intervalo das métricas (s)",
+    "OverlayView_MinimumBufferingUsedToSmooth": "Buffer mínimo usado para suavizar os dados de quadros do PresentMon, que chegam em rajadas. Aumente se os gráficos pararem entre as atualizações; valores maiores aumentam a latência. Vale para o renderizador sem hook e para o renderizador no jogo com frametimes do PresentMon.",
+    "OverlayView_OSDOptions": "Opções do OSD",
+    "OverlayView_OSDUpdatePeriod": "Período de atualização do OSD",
+    "OverlayView_NotVisibleCapture": "O overlay fica oculto durante a captura e volta depois.",
+    "OverlayView_NotVisibleRendererOff": "O overlay não está visível: o renderizador em \"Opções do OSD\" está desativado.",
+    "OverlayView_NotVisibleRtssNotInstalled": "O overlay não está visível: o RTSS não está instalado. Instale-o ou escolha outro renderizador em \"Opções do OSD\".",
+    "OverlayView_NotVisibleRtssNotRunning": "O overlay não está visível: o RTSS não está em execução.",
+    "OverlayView_NotVisibleSwitchedOff": "O overlay não está visível: está desativado.",
+    "OverlayView_OnlyWithCapFrameX": "Apenas com os renderizadores do CapFrameX",
+    "OverlayView_OnlyWithRtss": "Apenas com o RTSS",
+    "OverlayView_OpenConfigurationFolder": "Abrir a pasta de configuração",
+    "OverlayView_OpenOSDLogFolder": "Abrir a pasta de logs do OSD",
+    "OverlayView_OpenTheFolderContainingThe": "Abrir a pasta que contém os arquivos de log do OSD",
+    "OverlayView_OverlayActive": "Overlay visível",
+    "OverlayView_OverlayCoordinates": "Coordenadas do overlay",
+    "OverlayView_OverlayFont": "Fonte do overlay",
+    "OverlayView_OverlayFontDescription": "Fonte das linhas e dos gráficos nos renderizadores do CapFrameX (sem hook, no jogo, Vulkan). Os designs de blocos mantêm as fontes definidas no editor; o RTSS usa as próprias configurações de fonte.",
+    "OverlayView_OverlayHotkey": "Atalho do overlay",
+    "OverlayView_OverlayItems": "Overlay de linhas",
+    "OverlayView_OverlayPosition": "Posição do overlay",
+    "OverlayView_PixelOrbit": "Deslocamento de pixels (OLED)",
+    "OverlayView_PixelOrbitDescription": "Move o overlay um pixel por intervalo dentro da faixa definida, para que textos fixos não marquem as telas OLED. Os designs podem pedir um deslocamento próprio.",
+    "OverlayView_PixelOrbitIntervalAndRange": "Intervalo e faixa",
+    "OverlayView_OverlayRefresh": "Atualização do overlay",
+    "OverlayView_OverlayRenderer": "Renderizador do overlay",
+    "OverlayView_OverlayRendererIsOff": "O renderizador do overlay está desativado. Selecione um renderizador nas opções do OSD para mostrar o overlay.",
+    "OverlayView_OverlaySize": "Tamanho do overlay",
+    "OverlayView_PositionHotkey": "Atalho de posição",
+    "OverlayView_PresentMonReplayBuffer": "Buffer de reprodução do PresentMon",
+    "OverlayView_Preview": "Prévia",
+    "OverlayView_RAMItems": "Itens de RAM",
+    "OverlayView_RTSS": "RTSS",
+    "OverlayView_RealTimeMetrics": "Métricas em tempo real",
+    "OverlayView_RealTimeMetrics2": "Métricas em tempo real",
+    "OverlayView_RefreshPeriodMs": "Período de atualização (ms)",
+    "OverlayView_RefreshRate": "Taxa de atualização",
+    "OverlayView_RendererOff": "Desativado",
+    "OverlayView_RendererOffDescription": "Sem overlay: nada é injetado nos jogos, nenhuma janela de overlay é criada e nada é enviado ao RTSS. As capturas, os sensores e a API remota continuam funcionando. Um jogo que já recebeu o overlay no jogo o mantém oculto até ser reiniciado.",
+    "OverlayView_RequiresRivaTunerStatisticsServer": "Requer o RivaTuner Statistics Server.",
+    "OverlayView_ResetMetrics": "Redefinir métricas",
+    "OverlayView_ResetMetricsHotkey": "Atalho para redefinir as métricas",
+    "OverlayView_ResetToDefaults": "Restaurar padrões",
+    "OverlayView_RevertToLastAppliedTemplate": "Voltar ao último modelo aplicado",
+    "OverlayView_SaveSelectionToCurrentConfig": "Salvar todas as linhas deste perfil",
+    "OverlayView_SaveSelectionToOtherConfigs": "Salvar uma cópia de todas as linhas em outro perfil",
+    "OverlayView_Saving": "Salvando...",
+    "OverlayView_ScaleWithResolution": "Ajustar à resolução",
+    "OverlayView_ScaleWithResolutionDescription": "Mantém a proporção do overlay na tela: o tamanho e as margens crescem com a resolução do jogo em relação a 1080p (o dobro em 2160p). No modo sem hook, vale a resolução do monitor; não afeta o RTSS.",
+    "OverlayView_ScalesTextSpacingAndGraphs": "Ajusta o tamanho dos textos, dos espaços e dos gráficos nos dois renderizadores do CapFrameX; o RTSS usa o próprio zoom.",
+    "OverlayView_Search": "Pesquisar...",
+    "OverlayView_SendFutureSessionProfilesGame": "Envia ao CapFrameX, para análise, os perfis das próximas sessões, as versões e os hashes do jogo e do runtime, o Windows, a GPU e o driver, o progresso da renderização, o estado da janela do jogo e diagnósticos de fallback e FG. Os relatórios usam um ID aleatório; não incluem títulos de janelas, caminhos, dados de conta nem logs brutos. Desativar interrompe os envios e exclui os relatórios não enviados; os já enviados permanecem.",
+    "OverlayView_SetOSDItemsToMinimum": "Mostra apenas a taxa de quadros, o frametime e o temporizador de captura.",
+    "OverlayView_SetSelectedOptionsForAll": "Aplicar as opções selecionadas a todos os itens com este nome de grupo",
+    "OverlayView_SetSelectedOptionsForAll2": "Aplicar as opções selecionadas a todos os itens com este tipo de sensor",
+    "OverlayView_SetSelectedOptionsForAll3": "Aplicar as opções selecionadas aos grupos de todos os itens",
+    "OverlayView_SetSelectedOptionsForAll4": "Aplicar as opções selecionadas aos valores de todos os itens",
+    "OverlayView_ShareOverlayCompatibilityReports": "Compartilhar relatórios de compatibilidade do overlay",
+    "OverlayView_ShortcutsAndTiming": "Atalhos e intervalos",
+    "OverlayView_ShowOrHideTheOverlay": "Mostrar ou ocultar o overlay",
+    "OverlayView_ShowOrHideTheSelected": "Mostrar ou ocultar o renderizador do overlay selecionado.",
+    "OverlayView_SmallUnit": "Unidade pequena",
+    "OverlayView_SmallUnitDescription": "Mostra a unidade deste item com metade do tamanho do valor, alinhada ao topo dos números. Apenas nos renderizadores do CapFrameX.",
+    "OverlayView_SmallUnits": "Unidades pequenas",
+    "OverlayView_SmallUnitsDescription": "Mostra a unidade de cada item do overlay de linhas com metade do tamanho do valor, alinhada ao topo dos números. Itens individuais podem ser diferentes: Overlay de linhas, Mais opções.",
+    "OverlayView_SmoothNumericValues": "Suavizar os valores numéricos",
+    "OverlayView_SortEntriesByType": "Ordenar itens por tipo",
+    "OverlayView_SwitchConfig": "Mudar de perfil",
+    "OverlayView_SystemInfos": "Informações do sistema",
+    "OverlayView_SystemTimeSeconds": "Segundos na hora do sistema",
+    "OverlayView_TextOutline": "Contorno do texto",
+    "OverlayView_TextOutlineColor": "Cor do contorno",
+    "OverlayView_TextOutlineDescription": "Desenha um contorno em volta de cada letra para ler o overlay sem um painel de fundo. Apenas nas linhas clássicas dos renderizadores do CapFrameX.",
+    "OverlayView_TextOutlineWidth": "Espessura do contorno (px)",
+    "OverlayView_ToggleOverlay": "Mostrar/ocultar overlay",
+    "OverlayView_TopCenter": "Superior central",
+    "OverlayView_TopLeft": "Superior esquerdo",
+    "OverlayView_TopRight": "Superior direito",
+    "OverlayView_UpdateIntervals": "Intervalos de atualização",
+    "OverlayView_UpperLimitColorHint": "Muda a cor do valor quando ele é igual ou maior\nDeixe este campo vazio para desativar o limite",
+    "OverlayView_UsePresentMonFrameTimes": "Usar frametimes do PresentMon",
+    "OverlayView_UsesDWMDirectCompositionWithoutGame": "Usa DWM/DirectComposition sem injetar nada no jogo e é seguro para jogos protegidos por anti-cheat.",
+    "PlatformSecurityStatus_MemoryIntegrityOffToolTip": "A integridade da memória (integridade de código imposta pelo hipervisor) está desativada.",
+    "PlatformSecurityStatus_MemoryIntegrityOnToolTip": "A integridade da memória (integridade de código imposta pelo hipervisor) está ativada. Ela reduz um pouco o desempenho e bloqueia os drivers da lista de drivers vulneráveis da Microsoft.",
+    "PlatformSecurityStatus_Off": "Desativada",
+    "PlatformSecurityStatus_On": "Ativada",
+    "PlatformSecurityStatus_Running": "Em execução",
+    "PlatformSecurityStatus_SecureBootOffToolTip": "A Inicialização Segura UEFI está desativada. Alguns sistemas anti-cheat não funcionam sem ela.",
+    "PlatformSecurityStatus_SecureBootOnToolTip": "A Inicialização Segura UEFI está ativada. Alguns sistemas anti-cheat a exigem, e o Windows ignora a opção de assinatura de teste enquanto ela está ativada.",
+    "PlatformSecurityStatus_TestSigningOffToolTip": "O Windows só carrega drivers com uma assinatura de produção.",
+    "PlatformSecurityStatus_TestSigningOnToolTip": "O Windows carrega drivers com assinatura de teste. Um driver que só carrega dessa forma deixa de funcionar quando a Inicialização Segura é ativada.",
+    "PlatformSecurityStatus_Unknown": "Desconhecida",
+    "PlatformSecurityStatus_VbsOffToolTip": "A segurança baseada em virtualização não está em execução.",
+    "PlatformSecurityStatus_VbsRunningToolTip": "A segurança baseada em virtualização está em execução. Ela reduz um pouco o desempenho; por isso, compare apenas execuções feitas com a mesma configuração.",
+
+    // =========================================================================
+    // POWER MEASUREMENT (PMD / POWENETICS / BENCHLAB) - Real-time power metrics
+    // =========================================================================
+    "PmdAnalysisChartManager_TimeS": "Tempo [s]",
+    "PmdAnalysisChartManager_TimeS2": "Tempo [s]",
+    "PmdAnalysisChartManager_TimeS3": "Tempo [s]",
+    "PmdAnalysisChartManager_TimeS4": "Tempo [s]",
+    "PmdAnalysisChartManager_TimeS5": "Tempo [s]",
+    "PmdChart_FrametimeMs": "Frametime [ms]",
+    "PmdChart_PowerW": "Potência [W]",
+    "PmdChart_TimeS": "Tempo [s]",
+    "PmdSampleFilterMode_Average": "Média de N",
+    "PmdSampleFilterMode_Single": "Último de N",
+    "PmdView_ATXPower": "Potência ATX",
+    "PmdView_AutoStartPMD": "Iniciar o PMD automaticamente",
+    "PmdView_AverageMetrics": "Métricas médias",
+    "PmdView_Avg": "Méd.",
+    "PmdView_Avg10": "Méd.",
+    "PmdView_Avg2": "Méd.",
+    "PmdView_Avg3": "Méd.",
+    "PmdView_Avg4": "Méd.",
+    "PmdView_Avg5": "Méd.",
+    "PmdView_Avg6": "Méd.",
+    "PmdView_Avg7": "Méd.",
+    "PmdView_Avg8": "Méd.",
+    "PmdView_Avg9": "Méd.",
+    "PmdView_AvgPMDPower": "Potência PMD méd.",
+    "PmdView_BENCHLAB": "BENCHLAB",
+    "PmdView_COMPort": "Porta COM",
+    "PmdView_CPU": "CPU:",
+    "PmdView_CPUPower": "Potência da CPU",
+    "PmdView_CPUTotalPower": "Potência total CPU",
+    "PmdView_ChartLengthS": "Duração do gráfico [s]",
+    "PmdView_ChartLengthS2": "Duração do gráfico [s]",
+    "PmdView_CopyCPUPowerFrameTimes": "Copiar potência/frametimes da CPU (t, f(t), p(t))",
+    "PmdView_CopyCPUPowerPointsT": "Copiar pontos de potência da CPU (t, p(t))",
+    "PmdView_CopyCPUPowerValuesF": "Copiar valores de potência da CPU (f)",
+    "PmdView_CopyGPUPowerFrameTimes": "Copiar potência/frametimes da GPU (t, f(t), p(t))",
+    "PmdView_CopyGPUPowerPointsT": "Copiar pontos de potência da GPU (t, p(t))",
+    "PmdView_CopyGPUPowerValuesF": "Copiar valores de potência da GPU (f)",
+    "PmdView_Cur": "Atual",
+    "PmdView_Cur10": "Atual",
+    "PmdView_Cur2": "Atual",
+    "PmdView_Cur3": "Atual",
+    "PmdView_Cur4": "Atual",
+    "PmdView_Cur5": "Atual",
+    "PmdView_Cur6": "Atual",
+    "PmdView_Cur7": "Atual",
+    "PmdView_Cur8": "Atual",
+    "PmdView_Cur9": "Atual",
+    "PmdView_DownsamplingFactor": "Fator de redução de amostras",
+    "PmdView_DownsamplingMode": "Modo de redução de amostras",
+    "PmdView_EfficiencyFPS10W": "Eficiência (FPS/10W)",
+    "PmdView_FPS": "FPS:",
+    "PmdView_Frametimes": "Frametimes",
+    "PmdView_GPU": "GPU:",
+    "PmdView_GPUPower": "Potência da GPU",
+    "PmdView_GPUTotalPower": "Potência total GPU",
+    "PmdView_GraphSelection": "Seleção de gráficos",
+    "PmdView_LogPMDData": "Registrar dados do PMD",
+    "PmdView_LogPMDData2": "Registrar dados do PMD",
+    "PmdView_LostPackets": "Pacotes perdidos:",
+    "PmdView_MainboardPower": "Potência da placa-mãe",
+    "PmdView_Max": "Máx.",
+    "PmdView_Max10": "Máx.",
+    "PmdView_Max2": "Máx.",
+    "PmdView_Max3": "Máx.",
+    "PmdView_Max4": "Máx.",
+    "PmdView_Max5": "Máx.",
+    "PmdView_Max6": "Máx.",
+    "PmdView_Max7": "Máx.",
+    "PmdView_Max8": "Máx.",
+    "PmdView_Max9": "Máx.",
+    "PmdView_MonitoringIntervalMs": "Intervalo de monitoramento [ms]",
+    "PmdView_PCIePower": "Potência PCIe",
+    "PmdView_PCIeSlotPower": "Potência do slot PCIe",
+    "PmdView_PMDAnalysis": "Análise do PMD",
+    "PmdView_PMDCPU": "CPU (PMD):",
+    "PmdView_PMDGPU": "GPU (PMD):",
+    "PmdView_PMDPower": "Potência PMD",
+    "PmdView_PMDServiceStatus": "Status do serviço PMD:",
+    "PmdView_PMDServiceStatus2": "Status do serviço PMD:",
+    "PmdView_Performance": "Desempenho",
+    "PmdView_Performance2": "Desempenho",
+    "PmdView_Powenetics": "Powenetics",
+    "PmdView_ResetPMDMetrics": "Redefinir as métricas do PMD",
+    "PmdView_ResetPMDMetrics2": "Redefinir as métricas do PMD",
+    "PmdView_SampleRate": "Taxa de amostragem:",
+    "PmdView_SelectTheCOMPort": "Selecione a porta COM.",
+    "PmdView_SensorCPU": "CPU (sensor):",
+    "PmdView_SensorGPU": "GPU (sensor):",
+    "PmdView_SensorPower": "Potência dos sensores",
+    "PmdView_SetsTheDownsamplingMode": "Define o modo de redução de amostras.",
+    "PmdView_SetsTheLenghtSOf": "Define a duração [s] dos gráficos.",
+    "PmdView_SetsTheLenghtSOf2": "Define a duração [s] dos gráficos.",
+    "PmdView_SetsTheMonitoringIntervalMs": "Define o intervalo de monitoramento [ms] do dispositivo PMD.",
+    "PmdView_SetsTheRefreshRateMs": "Define a taxa de atualização [ms] do dispositivo PMD.",
+    "PmdView_ShowCharts": "Mostrar gráficos",
+    "PmdView_ShowCharts2": "Mostrar gráficos",
+    "PmdView_SomeNeededPowerSourcesAre": "Faltam algumas medições de potência necessárias para que esta métrica seja exata",
+    "PmdView_SomeNeededPowerSourcesAre2": "Faltam algumas medições de potência necessárias para que esta métrica seja exata",
+    "PmdView_StartOrStopBENCHLABMonitoring": "Iniciar ou parar o monitoramento do BENCHLAB. Usa um serviço compatível já existente ou inicia o serviço incluído.",
+    "PmdView_StartOrStopThePMD": "Iniciar ou parar o serviço PMD.",
+    "PmdView_StartStopPMD": "Iniciar/parar PMD",
+    "PmdView_StartStopPMD2": "Iniciar/parar PMD",
+    "PmdView_System": "Sistema:",
+    "PmdView_System2": "Sistema:",
+    "PmdView_SystemPower": "Potência do sistema",
+    "PmdView_SystemPower2": "Potência do sistema",
+    "PmdView_Values": "Valores",
+    "PortableVulkanLayerPrompt_Failed0": "Não foi possível registrar as camadas Vulkan:\n{0}\n\nO log do CapFrameX contém a saída do script.",
+    "PortableVulkanLayerPrompt_Install01": "Os jogos Vulkan mostram o overlay no jogo por meio da camada Vulkan do CapFrameX. A versão portátil não a registra sozinha, e ainda não há nenhuma camada Vulkan do CapFrameX registrada neste PC.\n\nRegistrar agora as camadas desta versão portátil?\n\nO CapFrameX as copia para uma pasta que só administradores podem alterar e registra essa cópia com o script {1}:\n{0}\n\nSe você escolher Não, o CapFrameX só perguntará novamente quando as camadas ou o registro delas mudarem.",
+    "PortableVulkanLayerPrompt_Registered": "As camadas Vulkan desta versão portátil estão registradas. Reinicie os jogos Vulkan em execução para carregá-las.",
+    "PortableVulkanLayerPrompt_ScriptTimedOut0": "O script de registro não terminou em {0} s.",
+    "PortableVulkanLayerPrompt_Title": "Camada Vulkan do CapFrameX",
+    "PortableVulkanLayerPrompt_Unregister": "Remover o registro das camadas Vulkan da versão portátil?\n\nDepois disso, os jogos Vulkan não mostram o overlay no jogo. Faça isso antes de excluir a pasta portátil; caso contrário, o registro e a cópia das camadas ficam neste PC.\n\nSe o CapFrameX também estiver instalado, repare a instalação depois para voltar a usar as camadas dela.",
+    "PortableVulkanLayerPrompt_Unregistered": "O registro das camadas Vulkan da versão portátil foi removido. Os jogos Vulkan em execução mantêm a camada até serem fechados.",
+    "PortableVulkanLayerPrompt_UnregisterFailed0": "Não foi possível remover o registro das camadas Vulkan:\n{0}\n\nO log do CapFrameX contém a saída do script.",
+    "PortableVulkanLayerPrompt_Update012": "Os jogos Vulkan mostram o overlay no jogo por meio da camada Vulkan do CapFrameX. O registro atual não corresponde a esta versão portátil:\n{0}\n\nRegistrar as camadas desta versão portátil no lugar dele?\n\nO CapFrameX as copia para uma pasta que só administradores podem alterar e registra essa cópia com o script {2}:\n{1}\n\nO script desativa os outros registros de camadas do CapFrameX; por isso, um CapFrameX instalado também usará estas camadas até você reparar a instalação dele. Se você escolher Não, o CapFrameX só perguntará novamente quando as camadas ou o registro delas mudarem.",
+    "PoweneticsMetricsManager_W": "W",
+    "PoweneticsViewModel_1S": "[1/s]",
+
+    // =========================================================================
+    // OUTLIER DETECTION - Metric compared to find outlier runs (capture and aggregation)
+    // =========================================================================
+    "RelatedMetric_Average": "Média",
+    "RelatedMetric_Second": "Segunda",
+    "RelatedMetric_Third": "Terceira",
+
+    // =========================================================================
+    // REPORT VIEW - Comprehensive tabular benchmark and sensor summary
+    // =========================================================================
+    "ReportViewModel_AveragedValues": "Valores médios",
+    "ReportView_AdaptiveSTDEV": "STDEV adaptativo",
+    "ReportView_AdaptiveSTDEV2": "STDEV adaptativo",
+    "ReportView_AppLatencyMs": "Latência do app (ms)",
+    "ReportView_AppLatencyMs2": "Latência do app (ms)",
+    "ReportView_Average": "Média",
+    "ReportView_AverageAnimationErrorMs": "Média |erro de animação| (ms)",
+    "ReportView_AverageAnimationErrorMs2": "Média |erro de animação| (ms)",
+    "ReportView_AverageFPS": "FPS médio",
+    "ReportView_CPU": "CPU",
+    "ReportView_CPUClockMHz": "Clock da CPU (MHz)",
+    "ReportView_CPUClockMHz2": "Clock da CPU (MHz)",
+    "ReportView_CPUFPS10W": "FPS/10W CPU",
+    "ReportView_CPUFPS10W2": "FPS/10W CPU",
+    "ReportView_CPUMaxThread": "Carga máx. de thread da CPU (%)",
+    "ReportView_CPUMaxThread2": "Carga máx. de thread da CPU (%)",
+    "ReportView_CPUName": "Nome da CPU",
+    "ReportView_CPUPowerW": "Potência da CPU (W)",
+    "ReportView_CPUPowerW2": "Potência da CPU (W)",
+    "ReportView_CPUTempC": "Temp. da CPU (°C)",
+    "ReportView_CPUTempC2": "Temp. da CPU (°C)",
+    "ReportView_Comment": "Comentário",
+    "ReportView_Comment2": "Comentário",
+    "ReportView_CopyTable": "Copiar tabela",
+    "ReportView_CreationDate": "Data de criação",
+    "ReportView_CreationDate2": "Data de criação",
+    "ReportView_CreationTime": "Hora de criação",
+    "ReportView_CreationTime2": "Hora de criação",
+    "ReportView_DropItemsHereOrDouble": "Arraste itens para cá ou clique duas vezes neles na lista de capturas.",
+    "ReportView_GPU": "GPU",
+    "ReportView_GPUBusyAvgMs": "GPU-Busy méd. (ms)",
+    "ReportView_GPUBusyTimeAvgMs": "Tempo GPU-Busy méd. (ms)",
+    "ReportView_GPUBusyTimeDev": "Desvio do tempo GPU-Busy (%)",
+    "ReportView_GPUBusyTimeDev2": "Desvio do tempo GPU-Busy (%)",
+    "ReportView_GPUClockMHz": "Clock da GPU (MHz)",
+    "ReportView_GPUClockMHz2": "Clock da GPU (MHz)",
+    "ReportView_GPUFPS10W": "FPS/10W GPU",
+    "ReportView_GPUFPS10W2": "FPS/10W GPU",
+    "ReportView_GPUName": "Nome da GPU",
+    "ReportView_GPUPowerW": "Potência da GPU (W)",
+    "ReportView_GPUPowerW2": "Potência da GPU (W)",
+    "ReportView_GPUTBPSimW": "TBP Sim da GPU (W)",
+    "ReportView_GPUTBPSimW2": "TBP Sim da GPU (W)",
+    "ReportView_GPUTempC": "Temp. da GPU (°C)",
+    "ReportView_GPUTempC2": "Temp. da GPU (°C)",
+    "ReportView_GPUUsage": "Carga da GPU (%)",
+    "ReportView_GPUUsage2": "Carga da GPU (%)",
+    "ReportView_GameName": "Jogo",
+    "ReportView_IfAvailableUsePMDValues": "Se disponíveis, usar os valores do PMD no lugar das leituras dos sensores para a potência e a eficiência da CPU e da GPU.",
+    "ReportView_MaxFPS": "FPS máx.",
+    "ReportView_Maximum": "Máximo",
+    "ReportView_Median": "Mediana",
+    "ReportView_MedianFPS": "FPS mediano",
+    "ReportView_MetricsSettings": "Configurações das métricas:",
+    "ReportView_MinFPS": "FPS mín.",
+    "ReportView_Minimum": "Mínimo",
+    "ReportView_OnePercentLowAverage": "Média 1% low",
+    "ReportView_OnePercentLowAverageFps": "FPS médio 1% low",
+    "ReportView_OnePercentLowIntegral": "Integral 1% low",
+    "ReportView_OnePercentLowIntegralFps": "FPS integral 1% low",
+    "ReportView_P01FPS": "FPS P0.1",
+    "ReportView_P02FPS": "FPS P0.2",
+    "ReportView_P1FPS": "FPS P1",
+    "ReportView_P5FPS": "FPS P5",
+    "ReportView_P95FPS": "FPS P95",
+    "ReportView_P99AnimationErrorMs": "P99 |erro de animação| (ms)",
+    "ReportView_P99AnimationErrorMs2": "P99 |erro de animação| (ms)",
+    "ReportView_P99FPS": "FPS P99",
+    "ReportView_Percentile01": "Percentil 0.1%",
+    "ReportView_Percentile02": "Percentil 0.2%",
+    "ReportView_Percentile1": "Percentil 1%",
+    "ReportView_Percentile5": "Percentil 5%",
+    "ReportView_Percentile95": "Percentil 95%",
+    "ReportView_Percentile99": "Percentil 99%",
+    "ReportView_PointOnePercentLowAverage": "Média 0.1% low",
+    "ReportView_PointOnePercentLowAverageFps": "FPS médio 0.1% low",
+    "ReportView_PointOnePercentLowIntegral": "Integral 0.1% low",
+    "ReportView_PointOnePercentLowIntegralFps": "FPS integral 0.1% low",
+    "ReportView_RAM": "RAM",
+    "ReportView_RAMName": "Nome da RAM",
+    "ReportView_RecordTimeS": "Tempo de gravação (s)",
+    "ReportView_RecordingTime": "Tempo de gravação",
+    "ReportView_RemoveAllReportEntries": "Remover todos os itens do relatório",
+    "ReportView_Samples": "Amostras",
+    "ReportView_Samples2": "Amostras",
+    "ReportView_SelectMetricsToBeShown": "Selecione as métricas a mostrar",
+    "ReportView_ShowAverageRow": "Mostrar linha com a média",
+    "ReportView_ShowsAnAdditionalRowContaining": "Mostra uma linha a mais com a média das métricas de FPS de todas as capturas adicionadas.",
+    "ReportView_UsePMDValues": "Usar valores do PMD",
+
+    // =========================================================================
+    // OVERLAY PROFILE DIALOGS - Reset confirmation and unsaved changes alerts
+    // =========================================================================
+    "ResetOverlayConfigDialog_Cancel": "Cancelar",
+    "ResetOverlayConfigDialog_DoYouReallyWantTo": "Deseja mesmo redefinir a configuração? As configurações anteriores serão perdidas!",
+    "ResetOverlayConfigDialog_OK": "OK",
+
+    // =========================================================================
+    // SENSOR VIEW - Hardware sensors logging and real-time monitoring
+    // =========================================================================
+    // Multi-line button text: line 1 "Evaluate", line 2 "multiple entries"
+    "SensorViewModel_EvaluateMultipleEntries": "Avaliar\nvários itens",
+    "SensorViewModel_SensorStatisticsForMultipleSelected": "Estatísticas dos sensores das capturas selecionadas",
+    "SensorViewModel_SensorStatisticsForSelectedRecord": "Estatísticas dos sensores da captura selecionada",
+    "SensorViewModel_SensorStatisticsForSelectedRecord2": "Estatísticas dos sensores da captura selecionada",
+    "SensorViewModel_Working": "Processando",
+    "SensorView_AllSensors": "Todos os sensores",
+    "SensorView_Avg": "Méd.",
+    "SensorView_CPUBasics": "CPU: básico",
+    "SensorView_CPUCoreClocks": "Clocks dos núcleos da CPU",
+    "SensorView_CPUThreadLoads": "Cargas das threads da CPU",
+    "SensorView_CheckAllSensors": "Marcar todos os sensores",
+    "SensorView_CheckCPUBasics": "Marcar os sensores básicos da CPU",
+    "SensorView_CheckCPUCoreClocks": "Marcar os clocks dos núcleos da CPU",
+    "SensorView_CheckCPUThreadLoads": "Marcar as cargas das threads da CPU",
+    "SensorView_CheckGPUBasics": "Marcar os sensores básicos da GPU",
+    "SensorView_CheckOrUncheckGroupsOf": "Marcar ou desmarcar grupos de sensores",
+    "SensorView_CopyRawSensorData": "Copiar dados brutos dos sensores",
+    "SensorView_CopySensorDataMinAvg": "Copiar dados dos sensores (mín., méd., máx.)",
+    "SensorView_Evaluation": "Avaliação",
+    "SensorView_GPUBasics": "GPU: básico",
+    "SensorView_GroupControl": "Seleção por grupo",
+    "SensorView_LogSensors": "Registrar sensores",
+    "SensorView_LogsSelectedSensorValuesDuring": "Registra os valores dos sensores selecionados durante uma captura",
+    "SensorView_Max": "Máx.",
+    "SensorView_Min": "Mín.",
+    "SensorView_OpenConfigurationFolder": "Abrir a pasta de configuração",
+    "SensorView_ResetToDefaults": "Restaurar padrões",
+    "SensorView_ResyncWindowsPerformanceMonitorWhen": "Ressincroniza o Monitor de Desempenho do Windows quando os contadores de memória mostram 0. Reinicie o CX depois.",
+    "SensorView_SaveSelectedSensorsForLogging": "Salvar os sensores selecionados para o registro",
+    "SensorView_SelectTheMethodForEvaluating": "Selecione o método para avaliar vários itens.\n\n\nAgregar: gera o relatório a partir dos dados combinados dos sensores de todos os itens.\n\n\nMédia: gera o relatório a partir da média dos relatórios individuais.\n\n(inclui apenas os sensores presentes em todos os itens)",
+    "SensorView_Sensor": "Sensor",
+    "SensorView_Sensor2": "Sensor",
+    "SensorView_SensorItems": "Sensores",
+    "SensorView_SensorPollingMs": "Leitura [ms]",
+    "SensorView_ShowSensorStatisticsForAll": "Mostrar as estatísticas dos sensores de todos os itens selecionados na lista de capturas.",
+    "SensorView_Type": "Tipo",
+    "SensorView_UncheckAllSensors": "Desmarcar todos os sensores",
+    "SensorView_UncheckCPUBasics": "Desmarcar os sensores básicos da CPU",
+    "SensorView_UncheckCPUCoreClocks": "Desmarcar os clocks dos núcleos da CPU",
+    "SensorView_UncheckCPUThreadLoads": "Desmarcar as cargas das threads da CPU",
+    "SensorView_UncheckGPUBasics": "Desmarcar os sensores básicos da GPU",
+    "SensorView_UseForLogging": "Registrar",
+
+    // =========================================================================
+    // SHELL, SOUNDS & SPLASH SCREEN - Tray menu, capture sound modes, startup screen
+    // =========================================================================
+    "Shell_CapFrameX": "CapFrameX",
+    "Shell_Close": "Fechar",
+    "Shell_OverlayProfileCouldNotBeSaved": "Não foi possível salvar o perfil do overlay. O CapFrameX continua aberto para que suas alterações não sejam perdidas.",
+    "Shell_ShowMainWindow": "Mostrar janela principal",
+    "SoftwareComponentStatus_BlockedByWindows": "Bloqueado pelo Windows",
+    "SoftwareComponentStatus_Bundled": "Incluído",
+    "SoftwareComponentStatus_ConflictingRegistration": "Registro em conflito",
+    "SoftwareComponentStatus_Incomplete": "Incompleta",
+    "SoftwareComponentStatus_Installed": "Instalado",
+    "SoftwareComponentStatus_Missing": "Ausente",
+    "SoftwareComponentStatus_NotInstalled": "Não instalado",
+    "SoftwareComponentStatus_NotRegistered": "Não registrada",
+    "SoftwareComponentStatus_PawnIoBlockedToolTip": "O Windows se recusa a carregar o driver PawnIO registrado (integridade de código, erro 577). Os sensores da CPU, da memória e da placa-mãe não estão disponíveis. O log do CapFrameX indica o pacote de driver a remover.",
+    "SoftwareComponentStatus_PawnIoNotInstalledToolTip": "O PawnIO não está instalado. Os sensores da CPU, da memória e da placa-mãe não estão disponíveis.",
+    "SoftwareComponentStatus_PawnIoRunningToolTip": "Driver de kernel para os sensores da CPU, da memória e da placa-mãe.",
+    "SoftwareComponentStatus_PawnIoStoppedToolTip": "O driver PawnIO está instalado, mas não carregado. Os sensores da CPU, da memória e da placa-mãe não estão disponíveis.",
+    "SoftwareComponentStatus_PawnIoUnknownToolTip": "Não foi possível consultar o serviço PawnIO.",
+    "SoftwareComponentStatus_PresentMonBundledToolTip": "Componente de captura que grava os frametimes.",
+    "SoftwareComponentStatus_PresentMonMissingToolTip": "O executável do PresentMon incluído não foi encontrado; por isso, não é possível iniciar capturas. Reinstale o CapFrameX.",
+    "SoftwareComponentStatus_Registered": "Registrada",
+    "SoftwareComponentStatus_RtssInstalledToolTip": "RivaTuner Statistics Server, usado pelo overlay do RTSS.",
+    "SoftwareComponentStatus_RtssNotInstalledToolTip": "O RTSS não está instalado; por isso, o overlay do RTSS não está disponível. Os overlays no jogo e sem hook não precisam dele.",
+    "SoftwareComponentStatus_Running": "Em execução",
+    "SoftwareComponentStatus_Stopped": "Parado",
+    "SoftwareComponentStatus_Unknown": "Desconhecido",
+    // {0}: implementation version of the Vulkan layer manifest (e.g. 1)
+    "SoftwareComponentStatus_Version0": "v{0}",
+    "SoftwareComponentStatus_VulkanLayerConflictingToolTip": "Um registro que o carregador Vulkan não consegue usar encobre o que funciona e desativa a camada para essa arquitetura (32 ou 64 bits); os jogos afetados não mostram o overlay no jogo. Reinstalar o CapFrameX remove os registros que sobraram.",
+    "SoftwareComponentStatus_VulkanLayerIncompleteToolTip": "A camada está registrada para apenas uma arquitetura (32 ou 64 bits). Os jogos Vulkan da outra não mostram o overlay no jogo. Reinstalar o CapFrameX registra as duas.",
+    "SoftwareComponentStatus_VulkanLayerNotRegisteredToolTip": "A camada Vulkan não está registrada; por isso, os jogos Vulkan não mostram o overlay no jogo. Reinstalar o CapFrameX a registra.",
+    "SoftwareComponentStatus_VulkanLayerRegisteredToolTip": "Camada Vulkan implícita que desenha o overlay dentro dos jogos Vulkan.",
+    "SoftwareComponentStatus_VulkanLayerUnknownToolTip": "Não foi possível ler o registro da camada Vulkan.",
+    "SoundMode_None": "Nenhum",
+    "SoundMode_Simple": "Simples",
+    "SoundMode_Voice": "Voz",
+    "SplashScreenWindow_CapFrameX": "CapFrameX",
+    "SplashScreenWindow_Starting": "Iniciando...",
+
+    // =========================================================================
+    // STATUS BAR - Hook overlay status, capture indicators, HAGS status
+    // =========================================================================
+    "StateViewModelSystemStatus_NotApplicable": "Não se aplica",
+    "StateViewModelSystemStatus_Off": "Desativado",
+    "StateViewModelSystemStatus_On": "Ativado",
+    "StateViewModelSystemStatus_Partial": "Parcial",
+    "StateViewModel_NoInfoAvailable": "Nenhuma informação disponível",
+    "StateViewModel_Revision0": "Revisão: {0}",
+    "StateViewModel_SwitchTheOverlayOnOrOff": "Ativar ou desativar o overlay.",
+    "StateViewModel_SwitchTheOverlayOnOrOffHotkey0": "Ativar ou desativar o overlay (atalho {0}).",
+    // Tooltip shown while waiting for game process detection hook
+    "StateViewModel_WaitingForHookStatus": "Aguardando o status do hook.",
+    "StateView_CaptureService": "Serviço de captura:",
+    // Status toggle (active): shown when benchmark capture is in progress
+    "StateView_Capturing": "Capturando",
+    "StateView_Hook": "Hook:",
+    // User account status: logged in to capframex.com
+    "StateView_LoggedIn": "Conectado",
+    "StateView_LoginStatus": "Login:",
+    // User account status: not logged in
+    "StateView_NotLoggedIn": "Não conectado",
+    // Boolean toggle: status is disabled (e.g. HAGS)
+    "StateView_Off": "Desativado",
+    // Boolean toggle: status is enabled (e.g. HAGS)
+    "StateView_On": "Ativado",
+    "StateView_Overlay": "Overlay:",
+    // Status toggle (idle): shown when ready to record a benchmark
+    "StateView_Ready": "Pronto",
+    "StateView_ResizableBar": "Resizable BAR:",
+    "StateView_ResizableBarD3D": "Resizable BAR D3D:",
+    "StateView_ResizableBarHW": "Resizable BAR HW:",
+    "StateView_ResizableBarIntegrated": "O vídeo integrado usa a memória do sistema. O Resizable BAR só importa para placas de vídeo com memória própria.",
+    "StateView_ResizableBarVulkan": "Resizable BAR Vulkan:",
+    "StateView_SensorLogging": "Reg. de sensores:",
+    "StateView_UpdateSystemInfoStatus": "Atualizar o status das informações do sistema",
+    "StateView_Version": "Versão:",
+    "StateView_WinGameMode": "Modo de Jogo:",
+
+    // =========================================================================
+    // SYNCHRONIZATION & DISPLAY TIMING - Display change metrics and latency
+    // =========================================================================
+    "SynchronizationViewModel_AverageInputLag": "Input lag médio",
+    "SynchronizationViewModel_DroppedFrames": "Quadros descartados",
+    "SynchronizationViewModel_Expected": "Esperado",
+    "SynchronizationViewModel_Frametimes": "Frametimes",
+    "SynchronizationViewModel_Frametimes2": "Frametimes",
+    "SynchronizationViewModel_InputLagHigh": "Input lag máximo",
+    "SynchronizationViewModel_InputLagLow": "Input lag mínimo",
+    "SynchronizationViewModel_InputLagTimeDistribution": "Distribuição do input lag",
+    "SynchronizationViewModel_LowerBound": "Limite inferior",
+    "SynchronizationViewModel_Samples": "Amostras",
+    "SynchronizationViewModel_Samples2": "Amostras",
+    "SynchronizationViewModel_SyncedFrames": "Quadros sincronizados",
+    "SynchronizationViewModel_TimeMs": "Tempo [ms]",
+    "SynchronizationViewModel_UntilDisplayedTimeDistribution": "Distribuição do tempo até a exibição",
+    "SynchronizationViewModel_UntilDisplayedTimes": "Tempos até a exibição",
+    "SynchronizationViewModel_UpperBound": "Limite superior",
+    "SynchronizationView_CopyHistogramData": "Copiar dados do histograma",
+    "SynchronizationView_CopyHistogramData2": "Copiar dados do histograma",
+    "SynchronizationView_CopyMetrics": "Copiar métricas",
+    "SynchronizationView_CopyUntilDisplayedTimeValues": "Copiar valores do tempo até a exibição",
+    "SynchronizationView_Distribution": "Distribuição",
+    "SynchronizationView_Distribution2": "Distribuição",
+    "SynchronizationView_ExpectedInputLagMs": "Input lag esperado (ms)",
+    "SynchronizationView_FramesWithinMonitorSyncRange": "Quadros na faixa de sincronização do monitor:",
+    "SynchronizationView_InputLagApproximation": "Estimativa do input lag",
+    "SynchronizationView_InputLagOffsetMs": "Ajuste do input lag (ms):",
+    "SynchronizationView_Lower": "Inferior",
+    "SynchronizationView_Ms": "ms",
+    "SynchronizationView_Offset": "Ajuste",
+    "SynchronizationView_OffsetForDisplayAndMouse": "Ajuste para a latência da tela e do mouse/teclado/controle",
+    "SynchronizationView_RangeOpen": "(Faixa:",
+    "SynchronizationView_SavePlotAsPNG": "Salvar gráfico como PNG",
+    "SynchronizationView_SavePlotAsPNG2": "Salvar gráfico como PNG",
+    "SynchronizationView_SavePlotAsSVG": "Salvar gráfico como SVG",
+    "SynchronizationView_SavePlotAsSVG2": "Salvar gráfico como SVG",
+    "SynchronizationView_UntilDisplayedTimeMs": "Tempo até a exibição (ms)",
+    "SynchronizationView_UntilDisplayedTimes": "Tempos até a exibição",
+    "SynchronizationView_Upper": "Superior",
+
+    // =========================================================================
+    // UNSAVED OVERLAY PROFILE DIALOG - Prompt when closing with unsaved overlay changes
+    // =========================================================================
+    "UnsavedOverlayProfileDialog_Cancel": "Cancelar",
+    "UnsavedOverlayProfileDialog_ClosingWithoutSavingPermanentlyDiscards": "Fechar sem salvar descarta definitivamente as alterações atuais.",
+    "UnsavedOverlayProfileDialog_ExitWithoutSaving": "Sair sem salvar",
+    "UnsavedOverlayProfileDialog_SaveAndExit": "Salvar e sair",
+    "UnsavedOverlayProfileDialog_TheCurrentOverlayItemsProfile": "O perfil atual do overlay de linhas tem alterações não salvas. Salvar antes de fechar o CapFrameX?",
+    "UnsavedOverlayProfileDialog_UnsavedOverlayProfile": "Perfil do overlay não salvo",
+
+    // =========================================================================
+    // AUTO-UPDATER & ROLLBACK - Update notifications and version installation
+    // =========================================================================
+    "UpdateDialog_Cancel": "Cancelar",
+    "UpdateDialog_Close": "Fechar",
+    "UpdateDialog_RELEASENOTES": "NOTAS DA VERSÃO",
+    "UpdateDialog_TargetVersion": "Versão de destino",
+    "UpdateService_ChecksumFailed": "O pacote baixado não passou na verificação de integridade (checksum) e foi descartado.",
+    "UpdateService_DownloadCancelled": "O download foi cancelado.",
+    "UpdateService_DownloadingVersion": "Baixando a versão {0}...",
+    "UpdateService_LoadingAvailableVersions": "Carregando as versões disponíveis...",
+    "UpdateService_NoSelectedVersionToDownload": "Nenhuma versão selecionada para baixar.",
+    "UpdateService_NoTargetVersionSelected": "Nenhuma versão de destino foi selecionada.",
+    "UpdateService_PackageCouldNotBeDownloaded": "Não foi possível baixar o pacote selecionado.",
+    "UpdateService_PackageVersionMismatch": "O pacote baixado não contém a versão {0} e foi descartado.",
+    "UpdateService_RollbackDownloaded": "A reversão para a versão {0} foi baixada e começará na próxima vez que o CapFrameX iniciar.",
+    "UpdateService_RollbackReady": "A reversão para a versão {0} está pronta.",
+    "UpdateService_SignatureInvalid": "O pacote baixado não está assinado pelo fornecedor do CapFrameX e foi descartado.",
+    "UpdateService_StartingDownload": "Iniciando o download...",
+    "UpdateService_VersionAlreadyInstalled": "A versão {0} já está instalada.",
+    "UpdateService_VersionDownloaded": "A versão {0} foi baixada e será instalada na próxima vez que o CapFrameX iniciar.",
+    "UpdateService_VersionNotInCatalog": "A versão {0} não está no catálogo de versões verificado.",
+    "UpdateService_VersionReady": "A versão {0} está pronta.",
+    "UpdateService_VersionsOlderThanCannotBeInstalled": "Não é possível instalar versões anteriores à {0}.",
+    "UpdateViewModel_CapFrameXHasNotCheckedFor": "O CapFrameX ainda não procurou atualizações.",
+    "UpdateViewModel_CapFrameXIsUpToDate": "O CapFrameX está atualizado.",
+    // {0}: channel name, {1}: count of versions available
+    "UpdateViewModel_CapFrameXUpToDateOnChannel": "O CapFrameX está atualizado no canal {0}. Há {1} versões disponíveis.",
+    "UpdateViewModel_CapFrameXUpdate": "Atualização do CapFrameX",
+    "UpdateViewModel_DownloadSize0MB": "Tamanho do download: {0} MB",
+    // Status while a capture holds back the installation of a downloaded update; {0}: version string
+    "UpdateViewModel_InstallAfterCapture": "A versão {0} foi baixada e será instalada assim que a captura em andamento terminar.",
+    // Dialog message when installing a beta release
+    "UpdateViewModel_InstallConfirmationBeta": "Esta versão beta será baixada agora. Depois, o CapFrameX fecha, instala a versão e inicia novamente. Versões beta podem ser menos estáveis que as versões normais.",
+    // Dialog message when installing a stable release
+    "UpdateViewModel_InstallConfirmationRegular": "A atualização será baixada agora. Depois, o CapFrameX fecha, instala a atualização e inicia novamente.",
+    // Dialog message when installing an older version (rollback)
+    "UpdateViewModel_InstallConfirmationRollback": "A versão selecionada substitui a instalação atual assim que for baixada; para isso, o CapFrameX fecha. As capturas e as configurações são mantidas, mas a versão mais antiga pode não entender configurações criadas por versões mais recentes.",
+    "UpdateViewModel_InstallVersion": "INSTALAR VERSÃO",
+    "UpdateViewModel_LookingForUpdates": "Procurando atualizações...",
+    // {0}: channel name (e.g. Beta), {1}: count of other versions available
+    "UpdateViewModel_NoChannelBuildPublished": "No momento não há nenhuma versão {0} publicada. Há {1} outras versões disponíveis.",
+    "UpdateViewModel_NoDescriptionWasProvidedFor": "Esta atualização não tem uma descrição.",
+    "UpdateViewModel_NoUpdateServerIsConfigured": "Nenhum servidor de atualizações está configurado.",
+    // Status shown right before CapFrameX closes to install a downloaded update; {0}: version string
+    "UpdateViewModel_RestartingToInstall": "O CapFrameX será fechado para instalar a versão {0}...",
+    "UpdateViewModel_RollBack": "REVERTER",
+    "UpdateViewModel_RollBackCapFrameX": "Reverter o CapFrameX",
+    "UpdateViewModel_TheUpdateCheckFailed": "Não foi possível procurar atualizações.",
+    // Status message when update check is cancelled by user
+    "UpdateViewModel_TheUpdateCheckWasCancelled": "A busca por atualizações foi cancelada.",
+    // Error message when update server connection fails
+    "UpdateViewModel_TheUpdateServerCouldNotBeReached": "Não foi possível acessar o servidor de atualizações.",
+    "UpdateViewModel_Update": "ATUALIZAR",
+    // {0}: channel name, {1}: version string (e.g. 1.9.2)
+    "UpdateViewModel_VersionAvailable": "A versão {0} {1} está disponível.",
+    "VarianceRange_Above0": "> {0} ms",
+    "VarianceRange_Below0": "< {0} ms",
+    "VarianceRange_Between01": "{0}-{1} ms",
+    "VulkanLayerRegistrationProbe_LayerDllIsMissing": "a DLL da camada não foi encontrada",
+    // {0}: registry path of the missing layer manifest
+    "VulkanLayerRegistrationProbe_LeftoverRegistration0": "Registro antigo sem manifesto: {0}",
+    "VulkanLayerRegistrationProbe_NotRegistered": "não registrada",
+    "VulkanLayerRegistrationProbe_PointsTo32BitDll": "aponta para uma DLL de 32 bits",
+    "VulkanLayerRegistrationProbe_PointsTo64BitDll": "aponta para uma DLL de 64 bits",
+    "VulkanLayerRegistrationProbe_RegisteredInHkcu": "registrada em HKCU"
+  },
+  // =========================================================================
+  // OVERLAY - Real-time On-Screen Display label overrides
+  // =========================================================================
+  "overlay": {
+    "0.1% Low": "0.1% Low",
+    "0.2% Low": "0.2% Low",
+    "1% Low": "1% Low",
+    "<APP>": "<JOGO>",
+    "Animation Error": "Erro de animação",
+    "Animation Error (ms)": "Erro de animação (ms)",
+    "App Resolution": "Resolução do app",
+    "Application Resolution": "Resolução do aplicativo",
+    "Average": "Média",
+    "Battery Life": "Bateria",
+    "Battery Life (%)": "Carga da bateria (%)",
+    "Battery Life Remaining (min)": "Tempo restante da bateria (min)",
+    "CPU Active Time Average (ms)": "Tempo ativo médio da CPU (ms)",
+    "CPU Info": "CPU",
+    "CPUBusy Avg": "CPU-Busy méd.",
+    "CX CPU": "CPU do CX",
+    "CapFrameX CPU Usage (%)": "Uso de CPU do CapFrameX (%)",
+    "Capture service ready...": "Serviço de captura pronto...",
+    "Capture service status": "Status do serviço de captura",
+    "Capture starting in": "A captura começa em",
+    "Capture timer": "Temporizador de captura",
+    "Click-to-Screen-Response Latency (ms)": "Latência do clique até a tela (ms)",
+    "Custom CPU Name": "Nome personalizado da CPU",
+    "Custom GPU Name": "Nome personalizado da GPU",
+    "Custom RAM Description": "Descrição personalizada da RAM",
+    "Display 1 Resolution": "Resolução da tela 1",
+    "Displaytime": "Tempo de exibição",
+    "Frame Generation": "Frame Generation",
+    "Frame Time Average (ms)": "Frametime médio (ms)",
+    "Frame generation factor": "Fator de Frame Generation",
+    "Frame generation status": "Status de Frame Generation",
+    "Frame generation technology": "Tecnologia de Frame Generation",
+    "Frame generation version": "Versão de Frame Generation",
+    "Frame Warp": "Frame Warp",
+    "Framerate": "Taxa de quadros",
+    "Frametime": "Frametime",
+    "Frametime Avg": "Frametime méd.",
+    "GPU Active Time Average (ms)": "Tempo ativo médio da GPU (ms)",
+    "GPU Active Time Deviation (%)": "Desvio do tempo ativo da GPU (%)",
+    "GPU Driver": "Driver da GPU",
+    "GPU Info": "GPU",
+    "GPU Limit Time (%)": "Tempo no limite de carga da GPU (%)",
+    "GPU Software Version": "Versão do software da GPU",
+    "GPUBusy Avg": "GPU-Busy méd.",
+    "GPUBusy Deviation": "Desvio GPU-Busy",
+    "Hook": "Hook",
+    "MB Info": "Placa-mãe",
+    "Mainboard Name": "Placa-mãe",
+    "Multiple processes detected": "Vários processos detectados",
+    "Network Ping": "Ping de rede",
+    "OS": "SO",
+    "OS Version": "Versão do SO",
+    "Overlay hook status": "Status do hook do overlay",
+    "P0.1%": "P0.1%",
+    "P0.2%": "P0.2%",
+    "P1%": "P1%",
+    "PC Latency": "Latência do PC",
+    "PC Latency (ms)": "Latência do PC (ms)",
+    "PMD CPU Power": "Potência CPU PMD",
+    "PMD CPU Power (W)": "Potência CPU PMD (W)",
+    "PMD GPU Power": "Potência GPU PMD",
+    "PMD GPU Power (W)": "Potência GPU PMD (W)",
+    "PMD Sys Power": "Potência sistema PMD",
+    "PMD System Power (W)": "Potência do sistema PMD (W)",
+    "Ping": "Ping",
+    "Present Mode": "Modo de present",
+    "Present Resolution": "Resolução de present",
+    "Processing data": "Processando dados",
+    "RAM Info": "RAM",
+    "Ready to capture...": "Pronto para capturar...",
+    "Real-time 0.1% Low FPS": "FPS 0.1% Low em tempo real",
+    "Real-time 0.2% Low FPS": "FPS 0.2% Low em tempo real",
+    "Real-time 1% Low FPS": "FPS 1% Low em tempo real",
+    "Real-time P0.1 FPS": "FPS P0.1 em tempo real",
+    "Real-time P0.2 FPS": "FPS P0.2 em tempo real",
+    "Real-time P1 FPS": "FPS P1 em tempo real",
+    "Real-time average FPS": "FPS médio em tempo real",
+    "Recording frametimes": "Gravando frametimes",
+    "Reflex Frame Warp": "Reflex Frame Warp",
+    "Resolution": "Resolução",
+    "Result:": "Resultado:",
+    "Run history": "Histórico de execuções",
+    "Scanning for process...": "Procurando processo...",
+    "Status:": "Status:",
+    "Stuttering": "Stuttering",
+    "Stuttering Time (%)": "Tempo de stuttering (%)",
+    "System time": "Hora do sistema",
+    "Time": "Hora",
+    "Upscaler": "Upscaler",
+    "Upscaler version": "Versão do upscaler",
+    // Values of the "Reflex Frame Warp" entry (FrameWarpLabel).
+    "Detected": "Detectado",
+    "Not detected": "Não detectado",
+    // Values of the "Overlay hook status" entry (HookOverlayStatusLabel).
+    "Active": "Ativo",
+    "Blocked": "Bloqueado",
+    "Error": "Erro",
+    "Hidden": "Oculto",
+    "Idle": "Ocioso",
+    "Initializing": "Iniciando",
+    "Injected": "Injetado",
+    "Injecting": "Injetando",
+    "Off": "Desativado",
+    "Probing": "Testando",
+    "Restart game": "Reinicie o jogo",
+    "Unavailable": "Indisponível",
+    "Waiting": "Aguardando"
+  },
+  // Phrases: regex rules for OSD labels that have no exact "overlay" entry (sensor and group names).
+  // Matched case-insensitively ("(?-i)" at the start makes a pattern case-sensitive) and applied
+  // longest pattern first; patterns of the same length run in the order listed, so list a specific
+  // rule above a generic one of the same length. Text in double quotes (game names) is not translated.
+  // Replacements are lowercase: the first letter of the result is capitalized afterwards, unless the
+  // label starts in lower case, like the units "ms" and "min".
+  // Portuguese puts the device after the noun: "GPU Core" -> "Núcleo GPU".
+  "phrases": [
+    {
+      "pattern": "\\bGPU Memory Temperature Spread\\b",
+      "replacement": "variação de temperatura memória GPU"
+    },
+    {
+      "pattern": "\\bGPU Memory Controller\\b",
+      "replacement": "controlador de memória GPU"
+    },
+    {
+      "pattern": "\\bGPU Power Supply\\b",
+      "replacement": "fonte de alimentação GPU"
+    },
+    {
+      "pattern": "\\bGPU Board Power\\b",
+      "replacement": "potência da placa GPU"
+    },
+    {
+      "pattern": "\\bDisplay (\\d+) Resolution\\b",
+      "replacement": "resolução da tela $1"
+    },
+    {
+      "pattern": "\\bChassis Fan\\b",
+      "replacement": "ventoinha do gabinete"
+    },
+    {
+      "pattern": "\\bSystem Fan\\b",
+      "replacement": "ventoinha do sistema"
+    },
+    {
+      "pattern": "\\bPower Fan\\b",
+      "replacement": "ventoinha da fonte"
+    },
+    {
+      "pattern": "\\bPump Fan\\b",
+      "replacement": "ventoinha da bomba"
+    },
+    {
+      "pattern": "\\bCPU PROCHOT Limit\\b",
+      "replacement": "limite PROCHOT CPU"
+    },
+    {
+      "pattern": "\\bCPU Thermal Limit\\b",
+      "replacement": "limite térmico CPU"
+    },
+    {
+      "pattern": "\\bCPU Residency State Limit\\b",
+      "replacement": "limite de residência CPU"
+    },
+    {
+      "pattern": "\\bCPU Average Thermal Limit\\b",
+      "replacement": "limite térmico médio CPU"
+    },
+    {
+      "pattern": "\\bCPU VR Thermal Limit\\b",
+      "replacement": "limite térmico VR CPU"
+    },
+    {
+      "pattern": "\\bCPU VR Current Limit\\b",
+      "replacement": "limite de corrente VR CPU"
+    },
+    {
+      "pattern": "\\bCPU Electrical Limit\\b",
+      "replacement": "limite elétrico CPU"
+    },
+    {
+      "pattern": "\\bCPU PL1 Limit\\b",
+      "replacement": "limite PL1 CPU"
+    },
+    {
+      "pattern": "\\bCPU PL2 Limit\\b",
+      "replacement": "limite PL2 CPU"
+    },
+    {
+      "pattern": "\\bCPU Max Turbo Limit\\b",
+      "replacement": "limite turbo multinúcleo CPU"
+    },
+    {
+      "pattern": "\\bCPU Turbo Attenuation Limit\\b",
+      "replacement": "limite de atenuação turbo CPU"
+    },
+    {
+      "pattern": "\\bDistance to TjMax\\b",
+      "replacement": "distância até TjMax"
+    },
+    {
+      "pattern": "^Aggregate$",
+      "replacement": "agregação"
+    },
+    {
+      "pattern": "^Data$",
+      "replacement": "dados"
+    },
+    {
+      "pattern": "^SmallData$",
+      "replacement": "dados"
+    },
+    {
+      "pattern": "^DataRate$",
+      "replacement": "taxa de dados"
+    },
+    {
+      "pattern": "^Throughput$",
+      "replacement": "transferência"
+    },
+    {
+      "pattern": "^Level$",
+      "replacement": "nível"
+    },
+    {
+      "pattern": "^Factor$",
+      "replacement": "fator"
+    },
+    {
+      "pattern": "^Control$",
+      "replacement": "controle"
+    },
+    {
+      "pattern": "^TimeSpan$",
+      "replacement": "duração"
+    },
+    {
+      "pattern": "^Timing$",
+      "replacement": "temporização"
+    },
+    {
+      "pattern": "^Energy$",
+      "replacement": "energia"
+    },
+    {
+      "pattern": "^Noise$",
+      "replacement": "ruído"
+    },
+    {
+      "pattern": "^Humidity$",
+      "replacement": "umidade"
+    },
+    {
+      "pattern": "^Latency$",
+      "replacement": "latência"
+    },
+    {
+      "pattern": "Run (\\d+):",
+      "replacement": "Execução $1:"
+    },
+    {
+      "pattern": "ready to capture\\.\\.\\.",
+      "replacement": "pronto para capturar..."
+    },
+    {
+      "pattern": "\\bPerformance\\b",
+      "replacement": "desempenho"
+    },
+    {
+      "pattern": "CapFrameX overlay refresh",
+      "replacement": "atualização do overlay do CapFrameX"
+    },
+    {
+      "pattern": "(\\d+)\\s*Cores\\b",
+      "replacement": "$1 núcleos"
+    },
+    {
+      "pattern": "(\\d+)\\s*Threads\\b",
+      "replacement": "$1 threads"
+    },
+    {
+      "pattern": "\\bGPU Memory Temperature\\b",
+      "replacement": "temperatura memória GPU"
+    },
+    {
+      "pattern": "\\bGPU Memory Dedicated Game\\b",
+      "replacement": "memória GPU dedicada do jogo"
+    },
+    {
+      "pattern": "\\bGPU Memory Shared Game\\b",
+      "replacement": "memória GPU compartilhada do jogo"
+    },
+    {
+      "pattern": "\\bGPU Memory Junction\\b",
+      "replacement": "junção memória GPU"
+    },
+    {
+      "pattern": "\\bGPU Memory Bandwidth\\b",
+      "replacement": "largura de banda memória GPU"
+    },
+    {
+      "pattern": "\\bGPU Mem Junction\\b",
+      "replacement": "junção mem. GPU"
+    },
+    {
+      "pattern": "\\bVRAM Hot Spot\\b",
+      "replacement": "hot spot VRAM"
+    },
+    {
+      "pattern": "\\bGPU Hot Spot\\b",
+      "replacement": "hot spot GPU"
+    },
+    {
+      "pattern": "\\bGPU Media Engine\\b",
+      "replacement": "mecanismo de mídia GPU"
+    },
+    {
+      "pattern": "\\bGPU Computing\\b",
+      "replacement": "computação GPU"
+    },
+    {
+      "pattern": "\\bGPU Overvoltage\\b",
+      "replacement": "sobretensão GPU"
+    },
+    {
+      "pattern": "\\bGPU Power Budget\\b",
+      "replacement": "orçamento de potência GPU"
+    },
+    {
+      "pattern": "\\bGPU Thermal Budget\\b",
+      "replacement": "orçamento térmico GPU"
+    },
+    {
+      "pattern": "\\bGPU Intake\\b",
+      "replacement": "entrada de ar GPU"
+    },
+    {
+      "pattern": "\\bGPU PCIe (Rx|Tx)\\b",
+      "replacement": "PCIe $1 GPU"
+    },
+    {
+      "pattern": "\\bCPU Max Core Temp\\b",
+      "replacement": "temp. máx. núcleos CPU"
+    },
+    {
+      "pattern": "\\bCPU Max Clock\\b",
+      "replacement": "clock máx. CPU"
+    },
+    {
+      "pattern": "\\bCPU Max Effective\\b",
+      "replacement": "clock efetivo máx. CPU"
+    },
+    {
+      "pattern": "\\bCPU Max Thread Load\\b",
+      "replacement": "carga máx. de thread CPU"
+    },
+    {
+      "pattern": "\\bCPU Effective\\b",
+      "replacement": "clock efetivo CPU"
+    },
+    {
+      "pattern": "\\bGPU Effective\\b",
+      "replacement": "clock efetivo GPU"
+    },
+    {
+      "pattern": "\\bCPU Cores\\b",
+      "replacement": "núcleos CPU"
+    },
+    {
+      "pattern": "\\bCPU Model\\b",
+      "replacement": "modelo CPU"
+    },
+    {
+      "pattern": "\\bCPU Total\\b",
+      "replacement": "CPU total"
+    },
+    {
+      "pattern": "\\bGPU Total\\b",
+      "replacement": "GPU total"
+    },
+    {
+      "pattern": "\\bCPU Max\\b",
+      "replacement": "CPU máx."
+    },
+    {
+      "pattern": "\\bCPU Bus\\b",
+      "replacement": "barramento CPU"
+    },
+    {
+      "pattern": "\\bCCDs Average\\b",
+      "replacement": "média CCD"
+    },
+    {
+      "pattern": "\\bCCDs Max\\b",
+      "replacement": "máx. CCD"
+    },
+    {
+      "pattern": "\\bCore Average\\b",
+      "replacement": "média núcleos"
+    },
+    {
+      "pattern": "\\bCore Max\\b",
+      "replacement": "máx. núcleos"
+    },
+    {
+      "pattern": "\\bP-Core\\b",
+      "replacement": "núcleo P"
+    },
+    {
+      "pattern": "\\bE-Core\\b",
+      "replacement": "núcleo E"
+    },
+    {
+      "pattern": "\\bRAM Game Used\\b",
+      "replacement": "RAM usada pelo jogo"
+    },
+    {
+      "pattern": "\\bGame Used\\b",
+      "replacement": "usada pelo jogo"
+    },
+    {
+      "pattern": "\\bMemory Controller\\b",
+      "replacement": "controlador de memória"
+    },
+    {
+      "pattern": "\\bMemory Data Rate\\b",
+      "replacement": "taxa de dados da memória"
+    },
+    {
+      "pattern": "\\bMemory Gear\\b",
+      "replacement": "modo Gear da memória"
+    },
+    {
+      "pattern": "\\bDRAM Frequency\\b",
+      "replacement": "frequência DRAM"
+    },
+    {
+      "pattern": "\\bIMC Clock\\b",
+      "replacement": "clock IMC"
+    },
+    {
+      "pattern": "\\bUncore Ring Clock\\b",
+      "replacement": "clock Ring Uncore"
+    },
+    {
+      "pattern": "\\bNGU/NCLK Clock\\b",
+      "replacement": "clock NGU/NCLK"
+    },
+    {
+      "pattern": "\\bD2D Clock\\b",
+      "replacement": "clock D2D"
+    },
+    {
+      "pattern": "\\bBus Speed\\b",
+      "replacement": "velocidade do barramento"
+    },
+    {
+      "pattern": "(\\+\\d+V) Voltage\\b",
+      "replacement": "tensão $1"
+    },
+    {
+      "pattern": "\\bGPU Power Limit\\b",
+      "replacement": "limite de potência GPU"
+    },
+    {
+      "pattern": "\\bGPU Thermal Limit\\b",
+      "replacement": "limite térmico GPU"
+    },
+    {
+      "pattern": "\\bGPU Voltage Limit\\b",
+      "replacement": "limite de tensão GPU"
+    },
+    {
+      "pattern": "\\bGPU Mem Temperature\\b",
+      "replacement": "temperatura mem. GPU"
+    },
+    {
+      "pattern": "\\bGPU\\sMem\\sGame\\b",
+      "replacement": "mem. GPU do jogo"
+    },
+    {
+      "pattern": "\\bGPU\\sMem\\sBandwidth\\b",
+      "replacement": "largura de banda mem. GPU"
+    },
+    {
+      "pattern": "\\bGPU\\sMem\\sRead\\b",
+      "replacement": "leitura mem. GPU"
+    },
+    {
+      "pattern": "\\bGPU\\sMem\\sWrite\\b",
+      "replacement": "gravação mem. GPU"
+    },
+    {
+      "pattern": "\\bGPU\\sMemory\\sRead\\b",
+      "replacement": "leitura memória GPU"
+    },
+    {
+      "pattern": "\\bGPU Memory Write\\b",
+      "replacement": "gravação memória GPU"
+    },
+    {
+      "pattern": "\\bD3D Dedicated Memory\\b",
+      "replacement": "memória dedicada D3D"
+    },
+    {
+      "pattern": "\\bD3D Shared Memory\\b",
+      "replacement": "memória compartilhada D3D"
+    },
+    {
+      "pattern": "\\bDedicated Mem\\b",
+      "replacement": "mem. dedicada"
+    },
+    {
+      "pattern": "\\bShared Mem\\b",
+      "replacement": "mem. compartilhada"
+    },
+    {
+      "pattern": "\\bMem Data Rate\\b",
+      "replacement": "taxa de dados da mem."
+    },
+    {
+      "pattern": "\\bMem\\s+Gear\\b",
+      "replacement": "modo Gear da mem."
+    },
+    {
+      "pattern": "\\bVirtual RAM Available\\b",
+      "replacement": "RAM virtual disponível"
+    },
+    {
+      "pattern": "\\bVirtual RAM Usage\\b",
+      "replacement": "uso de RAM virtual"
+    },
+    {
+      "pattern": "\\bVirtual RAM Used\\b",
+      "replacement": "RAM virtual usada"
+    },
+    {
+      "pattern": "\\bRAM Usage\\b",
+      "replacement": "uso de RAM"
+    },
+    {
+      "pattern": "\\bFan Power\\b",
+      "replacement": "potência da ventoinha"
+    },
+    {
+      "pattern": "\\bFan Voltage\\b",
+      "replacement": "tensão da ventoinha"
+    },
+    {
+      "pattern": "\\bPump Power\\b",
+      "replacement": "potência da bomba"
+    },
+    {
+      "pattern": "\\bPump Voltage\\b",
+      "replacement": "tensão da bomba"
+    },
+    {
+      "pattern": "\\bPump Frequency\\b",
+      "replacement": "frequência da bomba"
+    },
+    {
+      "pattern": "\\bPump Control\\b",
+      "replacement": "controle da bomba"
+    },
+    {
+      "pattern": "\\bPower Limit\\b",
+      "replacement": "limite de potência"
+    },
+    {
+      "pattern": "\\bThermal Limit\\b",
+      "replacement": "limite térmico"
+    },
+    {
+      "pattern": "\\bVoltage Limit\\b",
+      "replacement": "limite de tensão"
+    },
+    {
+      "pattern": "\\bDrive Controller Writes to NAND\\b",
+      "replacement": "gravações do controlador na NAND do disco"
+    },
+    {
+      "pattern": "\\bDrive Host Writes to Controller\\b",
+      "replacement": "gravações do host no controlador do disco"
+    },
+    {
+      "pattern": "\\bDrive Total Bytes Written\\b",
+      "replacement": "total de bytes gravados no disco"
+    },
+    {
+      "pattern": "\\bDrive Remaining Life\\b",
+      "replacement": "vida útil restante do disco"
+    },
+    {
+      "pattern": "\\bDrive Host Writes\\b",
+      "replacement": "gravações do host no disco"
+    },
+    {
+      "pattern": "\\bDrive Host Reads\\b",
+      "replacement": "leituras do host no disco"
+    },
+    {
+      "pattern": "\\bDrive Available Spare Threshold\\b",
+      "replacement": "limite da reserva disponível do disco"
+    },
+    {
+      "pattern": "\\bDrive Available Spare\\b",
+      "replacement": "reserva disponível do disco"
+    },
+    {
+      "pattern": "\\bDrive Lifetime Used\\b",
+      "replacement": "vida útil consumida do disco"
+    },
+    {
+      "pattern": "\\bDrive Read Activity\\b",
+      "replacement": "atividade de leitura do disco"
+    },
+    {
+      "pattern": "\\bDrive Write Activity\\b",
+      "replacement": "atividade de gravação do disco"
+    },
+    {
+      "pattern": "\\bDrive Total Activity\\b",
+      "replacement": "atividade total do disco"
+    },
+    {
+      "pattern": "\\bDrive Write Amplification\\b",
+      "replacement": "amplificação de gravação do disco"
+    },
+    {
+      "pattern": "\\bDrive Data Written\\b",
+      "replacement": "dados gravados no disco"
+    },
+    {
+      "pattern": "\\bDrive Data Read\\b",
+      "replacement": "dados lidos do disco"
+    },
+    {
+      "pattern": "\\bDrive Used Space\\b",
+      "replacement": "espaço usado do disco"
+    },
+    {
+      "pattern": "\\bDrive Write Rate\\b",
+      "replacement": "taxa de gravação do disco"
+    },
+    {
+      "pattern": "\\bDrive Read Rate\\b",
+      "replacement": "taxa de leitura do disco"
+    },
+    {
+      "pattern": "\\bDrive Temperature\\b",
+      "replacement": "temperatura do disco"
+    },
+    {
+      "pattern": "\\bBattery Temperature\\b",
+      "replacement": "temperatura da bateria"
+    },
+    {
+      "pattern": "\\bCharge/Discharge Current\\b",
+      "replacement": "corrente de carga/descarga"
+    },
+    {
+      "pattern": "\\bCharge/Discharge Rate\\b",
+      "replacement": "taxa de carga/descarga"
+    },
+    {
+      "pattern": "\\bCharge Level\\b",
+      "replacement": "nível de carga"
+    },
+    {
+      "pattern": "\\bDegradation Level\\b",
+      "replacement": "nível de degradação"
+    },
+    {
+      "pattern": "\\bDesigned Capacity\\b",
+      "replacement": "capacidade de projeto"
+    },
+    {
+      "pattern": "\\bFully-Charged Capacity\\b",
+      "replacement": "capacidade com carga completa"
+    },
+    {
+      "pattern": "\\bRemaining Capacity\\b",
+      "replacement": "capacidade restante"
+    },
+    {
+      "pattern": "\\bRemaining Time \\(Estimated\\)",
+      "replacement": "tempo restante (estimado)"
+    },
+    {
+      "pattern": "\\bDownload Speed\\b",
+      "replacement": "velocidade de download"
+    },
+    {
+      "pattern": "\\bUpload Speed\\b",
+      "replacement": "velocidade de upload"
+    },
+    {
+      "pattern": "\\bData Downloaded\\b",
+      "replacement": "dados baixados"
+    },
+    {
+      "pattern": "\\bData Uploaded\\b",
+      "replacement": "dados enviados"
+    },
+    {
+      "pattern": "\\bNetwork Utilization\\b",
+      "replacement": "uso da rede"
+    },
+    {
+      "pattern": "\\bMonitor Refresh Rate\\b",
+      "replacement": "taxa de atualização do monitor"
+    },
+    {
+      "pattern": "\\bWater Temperature Alarm\\b",
+      "replacement": "alarme de temperatura da água"
+    },
+    {
+      "pattern": "\\bWater Temperature\\b",
+      "replacement": "temperatura da água"
+    },
+    {
+      "pattern": "\\bWater Quality Alarm\\b",
+      "replacement": "alarme de qualidade da água"
+    },
+    {
+      "pattern": "\\bWater Quality\\b",
+      "replacement": "qualidade da água"
+    },
+    {
+      "pattern": "\\bExternal Temperature Alarm\\b",
+      "replacement": "alarme de temperatura externa"
+    },
+    {
+      "pattern": "\\bExternal Temperature\\b",
+      "replacement": "temperatura externa"
+    },
+    {
+      "pattern": "\\bExternal Sensor\\b",
+      "replacement": "sensor externo"
+    },
+    {
+      "pattern": "\\bExternal Fan VRM\\b",
+      "replacement": "ventoinha externa VRM"
+    },
+    {
+      "pattern": "\\bExternal Fan\\b",
+      "replacement": "ventoinha externa"
+    },
+    {
+      "pattern": "\\bInternal Water\\b",
+      "replacement": "água interna"
+    },
+    {
+      "pattern": "\\bFlow Alarm\\b",
+      "replacement": "alarme de vazão"
+    },
+    {
+      "pattern": "\\bViritual Flow\\b",
+      "replacement": "vazão virtual"
+    },
+    {
+      "pattern": "\\bPump MaxFrequency\\b",
+      "replacement": "frequência máx. da bomba"
+    },
+    {
+      "pattern": "\\bFans Control\\b",
+      "replacement": "controle das ventoinhas"
+    },
+    {
+      "pattern": "\\bFan Control\\b",
+      "replacement": "controle da ventoinha"
+    },
+    {
+      "pattern": "\\bFan Channel\\b",
+      "replacement": "canal de ventoinha"
+    },
+    {
+      "pattern": "\\bGRID Noise\\b",
+      "replacement": "ruído GRID"
+    },
+    {
+      "pattern": "\\bGRID Fan\\b",
+      "replacement": "ventoinha GRID"
+    },
+    {
+      "pattern": "\\bAnalog Sensor\\b",
+      "replacement": "sensor analógico"
+    },
+    {
+      "pattern": "\\bDigital Sensor\\b",
+      "replacement": "sensor digital"
+    },
+    {
+      "pattern": "\\bDissipated Power\\b",
+      "replacement": "potência dissipada"
+    },
+    {
+      "pattern": "\\b([CG]PU) Temperature\\b",
+      "replacement": "temperatura $1"
+    },
+    {
+      "pattern": "\\b([CG]PU) Temp\\b",
+      "replacement": "temp. $1"
+    },
+    {
+      "pattern": "\\b([CG]PU) Clock\\b",
+      "replacement": "clock $1"
+    },
+    {
+      "pattern": "\\b([CG]PU) Power\\b",
+      "replacement": "potência $1"
+    },
+    {
+      "pattern": "\\b([CG]PU) Voltage\\b",
+      "replacement": "tensão $1"
+    },
+    {
+      "pattern": "\\b([CG]PU) Load\\b",
+      "replacement": "carga $1"
+    },
+    {
+      "pattern": "\\b([CG]PU) Usage\\b",
+      "replacement": "uso $1"
+    },
+    {
+      "pattern": "\\b([CG]PU) Fan\\b",
+      "replacement": "ventoinha $1"
+    },
+    {
+      "pattern": "\\b([CG]PU) Memory\\b",
+      "replacement": "memória $1"
+    },
+    {
+      "pattern": "\\b([CG]PU) Mem\\b",
+      "replacement": "mem. $1"
+    },
+    {
+      "pattern": "\\b([CG]PU) Core\\b",
+      "replacement": "núcleo $1"
+    },
+    {
+      "pattern": "\\b([CG]PU) Package\\b",
+      "replacement": "pacote $1"
+    },
+    {
+      "pattern": "\\b([CG]PU) Limits\\b",
+      "replacement": "limites $1"
+    },
+    {
+      "pattern": "\\b([CG]PU) Throughput\\b",
+      "replacement": "transferência $1"
+    },
+    {
+      "pattern": "\\bStorage Temperature\\b",
+      "replacement": "temperatura armazenamento"
+    },
+    {
+      "pattern": "\\bStorage Throughput\\b",
+      "replacement": "transferência armazenamento"
+    },
+    {
+      "pattern": "\\bStorage Load\\b",
+      "replacement": "carga armazenamento"
+    },
+    {
+      "pattern": "\\bTemperature\\b",
+      "replacement": "temperatura"
+    },
+    {
+      "pattern": "\\bTemp\\b(?!\\.)",
+      "replacement": "temp."
+    },
+    {
+      "pattern": "\\bClock\\b",
+      "replacement": "clock"
+    },
+    {
+      "pattern": "\\bPower\\b",
+      "replacement": "potência"
+    },
+    {
+      "pattern": "\\bVoltage\\b",
+      "replacement": "tensão"
+    },
+    {
+      "pattern": "\\bCurrent\\b",
+      "replacement": "corrente"
+    },
+    {
+      "pattern": "\\bPackage\\b",
+      "replacement": "pacote"
+    },
+    {
+      "pattern": "\\bMemory\\b",
+      "replacement": "memória"
+    },
+    {
+      "pattern": "\\bMem\\b(?!\\.)",
+      "replacement": "mem."
+    },
+    {
+      "pattern": "\\bUsage\\b",
+      "replacement": "uso"
+    },
+    {
+      "pattern": "\\bLoad\\b",
+      "replacement": "carga"
+    },
+    {
+      "pattern": "\\bFans\\b",
+      "replacement": "ventoinhas"
+    },
+    {
+      "pattern": "\\bFan\\b",
+      "replacement": "ventoinha"
+    },
+    {
+      "pattern": "\\bPump\\b",
+      "replacement": "bomba"
+    },
+    {
+      "pattern": "\\bFlowmeter\\b",
+      "replacement": "medidor de vazão"
+    },
+    {
+      "pattern": "\\bFlow\\b",
+      "replacement": "vazão"
+    },
+    {
+      "pattern": "\\bCoolant\\b",
+      "replacement": "líquido refrigerante"
+    },
+    {
+      "pattern": "\\bLiquid\\b",
+      "replacement": "líquido"
+    },
+    {
+      "pattern": "\\bPressure\\b",
+      "replacement": "pressão"
+    },
+    {
+      "pattern": "\\bConductivity\\b",
+      "replacement": "condutividade"
+    },
+    {
+      "pattern": "\\bInput\\b",
+      "replacement": "entrada"
+    },
+    {
+      "pattern": "\\bExternal\\b",
+      "replacement": "externo"
+    },
+    {
+      "pattern": "\\bFrequency\\b",
+      "replacement": "frequência"
+    },
+    {
+      "pattern": "\\bAverage\\b",
+      "replacement": "média"
+    },
+    {
+      "pattern": "\\bDedicated\\b",
+      "replacement": "dedicada"
+    },
+    {
+      "pattern": "\\bShared\\b",
+      "replacement": "compartilhada"
+    },
+    {
+      "pattern": "\\bAllocated\\b",
+      "replacement": "alocada"
+    },
+    {
+      "pattern": "\\bUsed\\b",
+      "replacement": "usada"
+    },
+    {
+      "pattern": "\\bFree\\b",
+      "replacement": "livre"
+    },
+    {
+      "pattern": "\\bAvailable\\b",
+      "replacement": "disponível"
+    },
+    {
+      "pattern": "\\bTotal\\b",
+      "replacement": "total"
+    },
+    {
+      "pattern": "\\bRead\\b",
+      "replacement": "leitura"
+    },
+    {
+      "pattern": "\\bWrite\\b",
+      "replacement": "gravação"
+    },
+    {
+      "pattern": "\\bCores\\b",
+      "replacement": "núcleos"
+    },
+    {
+      "pattern": "\\bCore\\b",
+      "replacement": "núcleo"
+    },
+    {
+      "pattern": "\\bThreads\\b",
+      "replacement": "threads"
+    },
+    {
+      "pattern": "\\bThread\\b",
+      "replacement": "thread"
+    },
+    {
+      "pattern": "\\bEffective\\b",
+      "replacement": "efetivo"
+    },
+    {
+      "pattern": "\\bHot Spot\\b",
+      "replacement": "hot spot"
+    },
+    {
+      "pattern": "\\bJunction\\b",
+      "replacement": "junção"
+    },
+    {
+      "pattern": "\\bCapacity\\b",
+      "replacement": "capacidade"
+    },
+    {
+      "pattern": "\\bThreshold\\b",
+      "replacement": "limite"
+    },
+    {
+      "pattern": "\\bLifetime\\b",
+      "replacement": "vida útil"
+    },
+    {
+      "pattern": "\\bActivity\\b",
+      "replacement": "atividade"
+    },
+    {
+      "pattern": "\\bDrive\\b",
+      "replacement": "disco"
+    },
+    {
+      "pattern": "\\bModel\\b",
+      "replacement": "modelo"
+    },
+    {
+      "pattern": "\\bMax\\b",
+      "replacement": "máx."
+    },
+    {
+      "pattern": "(?-i)\\bMin\\b",
+      "replacement": "mín."
+    },
+    {
+      "pattern": "\\bGame\\b",
+      "replacement": "jogo"
+    }
+  ]
+}

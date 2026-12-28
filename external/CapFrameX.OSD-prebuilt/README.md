@@ -12,6 +12,22 @@ only prebuilts even when OSD sources are available.
 
 ## Build provenance
 
+### Brazilian Portuguese in the tile designer (2026-12-27)
+
+Controls was rebuilt from OSD commit `73e81df1011efeea55f94c76a1fc3be3c805ccf2` (`main`, the merge of
+`feature/brazilian-portuguese`, working tree clean) with .NET SDK 11.0.101 (`dotnet build CapFrameX.OSD.sln
+-c Release --no-incremental`, the `x64` output), which names `73e81df` as its product version. The only change in
+Controls since `917f744`, the build before it: the catalogs `Editor.pt.json` and `Templates.pt.json`, and `pt` in the
+language list of `OsdLocalization`. Interop and the native DLLs are unchanged.
+
+The editor demo's `--verify` passes all 1835 checks. In CapFrameX the designer tests, which list `pt` now, pass with
+this build and fail with the former one. The editor was seen in Portuguese in the app, the template gallery was not.
+No native speaker has read the texts yet.
+
+| Updated component | SHA-256 |
+| --- | --- |
+| net11.0-windows\CapFrameX.OSD.Controls.dll | `F2F39A7E8DEB7BE02E4FC6914F920634EA13B3F1FE8A8015676FA74955AA486C` |
+
 ### No reference to the game's queue in its threads (2026-12-24)
 
 The two hook DLLs (unsigned `RelWithDebInfo`, VS 2026/v145, new build folders) are builds of OSD commit `c212ed8`
