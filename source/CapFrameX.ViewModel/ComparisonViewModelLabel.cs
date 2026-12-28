@@ -1,6 +1,7 @@
 ﻿using CapFrameX.Data;
 using CapFrameX.Extensions;
 using System;
+using System.Collections.Generic;
 using System.Linq;
 
 namespace CapFrameX.ViewModel
@@ -43,8 +44,8 @@ namespace CapFrameX.ViewModel
 			}).ToArray());
 
 		/// <summary>
-		/// Records with the same label, such as two runs on one PC, get the game as an additional
-		/// line, or the time of the capture when the games do not tell them apart either.
+		/// Records with the same label, such as two runs on one PC, get the game as an additional line if
+		/// their games differ, and the time of the capture if they share the game.
 		/// </summary>
 		internal static string[] CreateLegendTitles((string Context, string Game, string Time)[] records)
 			=> records.Select(record =>
@@ -53,8 +54,13 @@ namespace CapFrameX.ViewModel
 				if (sameLabel.Length == 1 || string.IsNullOrWhiteSpace(record.Context))
 					return record.Context;
 
-				bool gamesDiffer = sameLabel.Select(other => other.Game).Distinct().Count() == sameLabel.Length;
-				return record.Context + Environment.NewLine + (gamesDiffer ? record.Game : record.Time);
+				var lines = new List<string> { record.Context };
+				int sameGame = sameLabel.Count(other => other.Game == record.Game);
+				if (sameGame < sameLabel.Length)
+					lines.Add(record.Game);
+				if (sameGame > 1)
+					lines.Add(record.Time);
+				return string.Join(Environment.NewLine, lines);
 			}).ToArray();
 
 		private string[] GetLabelForContext(ComparisonRecordInfo record, EComparisonContext context)

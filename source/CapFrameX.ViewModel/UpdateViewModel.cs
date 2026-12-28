@@ -33,7 +33,6 @@ namespace CapFrameX.ViewModel
 		private readonly ILogger<UpdateViewModel> _logger;
 		private readonly Dispatcher _dispatcher;
 		private readonly Func<bool> _isCaptureBusy;
-		private readonly Action _shutdownApplication;
 
 		private UpdateStatus _status = new UpdateStatus(EUpdateState.Unknown);
 		private bool _isUpdateDialogOpen;
@@ -223,6 +222,12 @@ namespace CapFrameX.ViewModel
 
 		public ICommand InstallSelectedVersionCommand { get; }
 
+		/// <summary>
+		/// Closes the main window with all its questions and calls back right before the exit, which the
+		/// callback can still refuse. The shell provides it.
+		/// </summary>
+		public Action<Func<bool>> CloseApplication { private get; set; }
+
 		private UpdatePackageInfo Package => _status.Package;
 
 		public UpdateViewModel(IUpdateService updateService,
@@ -231,8 +236,7 @@ namespace CapFrameX.ViewModel
 			ILogger<UpdateViewModel> logger,
 			Lazy<CaptureManager> captureManager)
 			: this(updateService, appConfiguration, appVersionProvider, logger,
-				() => captureManager.Value.IsBusy,
-				() => Application.Current?.Shutdown())
+				() => captureManager.Value.IsBusy)
 		{
 		}
 
@@ -240,15 +244,13 @@ namespace CapFrameX.ViewModel
 			IAppConfiguration appConfiguration,
 			IAppVersionProvider appVersionProvider,
 			ILogger<UpdateViewModel> logger,
-			Func<bool> isCaptureBusy,
-			Action shutdownApplication)
+			Func<bool> isCaptureBusy)
 		{
 			_updateService = updateService;
 			_appConfiguration = appConfiguration;
 			_appVersionProvider = appVersionProvider;
 			_logger = logger;
 			_isCaptureBusy = isCaptureBusy;
-			_shutdownApplication = shutdownApplication;
 			_dispatcher = Application.Current?.Dispatcher ?? Dispatcher.CurrentDispatcher;
 
 			var checkForUpdateCommand = new DelegateCommand(
@@ -415,14 +417,20 @@ namespace CapFrameX.ViewModel
 
 			SetWaitingForCapture(false);
 
-			// On failure the package stays staged, and the status already names the next start.
+			// If the user cancels the exit or the new instance does not start, the package stays staged,
+			// and the status already names the next start.
+			CloseApplication(StartInstallation);
+			return true;
+		}
+
+		private bool StartInstallation()
+		{
 			if (!_updateService.StartInstallAfterExit())
-				return true;
+				return false;
 
 			_isRestartingToInstall = true;
 			RaisePropertyChanged(nameof(StatusText));
 			_logger.LogInformation("Shutting down to install version {targetVersion}.", AvailableVersionString);
-			_shutdownApplication();
 			return true;
 		}
 

@@ -1239,7 +1239,9 @@ namespace CapFrameX.Test.Data
             await _captureManager.StopCapture();
 
             Assert.AreEqual(0, _mockRecordManager.FileCount);
-            Assert.IsTrue(LogEntries().Contains("Multi instances detected. Capture data will be filtered."));
+            _logEntryManagerMock.Verify(manager => manager.AddLogEntry(
+                It.Is<string>(entry => entry.Contains("TargetGame") && entry.Contains("4321") && entry.Contains("4322")),
+                ELogMessageType.Error, It.IsAny<bool>()), "The message has to name the programs.");
             Assert.AreEqual(0, _captureManager.CaptureBuffer.Count);
         }
 

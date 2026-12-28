@@ -59,6 +59,9 @@ namespace CapFrameX.Data.Logging
 
         public void AddLogEntry(string message, ELogMessageType messageType, bool isNewLogGroup)
         {
+            if (messageType == ELogMessageType.Error)
+                _logger.LogWarning("Capture logger: {message}", message);
+
             try
             {
                 string newLogString = isNewLogGroup && LogEntryOutput.Count > 0 ? new string('=', 55) + "\n" : string.Empty;

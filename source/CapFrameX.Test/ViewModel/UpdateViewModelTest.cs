@@ -33,6 +33,7 @@ namespace CapFrameX.Test.ViewModel
         private Mock<IUpdateService> _updateService;
         private UpdateStatus _downloadResult;
         private bool _isCaptureBusy;
+        private bool _isCloseCancelled;
         private int _shutdowns;
 
         [TestInitialize]
@@ -41,6 +42,7 @@ namespace CapFrameX.Test.ViewModel
             _status = new BehaviorSubject<UpdateStatus>(new UpdateStatus(EUpdateState.UpdateAvailable, Package));
             _downloadResult = new UpdateStatus(EUpdateState.ReadyToInstall, Package, 1d);
             _isCaptureBusy = false;
+            _isCloseCancelled = false;
             _shutdowns = 0;
 
             _updateService = new Mock<IUpdateService>();
@@ -102,6 +104,21 @@ namespace CapFrameX.Test.ViewModel
             Assert.AreEqual(0, _shutdowns, "Without a new instance the app must stay; the update installs on the next start.");
         }
 
+        // The question about unsaved overlay changes can be cancelled. The installer must not be waiting for
+        // the exit by then, or the next exit would start it.
+        [TestMethod]
+        public void CancelledClose_LeavesTheInstallationToTheNextStart()
+        {
+            _isCloseCancelled = true;
+            var viewModel = CreateViewModel();
+
+            viewModel.ConfirmUpdateCommand.Execute(null);
+
+            _updateService.Verify(service => service.StartInstallAfterExit(), Times.Never);
+            Assert.AreEqual(0, _shutdowns);
+            Assert.AreEqual(CreateViewModel().StatusText, viewModel.StatusText, "The status must not go on saying that the app restarts.");
+        }
+
         [TestMethod]
         public void FailedDownload_DoesNotRestart()
         {
@@ -150,7 +167,14 @@ namespace CapFrameX.Test.ViewModel
 
         private UpdateViewModel CreateViewModel()
             => new UpdateViewModel(_updateService.Object, Configuration(), VersionProvider(),
-                Mock.Of<ILogger<UpdateViewModel>>(), () => _isCaptureBusy, () => _shutdowns++);
+                Mock.Of<ILogger<UpdateViewModel>>(), () => _isCaptureBusy)
+            {
+                CloseApplication = beforeExit =>
+                {
+                    if (!_isCloseCancelled && beforeExit())
+                        _shutdowns++;
+                }
+            };
 
         private static IAppConfiguration Configuration()
         {
