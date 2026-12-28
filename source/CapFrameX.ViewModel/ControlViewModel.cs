@@ -263,7 +263,7 @@ namespace CapFrameX.ViewModel
             {
                 _directoryLoading = value;
                 RaisePropertyChanged();
-                RaisePropertyChanged(nameof(DirectoryIsEmpty));
+                OnDirectoryIsEmptyChanged();
                 RaisePropertyChanged(nameof(ShowLoadingHint));
             }
         }
@@ -456,7 +456,7 @@ namespace CapFrameX.ViewModel
 
             RecordInfoList.CollectionChanged += (sender, args) =>
             {
-                RaisePropertyChanged(nameof(DirectoryIsEmpty));
+                OnDirectoryIsEmptyChanged();
                 RaisePropertyChanged(nameof(SearchBarText));
                 RaisePropertyChanged(nameof(ShowLoadingHint));
             };
@@ -471,6 +471,12 @@ namespace CapFrameX.ViewModel
             };
 
             SetupObservers(SynchronizationContext.Current);
+        }
+
+        private void OnDirectoryIsEmptyChanged()
+        {
+            RaisePropertyChanged(nameof(DirectoryIsEmpty));
+            _applicationState.RecordListIsEmptyStream.OnNext(DirectoryIsEmpty);
         }
 
         private void SetAllGroupsExpanded(bool isExpanded)

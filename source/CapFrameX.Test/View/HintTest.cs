@@ -1,3 +1,4 @@
+using CapFrameX.Contracts.Localization;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
@@ -75,6 +76,21 @@ namespace CapFrameX.Test.View
             Assert.IsNotNull(style.Setters.OfType<Setter>().Single(setter => setter.Property == FrameworkElement.FocusVisualStyleProperty).Value);
         }
 
+        // Without any record there is nothing to click.
+        [TestMethod]
+        public void AnalysisWithoutAnyRecord_SaysHowToMakeOne()
+        {
+            var values = new Values { RecordListIsEmpty = true };
+            var page = Load("DataView.xaml", values);
+            var text = RenderedView.Descendants<TextBlock>(Hint(page, "NoRecordHint")).Single();
+
+            Assert.AreEqual(CxLang.T("DataView_NoRecordsInFolder"), text.Text);
+
+            values.RecordListIsEmpty = false;
+            Wait(page);
+            Assert.AreEqual(CxLang.T("DataView_NoRecordSelected"), text.Text);
+        }
+
         private static FrameworkElement Load(string view, Values values)
         {
             var page = RenderedView.Load(view, 1070, 780);
@@ -96,6 +112,7 @@ namespace CapFrameX.Test.View
         private sealed class Values : INotifyPropertyChanged
         {
             private object _recordInfo;
+            private bool _recordListIsEmpty;
 
             public event PropertyChangedEventHandler PropertyChanged;
 
@@ -106,6 +123,16 @@ namespace CapFrameX.Test.View
                 {
                     _recordInfo = value;
                     PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(RecordInfo)));
+                }
+            }
+
+            public bool RecordListIsEmpty
+            {
+                get => _recordListIsEmpty;
+                set
+                {
+                    _recordListIsEmpty = value;
+                    PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(RecordListIsEmpty)));
                 }
             }
 

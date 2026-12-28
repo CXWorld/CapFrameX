@@ -48,6 +48,18 @@ namespace CapFrameX.Test.ViewModel
             Assert.IsFalse(context.Model.DirectoryIsEmpty);
         }
 
+        // The hint on the Analysis page follows it.
+        [TestMethod]
+        public void EmptyFolder_IsToldToTheOtherPages()
+        {
+            using var context = new RecordListContext(_folder);
+            context.PumpUntil(() => context.State.RecordListIsEmptyStream.Value, "the empty list");
+
+            context.ShowListing(new[] { new FileInfo(RecordListContext.WriteRecord(_folder, "new.json")) });
+            context.PumpUntil(() => context.Model.RecordInfoList.Count == 1 && !context.Model.DirectoryLoading, "the new record");
+            Assert.IsFalse(context.State.RecordListIsEmptyStream.Value);
+        }
+
         [TestMethod]
         public void ReadRecordsWaitForTheBatchWindow()
         {

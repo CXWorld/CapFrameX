@@ -832,6 +832,7 @@
     "DataView_TypeYourTitleHere": "Введите заголовок...",
     "DataView_Variances": "Отклонения",
     "DataView_NoRecordSelected": "Выберите запись в списке слева, чтобы увидеть здесь её графики.",
+    "DataView_NoRecordsInFolder": "В этой папке пока нет записей. Запустите игру и нажмите клавишу захвата, чтобы создать запись.",
     "DataView_YAxisScale": "Масштаб оси Y",
     "DebugMonitorWindow_BufferFill": "Заполнение буфера, %:",
     "DebugMonitorWindow_BuffersInUse": "Буферов занято:",
