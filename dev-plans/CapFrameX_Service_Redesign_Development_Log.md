@@ -7197,6 +7197,22 @@ The new tests of the capture fail with the former code. The project of 1.9 still
 
 **Not checked.** The merged service with a real game, and Linux on a PC. A PC with an integrated GPU and a card.
 
+## 2026-12-28 - What 1.9.4 changed on the evening of the 27th, in 2.0
+
+**Scope.** `release/1.9.4` (`a0a00a05`) merged: 25 commits. The conflicts were the prebuilt designer and its README. The hardware code was brought over with `sync-hardware-copy.py apply`, one file. Then every change was held against 2.0.
+
+**Corrected in 2.0, too.**
+- *A device that fails kept its last value.* `LhmTelemetrySource` read the others all the same, but the sensors of the failed one went on with what they had read before, as if it were now: in the live view, in the overlay and in captures.
+  They have no value now until the device can be read again. The failure is logged once and not at every read, which is several times a second, and so is its end.
+- *The names in the legend of a comparison.* With several games and one of them twice, captures with the same label were told apart by their time alone, and the games were gone. A capture has the game beside its label now where there are several, and the time where its game is there more than once.
+  An entry of the legend was cut off after 180 px, and the time stands at its end: it may be 420 px wide now, and a longer one says its name in a tooltip.
+- *"CPU Max" and "CPU Clock" of a Ryzen* read 0 MHz or a former clock at the first reading. They have no value then. Comes with the hardware copy.
+
+**Taken over.** The designer's Brazilian Portuguese: Controls and the design model were built anew from the 2.0 line of the OSD repository. 2.0's page is English and has no catalogs.
+
+**Not a fault of 2.0.** Unsaved overlay edits survive an update: the service keeps them (`DraftStore`). Programs with the same name are told apart by their process, so none of their captures is refused. The page says what to do without a capture and what a search did not find, clears a deleted capture, and disables what has nothing to act on.
+Its exports of sensors are statistics, without rows that could shift. What is off is not red. The timer of 1.9's web server library is not in Kestrel. On Linux a sensor that cannot be read has no value, and nothing is logged. The switches, tabs and texts of 1.9's pages have no counterpart.
+
 ## Documentation Rules For Future Steps
 
 For every meaningful backend/frontend migration step, update this log with:
