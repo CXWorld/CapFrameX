@@ -52,6 +52,12 @@ the log and the registry), "quadros", "clock", "placa-mãe", "tensão", "ventoin
 "bloco" for a tile, and "1% low" stays as it is. "Carga" is a load, "uso" is memory. "Méd." is the average, so
 the median has no short form.
 
+## Chinese font
+
+Roboto has no Chinese characters, and Windows filled in a Japanese and a Traditional Chinese font within one
+word. `Shell.xaml` names Microsoft YaHei UI after Roboto (`ChineseFontTest`). The charts have fonts of their
+own (Calibri, Segoe UI) and still mix.
+
 ## Wording
 
 The same thing has the same text on every page of a language. In English:

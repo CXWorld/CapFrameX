@@ -52,6 +52,7 @@ namespace CapFrameX.ViewModel
         private bool _useUpdateSession;
         private ISession _session;
         private IFileRecordInfo _recordInfo;
+        private bool _recordListIsEmpty;
         private bool _isCuttingRecord;
         private ISession _previousSession;
         private SeriesCollection _statisticCollection;
@@ -102,6 +103,12 @@ namespace CapFrameX.ViewModel
         {
             get => _recordInfo;
             private set => SetProperty(ref _recordInfo, value);
+        }
+
+        public bool RecordListIsEmpty
+        {
+            get => _recordListIsEmpty;
+            private set => SetProperty(ref _recordListIsEmpty, value);
         }
 
         public FrametimeGraphDataContext FrametimeGraphDataContext { get; }
@@ -758,7 +765,8 @@ namespace CapFrameX.ViewModel
             IAppConfiguration appConfiguration,
             RecordManager recordManager,
             RecordWriteQueue recordWriteQueue,
-            ILogger<DataViewModel> logger)
+            ILogger<DataViewModel> logger,
+            ApplicationState applicationState)
         {
             _frametimeStatisticProvider = frametimeStatisticProvider;
             _frametimeAnalyzer = frametimeAnalyzer;
@@ -790,6 +798,7 @@ namespace CapFrameX.ViewModel
 
             MessageDialogContent = new ConditionalMessageDialog();
 
+            applicationState.RecordListIsEmptyStream.Subscribe(isEmpty => RecordListIsEmpty = isEmpty);
             SubscribeToEvents();
             InitializeStatisticParameter();
             SetThresholdLabels();

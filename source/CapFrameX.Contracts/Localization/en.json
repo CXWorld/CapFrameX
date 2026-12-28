@@ -893,6 +893,7 @@
     "DataView_TypeYourTitleHere": "Type your title here...",
     "DataView_Variances": "Variances",
     "DataView_NoRecordSelected": "Click a record in the list on the left to see its charts here.",
+    "DataView_NoRecordsInFolder": "There are no records in this folder yet. Start a game and press the capture key to create one.",
     "DataView_YAxisScale": "Y-axis scale",
 
     // =========================================================================

@@ -152,7 +152,7 @@ namespace CapFrameX.Statistics.PlotBuilder
                 }
             },
             {
-                EPlotAxis.YAXISFPS, new LinearAxis()
+                EPlotAxis.YAXISFPS, new VerticalTitleAxis()
                 {
                     Key = EPlotAxis.YAXISFPS.GetDescription(),
                     Position = AxisPosition.Left,
@@ -168,12 +168,11 @@ namespace CapFrameX.Statistics.PlotBuilder
                 }
             },
             {
-                EPlotAxis.YAXISFRAMETIMES, new LinearAxis()
+                EPlotAxis.YAXISFRAMETIMES, new VerticalTitleAxis()
                 {
                     Key = EPlotAxis.YAXISFRAMETIMES.GetDescription(),
                     Position = AxisPosition.Left,
                     Title = "Frametime [ms]",
-                    TitleClippingLength = 1.2,
                     FontSize = 13,
                     MajorGridlineStyle = LineStyle.Solid,
                     MajorGridlineThickness = 1,
@@ -184,7 +183,7 @@ namespace CapFrameX.Statistics.PlotBuilder
                 }
             },
                 {
-                EPlotAxis.YAXISDISTRIBUTION, new LinearAxis()
+                EPlotAxis.YAXISDISTRIBUTION, new VerticalTitleAxis()
                 {
                     Key = EPlotAxis.YAXISDISTRIBUTION.GetDescription(),
                     Position = AxisPosition.Left,

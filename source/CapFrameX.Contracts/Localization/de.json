@@ -893,6 +893,7 @@
     "DataView_TypeYourTitleHere": "Gib hier deinen Titel ein...",
     "DataView_Variances": "Schwankungen",
     "DataView_NoRecordSelected": "Klicke links in der Liste auf eine Aufnahme, um hier ihre Diagramme zu sehen.",
+    "DataView_NoRecordsInFolder": "In diesem Ordner sind noch keine Aufnahmen. Starte ein Spiel und drücke den Aufnahme-Hotkey, um eine zu erstellen.",
     "DataView_YAxisScale": "Y-Achsen-Skalierung",
 
     // =========================================================================
