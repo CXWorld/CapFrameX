@@ -69,8 +69,18 @@
                     </Style>
                 </Border.Style>
                 <TextBlock Margin="24" MaxWidth="400" HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="16"
-                           TextWrapping="Wrap" TextAlignment="Center" Text="{loc:Tr DataView_NoRecordSelected}"
-                           Foreground="{DynamicResource MaterialDesign.Brush.Foreground}"/>
+                           TextWrapping="Wrap" TextAlignment="Center" Foreground="{DynamicResource MaterialDesign.Brush.Foreground}">
+                    <TextBlock.Style>
+                        <Style TargetType="{x:Type TextBlock}">
+                            <Setter Property="Text" Value="{loc:Tr DataView_NoRecordSelected}"/>
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding RecordListIsEmpty}" Value="True">
+                                    <Setter Property="Text" Value="{loc:Tr DataView_NoRecordsInFolder}"/>
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </TextBlock.Style>
+                </TextBlock>
             </Border>
             <!--Chart, range slider and statistics grid-->
             <Grid Grid.Row="0" Style="{StaticResource CoveredWithoutRecord}">

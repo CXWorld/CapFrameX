@@ -73,7 +73,7 @@ namespace CapFrameX.Test.ViewModel
             // The listing reaches the list through the dispatcher, after these are set.
             Model = new ControlViewModel(Observer.Object, Events, Configuration, PathService.Object,
                 recordManager, Mock.Of<ISystemInfo>(), null, NullLogger<ControlViewModel>.Instance,
-                new ApplicationState(), Queue)
+                State, Queue)
             {
                 FileChangeScheduler = Clock,
                 RecordListScheduler = batchWindowOnClock ? Clock : DefaultScheduler.Instance
@@ -85,6 +85,7 @@ namespace CapFrameX.Test.ViewModel
 
         public HistoricalScheduler Clock { get; } = new HistoricalScheduler();
         public RecordWriteQueue Queue { get; } = new RecordWriteQueue(null);
+        public ApplicationState State { get; } = new ApplicationState();
         public ControlViewModel Model { get; }
         public IAppConfiguration Configuration { get; }
         public Mock<IRecordDirectoryObserver> Observer { get; } = new Mock<IRecordDirectoryObserver>();

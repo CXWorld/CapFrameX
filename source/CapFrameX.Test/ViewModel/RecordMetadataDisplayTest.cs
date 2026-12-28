@@ -26,7 +26,7 @@ namespace CapFrameX.Test.ViewModel
         {
             var events = new EventAggregator();
             var model = new DataViewModel(Mock.Of<IStatisticProvider>(), Mock.Of<IFrametimeAnalyzer>(), events,
-                Configuration(), CreateRecordManager(), null, NullLogger<DataViewModel>.Instance);
+                Configuration(), CreateRecordManager(), null, NullLogger<DataViewModel>.Instance, new ApplicationState());
             var record = Record("record");
             Show(events, record);
 
@@ -45,7 +45,7 @@ namespace CapFrameX.Test.ViewModel
         {
             var events = new EventAggregator();
             var model = new DataViewModel(Mock.Of<IStatisticProvider>(), Mock.Of<IFrametimeAnalyzer>(), events,
-                Configuration(), CreateRecordManager(), null, NullLogger<DataViewModel>.Instance);
+                Configuration(), CreateRecordManager(), null, NullLogger<DataViewModel>.Instance, new ApplicationState());
             int changes = 0;
             model.PropertyChanged += (_, args) => changes += args.PropertyName == nameof(model.RecordInfo) ? 1 : 0;
 
@@ -57,12 +57,26 @@ namespace CapFrameX.Test.ViewModel
             Assert.IsNull(model.RecordInfo);
         }
 
+        // The page is created after the record list, so it also asks for what the list said before.
+        [TestMethod]
+        public void AnalysisPage_KnowsWhetherThereAreRecords()
+        {
+            var state = new ApplicationState();
+            state.RecordListIsEmptyStream.OnNext(true);
+            var model = new DataViewModel(Mock.Of<IStatisticProvider>(), Mock.Of<IFrametimeAnalyzer>(), new EventAggregator(),
+                Configuration(), CreateRecordManager(), null, NullLogger<DataViewModel>.Instance, state);
+            Assert.IsTrue(model.RecordListIsEmpty);
+
+            state.RecordListIsEmptyStream.OnNext(false);
+            Assert.IsFalse(model.RecordListIsEmpty);
+        }
+
         [TestMethod]
         public void AnalysisPage_ForgetsTheSystemInfoOfADeletedRecord()
         {
             var events = new EventAggregator();
             var model = new DataViewModel(Mock.Of<IStatisticProvider>(), Mock.Of<IFrametimeAnalyzer>(), events,
-                Configuration(), CreateRecordManager(), null, NullLogger<DataViewModel>.Instance);
+                Configuration(), CreateRecordManager(), null, NullLogger<DataViewModel>.Instance, new ApplicationState());
             var record = Record("record");
             Show(events, record);
             events.GetEvent<PubSubEvent<ViewMessages.UpdateRecordInfos>>().Publish(new ViewMessages.UpdateRecordInfos(record));
@@ -78,7 +92,7 @@ namespace CapFrameX.Test.ViewModel
         {
             var events = new EventAggregator();
             var model = new DataViewModel(Mock.Of<IStatisticProvider>(), Mock.Of<IFrametimeAnalyzer>(), events,
-                Configuration(), CreateRecordManager(), null, NullLogger<DataViewModel>.Instance);
+                Configuration(), CreateRecordManager(), null, NullLogger<DataViewModel>.Instance, new ApplicationState());
             var record = Record("record");
             var session = new Session { Hash = "record" };
             void Publish(Session shown, IFileRecordInfo info)
@@ -100,7 +114,7 @@ namespace CapFrameX.Test.ViewModel
         {
             var events = new EventAggregator();
             var model = new DataViewModel(Mock.Of<IStatisticProvider>(), Mock.Of<IFrametimeAnalyzer>(), events,
-                Configuration(), CreateRecordManager(), null, NullLogger<DataViewModel>.Instance);
+                Configuration(), CreateRecordManager(), null, NullLogger<DataViewModel>.Instance, new ApplicationState());
             var record = Record("record");
             Show(events, record);
             var other = Record("other");

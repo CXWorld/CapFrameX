@@ -645,8 +645,10 @@ namespace CapFrameX.ViewModel
             get
             {
                 var language = CxLang.Instance.UiLanguage;
-                var localized = Path.Combine("HelpTexts", "ChartControls." + language + ".rtf");
-                var path = File.Exists(localized) ? localized : Path.Combine("HelpTexts", "ChartControls.rtf");
+                // Beside the executable: the working directory can be another one, System32 for example.
+                var folder = Path.Combine(AppContext.BaseDirectory, "HelpTexts");
+                var localized = Path.Combine(folder, "ChartControls." + language + ".rtf");
+                var path = File.Exists(localized) ? localized : Path.Combine(folder, "ChartControls.rtf");
                 return File.ReadAllText(path);
             }
         }

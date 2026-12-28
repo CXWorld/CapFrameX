@@ -77,7 +77,7 @@ namespace CapFrameX.Test.ViewModel
             var configuration = new Mock<IAppConfiguration>();
             configuration.SetupAllProperties();
             var viewModel = new DataViewModel(Mock.Of<IStatisticProvider>(), Mock.Of<IFrametimeAnalyzer>(),
-                new EventAggregator(), configuration.Object, recordManager, queue, NullLogger<DataViewModel>.Instance);
+                new EventAggregator(), configuration.Object, recordManager, queue, NullLogger<DataViewModel>.Instance, new ApplicationState());
 
             var session = RecordFiles.SessionWith("Game", RecordFiles.Run(Enumerable.Repeat(10d, 500).ToArray()));
             session.Info.ProcessName = "Game.exe";

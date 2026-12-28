@@ -892,6 +892,7 @@
     "DataView_TypeYourTitleHere": "여기에 제목을 입력하세요...",
     "DataView_Variances": "변동폭",
     "DataView_NoRecordSelected": "왼쪽 목록에서 기록을 선택하면 여기에 차트가 표시됩니다.",
+    "DataView_NoRecordsInFolder": "이 폴더에는 아직 기록이 없습니다. 게임을 시작한 후 캡처 키를 눌러 기록을 만드세요.",
     "DataView_YAxisScale": "Y축 스케일",
 
     // =========================================================================

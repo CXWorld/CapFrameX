@@ -349,7 +349,11 @@ namespace LiveCharts.Charts
                     ax.TopLimit -= pr;
                 }
                 ax.UpdateSeparators(AxisOrientation.Y, this, index);
-                ax.View.SetTitleTop(curSize.Top + curSize.Height*.5 + ax.View.GetLabelSize().Width*.5);
+
+                // Beside the middle of the plot area, but not beyond the edges of the chart.
+                var titleLength = ax.View.GetLabelSize().Width;
+                var titleBottom = curSize.Top + curSize.Height*.5 + titleLength*.5;
+                ax.View.SetTitleTop(Math.Max(Math.Min(titleBottom, ControlSize.Height), titleLength));
             }
 
             for (var index = 0; index < AxisX.Count; index++)

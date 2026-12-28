@@ -188,7 +188,8 @@ namespace CapFrameX.Data
                 try
                 {
 
-                    var defaultProcesslistFileInfo = new FileInfo(Path.Combine("ProcessList", "Processes.json"));
+                    // Beside the executable: the working directory can be another one, System32 for example.
+                    var defaultProcesslistFileInfo = new FileInfo(Path.Combine(AppContext.BaseDirectory, "ProcessList", "Processes.json"));
                     if (!defaultProcesslistFileInfo.Exists)
                     {
                         return;

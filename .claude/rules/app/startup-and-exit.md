@@ -19,6 +19,7 @@ paths:
   - "source/**/AutostartTask*.cs"
   - "source/**/StartupProcessPriority*.cs"
   - "source/**/SoundManager*.cs"
+  - "source/CapFrameX.Test/Data/BundledFilesTest.cs"
   - "source/LibreHardwareMonitorLib/Hardware/Computer.cs"
 ---
 
@@ -180,5 +181,7 @@ Tests: `AutostartTaskTest` (a definition only, nothing is registered), `StartupP
 The working directory is still nothing to rely on: a shortcut with another "Start in" folder or a
 launcher sets their own. Files beside the executable are found through `AppContext.BaseDirectory`.
 The task of 1.8.x had no working directory, so CapFrameX ran in System32 and every sound failed to
-load (crash reports of 1.8.6.2); `SoundManager.GetSoundFilePath` now builds absolute paths. Tests:
-`SoundManagerTest`.
+load (crash reports of 1.8.6.2); `SoundManager.GetSoundFilePath` now builds absolute paths. Until 2026-12-28
+the chart help in the settings stayed empty and the bundled process list with its online update was skipped,
+both without a message, when CapFrameX started in System32; `explorer.exe <path of CapFrameX.exe>` from a
+shell does that. Tests: `SoundManagerTest`, `BundledFilesTest`.

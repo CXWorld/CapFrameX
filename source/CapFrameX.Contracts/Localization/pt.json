@@ -893,6 +893,7 @@
     "DataView_TypeYourTitleHere": "Digite seu título aqui...",
     "DataView_Variances": "Variâncias",
     "DataView_NoRecordSelected": "Clique em uma captura na lista à esquerda para ver os gráficos dela aqui.",
+    "DataView_NoRecordsInFolder": "Ainda não há capturas nesta pasta. Inicie um jogo e pressione a tecla de captura para fazer uma.",
     "DataView_YAxisScale": "Escala do eixo Y",
 
     // =========================================================================
