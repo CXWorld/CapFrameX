@@ -7213,6 +7213,23 @@ The new tests of the capture fail with the former code. The project of 1.9 still
 **Not a fault of 2.0.** Unsaved overlay edits survive an update: the service keeps them (`DraftStore`). Programs with the same name are told apart by their process, so none of their captures is refused. The page says what to do without a capture and what a search did not find, clears a deleted capture, and disables what has nothing to act on.
 Its exports of sensors are statistics, without rows that could shift. What is off is not red. The timer of 1.9's web server library is not in Kestrel. On Linux a sensor that cannot be read has no value, and nothing is logged. The switches, tabs and texts of 1.9's pages have no counterpart.
 
+## 2026-12-28 - What 1.9.4 changed during the day, in 2.0
+
+**Scope.** `release/1.9.4` (`216905ad`) merged: six commits, pull request 540 and the chart help that was missing after some starts. No conflicts, and neither the hardware code nor the designer changed. Then every change was held against 2.0.
+
+**Corrected in 2.0, too.** *Pages without a single capture asked to choose one.* Analysis, Comparison, Aggregation, Report and the capture statistics of the sensors did so beside a list that said "No captures yet". They say how to make one now (`NO_CAPTURES_YET`).
+`RecordLibraryStore.empty` is true only when the service has answered and holds no capture: a search or a game without a match keeps the request to choose, and a service that did not answer is no empty library.
+
+**Not a fault of 2.0.**
+- *Files looked for in the working directory* (1.9: the chart help and the bundled process list, empty or skipped after a start in System32). 2.0 has no chart help, its process list is embedded in the service, and `PresentMonLauncher` starts PresentMon by its full path.
+- *Axis titles cut off in a low chart.* The axes have no titles: the unit stands above the axis or after its last value.
+- *Chinese characters from two fonts.* Measured in Edge with the font lists of the Windows and the uniform look: Microsoft YaHei for all of them, in simplified and in traditional text.
+- *Texts that keep the former language.* 2.0's page is English.
+
+**Verification.** Page: lint, 438 unit tests, and the browser tests of Analysis, the library, Comparison, Aggregation, Report, Sensors and accessibility, with the new `empty-library.spec.ts`. Services: both solutions build, and all their tests pass (Windows 846, shared 2,123, Linux 610, without the skipped ones). 1.9 builds in this line; the 73 tests around its changes pass.
+
+**Known gap.** The new texts were seen with answers made up by the tests, not in the app with a real, empty database.
+
 ## Documentation Rules For Future Steps
 
 For every meaningful backend/frontend migration step, update this log with:
