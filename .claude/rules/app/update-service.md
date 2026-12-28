@@ -7,6 +7,7 @@ paths:
   - "source/**/UpdateDialog.xaml*"
   - "source/CapFrameX/App.config"
   - "source/CapFrameX/App.xaml.cs"
+  - "source/CapFrameX/Shell.xaml.cs"
   - "version/**"
   - "scripts/RELEASE_SIGNING.md"
 ---
@@ -28,7 +29,10 @@ would only throw) and exits. The marker is deleted *before* the installer is lau
 or cancelled install cannot loop forever; with no marker present, leftover packages are deleted.
 
 That start happens right after the download: a finished download, which the user always asked for,
-makes `UpdateViewModel` call `IUpdateService.StartInstallAfterExit` and shut the app down. It starts
+makes `UpdateViewModel` ask the shell to close (`Shell.CloseApplication`). The window asks about unsaved
+overlay and designer changes as at its X, and only when nothing holds the exit back any more does it call
+`IUpdateService.StartInstallAfterExit`; after a cancel the package stays staged for the next start. Until
+1.9.4 `Application.Shutdown` went over that question, and the changes were lost. The call starts
 a new instance with `--install-update-after <pid>` (`UpdateRestart`), which waits for the old
 process at the very top of `OnStartup` — before the single-instance mutex, which `ApplicationExit`
 disposes first — ends it after 30 s because the ADLX teardown can deadlock, and then takes the path

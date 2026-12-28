@@ -43,16 +43,17 @@ namespace CapFrameX.ViewModel
         public override OxySize GetLegendSize(IRenderContext rc, OxySize availableLegendArea)
         {
             var size = base.GetLegendSize(rc, availableLegendArea);
-            if (LegendPlacement == LegendPlacement.Inside || size.Height <= PlotModel.Height * MAX_HEIGHT_SHARE)
+            if (LegendPlacement == LegendPlacement.Inside || (_joinedTitles.Count == 0 && size.Height <= PlotModel.Height * MAX_HEIGHT_SHARE))
                 return size;
 
+            // OxyPlot asks again with less room once the axes have their width, so the size found before may not fit.
             JoinTitles();
-            double fontSize = PlotModel.DefaultFontSize;
+            double fontSize = double.IsNaN(LegendFontSize) ? PlotModel.DefaultFontSize : LegendFontSize;
             do
             {
                 LegendFontSize = fontSize--;
                 size = base.GetLegendSize(rc, availableLegendArea);
-                if (size.Height <= PlotModel.Height * MAX_HEIGHT_SHARE && size.Width < availableLegendArea.Width)
+                if (size.Height <= PlotModel.Height * MAX_HEIGHT_SHARE && size.Width >= GetWidthOfTheLongestTitle(rc))
                     return size;
             }
             while (fontSize >= MIN_FONT_SIZE);
@@ -62,6 +63,11 @@ namespace CapFrameX.ViewModel
             LegendPlacement = LegendPlacement.Inside;
             return OxySize.Empty;
         }
+
+        // OxyPlot limits the legend to the room there is and cuts the names off at its edge.
+        private double GetWidthOfTheLongestTitle(IRenderContext rc)
+            => PlotModel.Series.Max(series => rc.MeasureText(series.Title, LegendFont ?? PlotModel.DefaultFont, LegendFontSize, LegendFontWeight).Width)
+                + LegendSymbolLength + LegendSymbolMargin + 2 * LegendPadding;
 
         private void JoinTitles()
         {

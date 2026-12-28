@@ -729,11 +729,10 @@ internal sealed class Amd17Cpu : AmdCpu
             if (updateCoreClocks)
             {
                 // Average and max clock
-                double clock = Nodes.Average(x => x.CoreClock);
-                _avgClock.Value = (float)Math.Round(clock, 0);
+                _avgClock.Value = Round(Nodes.Average(x => x.CoreClock));
+                _maxClock.Value = Round(Nodes.SelectMany(x => x.Cores).Max(c => c.CoreClock));
 
-                clock = Nodes.SelectMany(x => x.Cores).Max(c => c.CoreClock);
-                _maxClock.Value = (float)Math.Round(clock, 0);
+                static float? Round(double? clock) => clock.HasValue ? (float)Math.Round(clock.Value, 0) : null;
 
                 foreach (CoreTypeClockSensor coreTypeClock in _coreTypeMaxClocks)
                     coreTypeClock.Update();
@@ -814,16 +813,7 @@ internal sealed class Amd17Cpu : AmdCpu
 
         public int NodeId { get; }
 
-        public double CoreClock
-        {
-            get
-            {
-                if (Cores == null)
-                    return 0;
-
-                return Cores.Average(x => x.CoreClock);
-            }
-        }
+        public double? CoreClock => Cores?.Average(x => x.CoreClock);
 
         public double[] EffectiveClocks
         {
@@ -981,7 +971,8 @@ internal sealed class Amd17Cpu : AmdCpu
         private uint _lastPwrValue = 0;
         private bool _effectiveClockPollingActive;
 
-        public double CoreClock { get; set; } = 0;
+        /// <summary>Null while the counters have no valid sample, as at the first reading.</summary>
+        public double? CoreClock { get; set; }
         public double[] EffectiveClocks { get; set; } = [];
 
         // "Core #N" plus the hybrid type suffix (e.g. "Core #3 LP"); empty suffix on non-hybrid parts.
@@ -1175,8 +1166,9 @@ internal sealed class Amd17Cpu : AmdCpu
                 if (thread.AperfDelta < thread.MperfDelta)
                     coreClock = ((double)thread.AperfDelta / (double)thread.MperfDelta) * coreClock;
 
-                CoreClock = Math.Round(coreClock);
-                _clock.Value = (float)CoreClock;
+                coreClock = Math.Round(coreClock);
+                CoreClock = coreClock;
+                _clock.Value = (float)coreClock;
 
                 if (updateEffectiveClocks && !effectiveClockPollingStarted)
                 {
@@ -1186,7 +1178,7 @@ internal sealed class Amd17Cpu : AmdCpu
                         if (Threads[i].HasValidCounters())
                         {
                             // Clamping must consider BCLK oc (max 10%) and Spread Spectrum Clocking (SSC) (1-2%)
-                            double effectiveClock = Math.Max(0, Math.Min(Threads[i].EffectiveClock, CoreClock * 1.12));
+                            double effectiveClock = Math.Max(0, Math.Min(Threads[i].EffectiveClock, coreClock * 1.12));
                             _clocksEffective[i].Value = (float)effectiveClock;
                             validEffectiveClocks.Add(effectiveClock);
                         }
@@ -1201,6 +1193,7 @@ internal sealed class Amd17Cpu : AmdCpu
             }
             else
             {
+                CoreClock = null;
                 if (updateCoreClocks)
                     _clock.Value = null;
 
