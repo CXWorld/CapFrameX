@@ -827,6 +827,7 @@
 								VerticalAlignment="Center"
 								Width="35" Height="35"
 								ToolTip="{loc:Tr ComparisonView_RemoveAllComparisons}"
+								ToolTipService.ShowOnDisabled="True"
 								Command="{Binding RemoveAllComparisonsCommand}"
                                 Foreground="White"
                                 Background="{DynamicResource MaterialDesign.Brush.ToolBar.Item.Background}"

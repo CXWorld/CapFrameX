@@ -902,7 +902,8 @@ namespace CapFrameX.ViewModel
             _recordManager = recordManager;
             _logger = logger;
 
-            RemoveAllComparisonsCommand = new DelegateCommand(OnRemoveAllComparisons);
+            RemoveAllComparisonsCommand = new DelegateCommand(OnRemoveAllComparisons, () => HasComparisonItems)
+                .ObservesProperty(() => HasComparisonItems);
             ComparisonLShapeCollection = new SeriesCollection();
             MessageDialogContent = new MessageDialog();
             SaveFrametimePlotAsSVG = new DelegateCommand(() => OnSavePlotAsImage("frametimes", "svg"));

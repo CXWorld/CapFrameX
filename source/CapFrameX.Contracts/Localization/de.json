@@ -690,6 +690,7 @@
     "ControlView_GPU2": "GPU",
     "ControlView_GPUDescription": "GPU-Beschreibung",
     "ControlView_Game": "Spiel",
+    "ControlView_NoRecordsFound": "Keine Aufnahmen gefunden. Versuche ein anderes Wort oder leere das Suchfeld.",
     "ControlView_LoadingRecords": "Aufnahmen werden geladen...",
     "ControlView_MoveRecordingFileS": "Aufnahmedatei(en) verschieben",
     "ControlView_ObservedDirectoryMissingOpenThe": "Überwachter Ordner nicht gefunden.\nÖffne oben die Ordnerauswahl und wähle einen Ordner aus.",
@@ -891,6 +892,7 @@
     "DataView_TotalCPULoad": "CPU-Gesamtauslastung",
     "DataView_TypeYourTitleHere": "Gib hier deinen Titel ein...",
     "DataView_Variances": "Schwankungen",
+    "DataView_NoRecordSelected": "Klicke links in der Liste auf eine Aufnahme, um hier ihre Diagramme zu sehen.",
     "DataView_YAxisScale": "Y-Achsen-Skalierung",
 
     // =========================================================================

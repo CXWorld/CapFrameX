@@ -31,6 +31,7 @@ namespace CapFrameX.Test.View
         [DataRow("en")]
         [DataRow("de")]
         [DataRow("es")]
+        [DataRow("pt")]
         [DataRow("ru")]
         [DataRow("ko")]
         [DataRow("zh")]

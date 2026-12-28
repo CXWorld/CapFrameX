@@ -15,6 +15,22 @@ only prebuilts even when OSD sources are available.
 The entries of the 2.0 line come first: its builds are the files of this folder on `release/2.0.0` and its branches. Those of 1.9.4 since
 the lines parted follow under a heading of their own, and below them the history both share.
 
+### Brazilian Portuguese in the tile designer (2026-12-28, unsigned)
+
+Controls and the design model are new, built from a clean clone of OSD commit `0f771783bac52bd9053bb74faad028459850c975`, which merges `main`
+(`73e81df`) into `release/2.0.0`, with .NET SDK 11.0.101: Controls with `dotnet build CapFrameX.OSD.Windows\CapFrameX.OSD.Windows.sln -c Release
+--no-incremental` (the `x64` output), the model with the command of its first entry below. **They are not signed**; a release has to sign them.
+The only change since `86f092c`: the catalogs `Editor.pt.json` and `Templates.pt.json`, and `pt` in the language list of `OsdLocalization`. It is
+the change of 1.9.4. Interop, the native DLLs and `Localization/` stay as they are.
+
+The editor demo passes `--verify` (1,835 checks). `DesignParity` edited the 34 shipped designs with both files: 2,040 edits, no difference. The
+designer and language tests of `source/CapFrameX.Test` pass, which list `pt` now. The 2.0 service is English and shows nothing of it.
+
+| Updated component | SHA-256 |
+| --- | --- |
+| net11.0-windows\CapFrameX.OSD.Controls.dll | `FAEDF84B26B6390EF074337ED80C94D23ED33A9A166E43F670D759AB523B5FE1` |
+| net11.0\CapFrameX.OSD.Design.dll | `6B9EEA9A6287628140DE8950D69FDB81C76F59430B32BEA50F20147EDE3E65C6` |
+
 ### Text values with the weight of the numbers (2026-12-24, unsigned)
 
 All five native DLLs are new, built from OSD commit `613c944` (`release/2.0.0`) with VS 2026/v145 in `RelWithDebInfo`, x64 and Win32, in new build
@@ -206,6 +222,22 @@ Learned compatibility profiles are bound to the hook build hash, so CapFrameX re
 
 These are the binaries of `release/1.9.4`. Its hooks do not know the 2.0 service and would sleep beside it for ever, and its core lacks the functions
 the service needs. What they mend is in the 2.0 builds above.
+
+#### Brazilian Portuguese in the tile designer (2026-12-27)
+
+Controls was rebuilt from OSD commit `73e81df1011efeea55f94c76a1fc3be3c805ccf2` (`main`, the merge of
+`feature/brazilian-portuguese`, working tree clean) with .NET SDK 11.0.101 (`dotnet build CapFrameX.OSD.sln
+-c Release --no-incremental`, the `x64` output), which names `73e81df` as its product version. The only change in
+Controls since `917f744`, the build before it: the catalogs `Editor.pt.json` and `Templates.pt.json`, and `pt` in the
+language list of `OsdLocalization`. Interop and the native DLLs are unchanged.
+
+The editor demo's `--verify` passes all 1835 checks. In CapFrameX the designer tests, which list `pt` now, pass with
+this build and fail with the former one. The editor was seen in Portuguese in the app, the template gallery was not.
+No native speaker has read the texts yet.
+
+| Updated component | SHA-256 |
+| --- | --- |
+| net11.0-windows\CapFrameX.OSD.Controls.dll | `F2F39A7E8DEB7BE02E4FC6914F920634EA13B3F1FE8A8015676FA74955AA486C` |
 
 #### Grid lines that were missing and the end of the counted frame rate (2026-12-23)
 

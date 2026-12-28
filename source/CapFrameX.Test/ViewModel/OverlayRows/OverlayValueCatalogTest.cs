@@ -47,6 +47,7 @@ namespace CapFrameX.Test.ViewModel.OverlayRows
         [DataRow("ru", "ru", "цп температура", "/amdcpu/0/temperature/2")]
         [DataRow("ko", "ko", "gpu 온도", "/gpu-nvidia/0/temperature/0")]
         [DataRow("es", "es", "gpu reloj", "/gpu-nvidia/0/clock/0")]
+        [DataRow("pt", "pt", "cpu temperatura", "/amdcpu/0/temperature/2")]
         [DataRow("ru", "ru", "гп частота", "/gpu-nvidia/0/clock/0")]
         [DataRow("ko", "ko", "gpu 클럭", "/gpu-nvidia/0/clock/0")]
         [DataRow("zh", "zh", "gpu 频率", "/gpu-nvidia/0/clock/0")]

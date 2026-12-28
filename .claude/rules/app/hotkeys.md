@@ -51,5 +51,14 @@ thread stalls, Windows holds back all keyboard input for up to the timeout per k
 `HotkeyWitnessLedgerTest`, and `HotkeyWitnessIntegrationTest` (category `Integration`, see "Run
 Tests" in `.claude/rules/build/testing.md`), which writes its verdicts per press to the test output.
 
+The warning "Global keyboard hook thread was unresponsive for about 1500 ms" usually means that Windows turned the
+display off, not that something is wrong. Checked on the development PC on 2026-12-27 (Intel Arc B390, display
+timeout 5 min): of 34 logged stalls of 1.4 to 1.9 s since September, 24 had the system entering Modern Standby
+(Kernel-Power 506) within 6 s, against 0.04 % for a random moment, and all six of that day ended within 0.1 s of the
+graphics driver's display-off event (`Intel-Gfx-Display-External` 10, Param1 `0x1000000B`). Nobody has pressed a key
+for the whole display timeout then, so no hotkey is lost, and the hook is re-armed. Whether every program with a
+window stalls or only this one was not measured. Compare a stall in a user's log with those events before looking for
+load. Gaps of minutes in logs from .NET 10 and older are standby time (see "Tick counts since .NET 11" in `CLAUDE.md`).
+
 The boxes that set a hotkey (`*HotkeyTextBox_PreviewKeyDown`, Capture and Overlay page) take every key as
 the new one except Tab and Shift+Tab, which move the focus (`CXHotkey.MovesFocus`). Test: `HotkeyTextBoxTest`.

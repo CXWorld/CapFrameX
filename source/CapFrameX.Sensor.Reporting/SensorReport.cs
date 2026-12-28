@@ -201,7 +201,8 @@ namespace CapFrameX.Sensor.Reporting
         }
 
 
-        public static IEnumerable<SensorDictEntry> GetSensorReportEntries(IEnumerable<ISessionSensorData2> sessionsSensorData, double startTime = 0, double endTime = double.PositiveInfinity)
+        /// <param name="keepGaps">Leaves missing readings in as NaN, so that the values of all sensors belong to the same rows.</param>
+        public static IEnumerable<SensorDictEntry> GetSensorReportEntries(IEnumerable<ISessionSensorData2> sessionsSensorData, double startTime = 0, double endTime = double.PositiveInfinity, bool keepGaps = false)
         {
             string GetMatchKey(ISessionSensorEntry entry)
             {
@@ -259,6 +260,9 @@ namespace CapFrameX.Sensor.Reporting
                         sensorSessionCount[key] = 0;
                     }
                     sensorValues.AddRange(sensor.Value.Values);
+                    // A run can end before the last reading of a sensor.
+                    if (keepGaps)
+                        sensorValues.AddRange(Enumerable.Repeat(double.NaN, Math.Max(0, sessionMeasureTimeValues.Count - sensor.Value.Values.Count)));
                     sensorMeasureTimes[key].AddRange(sessionMeasureTimeValues);
                     sensorSessionCount[key]++;
                 }
@@ -289,7 +293,7 @@ namespace CapFrameX.Sensor.Reporting
                     var measureTime = measureTimes[i];
                     double value = sensor.Value[i];
                     if (measureTime >= startTime && measureTime <= endTime
-                        && !double.IsNaN(value) && !double.IsInfinity(value))
+                        && (keepGaps || double.IsFinite(value)))
                     {
                         filteredValueList.Add(value);
                     }
@@ -359,7 +363,7 @@ namespace CapFrameX.Sensor.Reporting
             if (gpuLoadKey != null && sensorDict.TryGetValue(gpuLoadKey, out var gpuCoreLoadValues))
             {
                 var gpuLimitKey = "__GPULimitTime__";
-                sensorDict.Add(gpuLimitKey, Enumerable.Repeat(GetPercentageInGpuLoadLimit(gpuCoreLoadValues.Select(Convert.ToInt32)), gpuCoreLoadValues.Count()).ToList());
+                sensorDict.Add(gpuLimitKey, Enumerable.Repeat(GetPercentageInGpuLoadLimit(gpuCoreLoadValues.Where(double.IsFinite).Select(Convert.ToInt32)), gpuCoreLoadValues.Count()).ToList());
                 sensorMetadata[gpuLimitKey] = ("GPU Limit Time", "LoadLimit");
             }
 

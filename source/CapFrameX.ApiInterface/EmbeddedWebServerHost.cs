@@ -47,6 +47,10 @@ namespace CapFrameX.Remote
         /// </summary>
         public async Task RunAsync()
         {
+            // Before the server logs its first message, which would start the timer.
+            if (!SwanConsoleTimer.Stop())
+                _logger?.LogDebug("The console timer of the web server library keeps running.");
+
             try
             {
                 try

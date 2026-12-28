@@ -52,7 +52,8 @@
         <Border Style="{StaticResource SectionCard}" Grid.Row="1" Grid.Column="0" >
             <DockPanel Margin="0 10 0 10">
                 <Grid DockPanel.Dock="Top">
-                    <TextBlock Margin="15 0 0 10" HorizontalAlignment="Left" Text="{loc:Tr SensorView_SensorItems}" FontSize="16" VerticalAlignment="Center" Foreground="{DynamicResource MaterialDesign.Brush.Foreground}"/>
+                    <materialDesign:PackIcon Kind="FormatListChecks" Width="20" Height="20" Margin="16 0 0 10" HorizontalAlignment="Left" VerticalAlignment="Center" Foreground="{DynamicResource MaterialDesign.Brush.Foreground}"/>
+                    <TextBlock Margin="44 0 0 10" HorizontalAlignment="Left" Text="{loc:Tr SensorView_SensorItems}" FontSize="14" FontWeight="Medium" VerticalAlignment="Center" Foreground="{DynamicResource MaterialDesign.Brush.Foreground}"/>
                 </Grid>
                 <Grid>
                     <Grid.RowDefinitions>
@@ -318,7 +319,8 @@
         <Border Style="{StaticResource SectionCard}" Grid.Row="1" Grid.Column="2" >
             <DockPanel Margin="0 10 0 10">
                 <Grid DockPanel.Dock="Top">
-                    <TextBlock Margin="15 0 15 10" HorizontalAlignment="Left" Text="{Binding SensorStatisticsText}" FontSize="16"
+                    <materialDesign:PackIcon Kind="ChartBoxOutline" Width="20" Height="20" Margin="16 0 0 10" HorizontalAlignment="Left" VerticalAlignment="Center" Foreground="{DynamicResource MaterialDesign.Brush.Foreground}"/>
+                    <TextBlock Margin="44 0 15 10" HorizontalAlignment="Left" Text="{Binding SensorStatisticsText}" FontSize="14" FontWeight="Medium"
                                TextTrimming="CharacterEllipsis" ToolTip="{Binding SensorStatisticsText}" ctrls:TrimmedTextToolTip.IsEnabled="True" VerticalAlignment="Center"
                                Foreground="{DynamicResource MaterialDesign.Brush.Foreground}"/>
                 </Grid>

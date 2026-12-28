@@ -270,6 +270,13 @@ namespace CapFrameX.View
             // Outlined actions use strong contrast in dark mode and brand blue in light mode.
             ("Cx.Brush.OutlinedAction.Foreground", "#FFFFFFFF", "#FF0271F9"),
 
+            // States on the status bar, readable in both themes.
+            ("Cx.Brush.Status.Good", "#32CD32", "#1B7A2F"),
+            ("Cx.Brush.Status.Attention", "#FFA500", "#A85400"),
+            ("Cx.Brush.Status.Error", "#FF6B4A", "#C62828"),
+            ("Cx.Brush.Status.Action", "#F2E205", "#6B6400"),
+            ("Cx.Brush.Status.Neutral", "#99FFFFFF", "#99000000"),
+
             // Menus and popups above the cards (templates in Styles/CxMenus.xaml)
             ("Cx.Brush.Floating.Background", "#3F3F45", "#FFFFFF"),
             ("Cx.Brush.Floating.Border", "#6E6E76", "#B4B4BA"),

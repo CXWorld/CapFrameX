@@ -33,6 +33,7 @@ namespace CapFrameX.Sensor
         private readonly IAppConfiguration _appConfiguration;
         private readonly IRemoteOverlayDemand _remoteOverlayDemand;
         private readonly ILogger<SensorService> _logger;
+        private readonly HardwareReader _hardwareReader;
         private readonly IDisposable _logDisposable;
         private readonly IDisposable _sensorPollTimerDisposable;
         private readonly Task<IPmcReaderSensorPlugin> _pmcReaderInitializationTask;
@@ -89,6 +90,7 @@ namespace CapFrameX.Sensor
             _sensorConfig = sensorConfig;
             _rTSSService = rTSSService;
             _logger = logger;
+            _hardwareReader = new HardwareReader(logger);
             _currentOSDTimespan = TimeSpan.FromMilliseconds(_appConfiguration.OSDRefreshPeriod);
             _currentLoggingTimespan = TimeSpan.FromMilliseconds(_appConfiguration.SensorLoggingRefreshPeriod);
             _loggingUpdateSubject = new BehaviorSubject<TimeSpan>(_currentLoggingTimespan);
@@ -307,7 +309,7 @@ namespace CapFrameX.Sensor
             var entries = new List<ISensorEntry>();
             try
             {
-                var sensors = GetSensors();
+                var sensors = GetSensors(keepFailed: true);
                 if (sensors != null)
                 {
                     foreach (var sensor in sensors)
@@ -636,7 +638,7 @@ namespace CapFrameX.Sensor
             }
         }
 
-        private IEnumerable<ISensor> GetSensors()
+        private IEnumerable<ISensor> GetSensors(bool keepFailed = false)
         {
             List<ISensor> sensors;
             GpuSensorCache gpuCache;
@@ -657,13 +659,11 @@ namespace CapFrameX.Sensor
                 sensors = new List<ISensor>(capacity: 1024);
                 gpuHardware = hardware.Where(hw => IsGpu(hw.HardwareType)).ToList();
 
+                bool gpuFailed = false;
                 foreach (var hw in hardware)
                 {
-                    bool shouldUpdate = ShouldUpdateHardware(hw, gpuHardware, selectedAdapter);
-                    if (shouldUpdate)
-                        hw.Update();
-
-                    CollectSensors(hw, sensors, shouldUpdate);
+                    bool succeeded = _hardwareReader.Read(hw, ShouldUpdateHardware(hw, gpuHardware, selectedAdapter), sensors, keepFailed);
+                    gpuFailed |= !succeeded && IsGpu(hw.HardwareType);
                 }
 
                 lock (_lockComputer)
@@ -676,6 +676,10 @@ namespace CapFrameX.Sensor
 
                     // Cache GPU count + GPU sensors once while the Computer graph is stable.
                     gpuCache = GetOrBuildGpuCacheLocked();
+
+                    // A GPU can add sensors with its first successful reading.
+                    if (gpuFailed)
+                        _gpuSensorCache = null;
                 }
             }
 
@@ -778,20 +782,6 @@ namespace CapFrameX.Sensor
                 // but harmless if called again; avoid repeating it here.
                 foreach (var s in sub.Sensors)
                     addSensor(s);
-            }
-        }
-
-        private static void CollectSensors(IHardware hardware, List<ISensor> target, bool updateSubHardware)
-        {
-            // hardware.Sensors is typically an array, so AddRange is efficient
-            target.AddRange(hardware.Sensors);
-
-            foreach (var sub in hardware.SubHardware)
-            {
-                if (updateSubHardware)
-                    sub.Update();
-
-                target.AddRange(sub.Sensors);
             }
         }
 

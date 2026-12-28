@@ -374,13 +374,20 @@ namespace CapFrameX.ViewModel
             if (RecordInfo == null)
                 return;
 
+            var text = BuildRawSensorTable(_session.Runs.Select(s => s.SensorData2));
+            if (text.Length > 0)
+                Clipboard.SetDataObject(text, false);
+        }
+
+        internal static string BuildRawSensorTable(IEnumerable<ISessionSensorData2> runs)
+        {
             // Built once: the query is deferred, and enumerated for each row it aggregated and sorted
             // every sensor of every run again, O(n²), which froze the UI on long sensor logs.
-            var data = SensorReport.GetSensorReportEntries(_session.Runs.Select(s => s.SensorData2))
+            var data = SensorReport.GetSensorReportEntries(runs.Where(run => run != null), keepGaps: true)
                 .Where(x => x.Name != "BetweenMeasureTime")
                 .ToList();
             if (data.Count == 0)
-                return;
+                return string.Empty;
 
             var roundingDigits = data.Select(x =>
             {
@@ -397,10 +404,11 @@ namespace CapFrameX.ViewModel
             for (int i = 0; i < rowCount; i++)
             {
                 builder.AppendLine(string.Join("\t", data.Select((x, column) =>
-                    Math.Round(x.Values.ElementAtOrDefault(i), roundingDigits[column]))));
+                    i < x.Values.Length && double.IsFinite(x.Values[i])
+                        ? Math.Round(x.Values[i], roundingDigits[column]).ToString() : string.Empty)));
             }
 
-            Clipboard.SetDataObject(builder.ToString(), false);
+            return builder.ToString();
         }
 
         // Rebuilds the Windows performance counters; the memory counters CapFrameX reads come up

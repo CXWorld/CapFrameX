@@ -143,7 +143,8 @@
                             <Setter TargetName="Text" Property="Opacity" Value="1" />
                         </Trigger>
                         <Trigger Property="IsChecked" Value="True">
-                            <Setter TargetName="Surface" Property="Background" Value="#610271F9" />
+                            <Setter TargetName="Surface" Property="Background" Value="{DynamicResource MaterialDesign.Brush.Primary}" />
+                            <Setter TargetName="Text" Property="Foreground" Value="White" />
                             <Setter TargetName="Text" Property="Opacity" Value="1" />
                             <Setter TargetName="Text" Property="FontWeight" Value="SemiBold" />
                         </Trigger>

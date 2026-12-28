@@ -34,6 +34,13 @@ finalizer reported it minutes later through `TaskScheduler.UnobservedTaskExcepti
 "Unhandled exception" (crash reports of 1.7.1.6). Tests: `EmbeddedWebServerHostTest` (the
 `HttpListenerMode.Microsoft` case is inconclusive unless http.sys lets the test listen on localhost).
 
+The host stops a timer of the library first (`SwanConsoleTimer`). Swan.Lite, below EmbedIO, starts it in the
+static constructor of `Swan.Terminal` with the first logged message: every 15 ms it looks for console output,
+which an app without a console never has. On the development PC (2026-12-27, no game) it cost about 1 % of a
+CPU core: the idle app used 2.1 to 2.5 % of a core with it and 1.2 % without. Swan has no switch, so the
+private field `DequeueOutputTimer` is read by reflection. After an update of EmbedIO, `SwanConsoleTimerTest`
+says whether the field is still there. With a console the timer stays: only it empties Swan's output queue.
+
 ## Who may use the embedded web server
 
 The server listens on `http://*` and every request passes `RemoteAccessGuardModule` first

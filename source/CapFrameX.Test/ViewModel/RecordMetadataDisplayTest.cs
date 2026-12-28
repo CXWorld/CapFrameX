@@ -39,6 +39,62 @@ namespace CapFrameX.Test.ViewModel
             Assert.AreSame(record, model.RecordInfo);
         }
 
+        // The hint on the page without a record follows it.
+        [TestMethod]
+        public void AnalysisPage_TellsWhenItsRecordChanges()
+        {
+            var events = new EventAggregator();
+            var model = new DataViewModel(Mock.Of<IStatisticProvider>(), Mock.Of<IFrametimeAnalyzer>(), events,
+                Configuration(), CreateRecordManager(), null, NullLogger<DataViewModel>.Instance);
+            int changes = 0;
+            model.PropertyChanged += (_, args) => changes += args.PropertyName == nameof(model.RecordInfo) ? 1 : 0;
+
+            Show(events, Record("record"));
+            Assert.AreEqual(1, changes);
+
+            events.GetEvent<PubSubEvent<ViewMessages.UpdateSession>>().Publish(new ViewMessages.UpdateSession(null, null));
+            Assert.AreEqual(2, changes);
+            Assert.IsNull(model.RecordInfo);
+        }
+
+        [TestMethod]
+        public void AnalysisPage_ForgetsTheSystemInfoOfADeletedRecord()
+        {
+            var events = new EventAggregator();
+            var model = new DataViewModel(Mock.Of<IStatisticProvider>(), Mock.Of<IFrametimeAnalyzer>(), events,
+                Configuration(), CreateRecordManager(), null, NullLogger<DataViewModel>.Instance);
+            var record = Record("record");
+            Show(events, record);
+            events.GetEvent<PubSubEvent<ViewMessages.UpdateRecordInfos>>().Publish(new ViewMessages.UpdateRecordInfos(record));
+            Assert.IsNotNull(model.SystemInfos);
+
+            events.GetEvent<PubSubEvent<ViewMessages.UpdateSession>>().Publish(new ViewMessages.UpdateSession(null, null));
+            Assert.IsNull(model.SystemInfos);
+        }
+
+        // Copying or moving a record publishes "no record" while another page is open.
+        [TestMethod]
+        public void AnalysisPage_ShowsTheSystemInfoOfARecordChosenAgain()
+        {
+            var events = new EventAggregator();
+            var model = new DataViewModel(Mock.Of<IStatisticProvider>(), Mock.Of<IFrametimeAnalyzer>(), events,
+                Configuration(), CreateRecordManager(), null, NullLogger<DataViewModel>.Instance);
+            var record = Record("record");
+            var session = new Session { Hash = "record" };
+            void Publish(Session shown, IFileRecordInfo info)
+                => events.GetEvent<PubSubEvent<ViewMessages.UpdateSession>>().Publish(new ViewMessages.UpdateSession(shown, info));
+            Publish(session, record);
+            model.OnNavigatedTo(null);
+            Assert.IsNotNull(model.SystemInfos);
+
+            model.OnNavigatedFrom(null);
+            Publish(null, null);
+            Publish(session, record);
+            model.OnNavigatedTo(null);
+
+            Assert.IsNotNull(model.SystemInfos);
+        }
+
         [TestMethod]
         public void AnalysisPage_IgnoresTheEditOfAnotherRecord()
         {
