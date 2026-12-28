@@ -91,6 +91,26 @@ namespace CapFrameX.Test.View
             Assert.AreEqual(CxLang.T("DataView_NoRecordSelected"), text.Text);
         }
 
+        [TestMethod]
+        [DataRow(true)]
+        [DataRow(false)]
+        public void AnalysisHint_FollowsTheLanguage(bool recordListIsEmpty)
+        {
+            var page = Load("DataView.xaml", new Values { RecordListIsEmpty = recordListIsEmpty });
+            string previous = CxLang.Instance.UiLanguage;
+            try
+            {
+                CxLang.Instance.SetUiLanguage("de");
+                Wait(page);
+                Assert.AreEqual(CxLang.T(recordListIsEmpty ? "DataView_NoRecordsInFolder" : "DataView_NoRecordSelected"),
+                    RenderedView.Descendants<TextBlock>(Hint(page, "NoRecordHint")).Single().Text);
+            }
+            finally
+            {
+                CxLang.Instance.SetUiLanguage(previous);
+            }
+        }
+
         private static FrameworkElement Load(string view, Values values)
         {
             var page = RenderedView.Load(view, 1070, 780);

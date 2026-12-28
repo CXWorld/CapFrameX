@@ -43,6 +43,11 @@ namespace CapFrameX.MVVM.Localization
                 ConverterParameter = Text ?? string.Empty
             };
 
+            // A Setter takes the binding itself and applies it to each control; a text would keep the
+            // language in which the page was loaded.
+            if (target?.TargetObject is Setter)
+                return binding;
+
             if (target?.TargetObject is DependencyObject && target.TargetProperty is DependencyProperty)
                 return binding.ProvideValue(serviceProvider);
 
