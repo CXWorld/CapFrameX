@@ -85,6 +85,62 @@ namespace CapFrameX.Test.Sensor.Mainboard
         }
 
         /// <summary>
+        /// The tables send the NCT6683D to the layout of the NCT67xx, while the chip is read as an NCT668X: its first input is
+        /// +12 V, and boards of MSI showed "Mainboard Vcore" with 12.1 V.
+        /// </summary>
+        [TestMethod]
+        public void AnNct6683DHasNoVoltagesWithNamesOfAnotherLayout()
+        {
+            var sensors = Create(new FakeSuperIO(Chip.NCT6683D), "Micro-Star International Co., Ltd.", "B550 TEST (MS-0000)", out _);
+
+            Assert.IsFalse(sensors.Any(sensor => sensor.Type == SensorType.Voltage), string.Join(", ", sensors.Select(sensor => sensor.Name)));
+        }
+
+        /// <summary>
+        /// Boards put a divider in front of this input or not. An ASUS Z790-A showed 0.52 V, half of what it is.
+        /// </summary>
+        [TestMethod]
+        public void AnUnknownBoardDoesNotShowTheTerminationVoltage()
+        {
+            foreach (var chip in new[] { Chip.NCT6798D, Chip.NCT6799D, Chip.NCT6701D })
+            {
+                var sensors = Create(new FakeSuperIO(chip), "ASUSTeK COMPUTER INC.", "ROG STRIX Z790-A GAMING WIFI D4", out bool isKnown);
+                Assert.IsFalse(isKnown);
+                Assert.IsFalse(sensors.Any(sensor => sensor.Name.Contains("Termination")), chip.ToString());
+                AssertHas(sensors, SensorType.Voltage, "Mainboard +3.3V");
+            }
+        }
+
+        [TestMethod]
+        [DataRow("ASUSTeK COMPUTER INC.", "ROG STRIX Z790-A GAMING WIFI D4", Chip.NCT6798D, 8)]
+        [DataRow("Micro-Star International Co., Ltd.", "MAG TEST (MS-0000)", Chip.NCT6687D, 13)]
+        [DataRow("Gigabyte Technology Co., Ltd.", "B650E AORUS MASTER", Chip.IT8689E, 1)]
+        public void AVoltageTheChipDoesNotMeasureIsNoSensor(string maker, string product, object chipType, int input)
+        {
+            var chip = new FakeSuperIO((Chip)chipType);
+            string name = Create(chip, maker, product, out _).Single(sensor => sensor.Type == SensorType.Voltage && sensor.Index == input).Name;
+            chip.Voltages[input] = null;
+            Assert.IsTrue(Create(chip, maker, product, out _).Any(sensor => sensor.Type == SensorType.Voltage && sensor.Index == input),
+                "0 V has no value either, as that of a graphics unit at rest. The choice of the user must not depend on it.");
+
+            chip.VoltagesNotMeasured.Add(input);
+            var sensors = Create(chip, maker, product, out _);
+            Assert.IsFalse(sensors.Any(sensor => sensor.Type == SensorType.Voltage && sensor.Index == input), $"'{name}' would never have a value.");
+            Assert.IsTrue(sensors.Any(sensor => sensor.Type == SensorType.Voltage));
+        }
+
+        /// <summary>
+        /// A fan can stand still at the start, and boards of ASRock have no names for the headers of this chip.
+        /// </summary>
+        [TestMethod]
+        public void AFanAtRestStaysInTheList()
+        {
+            var chip = new FakeSuperIO(Chip.NCT6686D);
+            chip.Fans[2] = 0;
+            AssertHas(Create(chip, "ASRock", "B650E Test WiFi", out _), SensorType.Fan, "Mainboard Fan #3");
+        }
+
+        /// <summary>
         /// Every board of the tables on every chip: the rules CapFrameX relies on hold for each sensor.
         /// </summary>
         [TestMethod]

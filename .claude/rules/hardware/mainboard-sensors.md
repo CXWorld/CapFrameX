@@ -18,12 +18,24 @@ uses a mainboard sensor, nothing is read unless a sensor is chosen, no fan contr
 
 ## Read only when chosen
 
-The mainboard follows `ISensorConfig.GetSensorEvaluate` as every other sensor, with no rule of its own (owner,
-2026-12-29). `MainboardSensorDemand` asks it for every sensor on every poll and returns before any port access when
+Except for the embedded controller (next paragraph), the mainboard follows `ISensorConfig.GetSensorEvaluate` as every
+other sensor, with no rule of its own (owner, 2026-12-29). `MainboardSensorDemand` asks it for every sensor on every poll and returns before any port access when
 none is evaluated. So the mainboard is read while one of its sensors is shown on the overlay, recorded by a running
 capture or read by a tile design, for all its sensors while the tile designer is open or a client is connected to
 `/ws/sensors` (which sends every sensor by design), and once after the start. A sensor that is not evaluated loses
 its value, so no old one looks current.
+
+The embedded controller is read only while somebody chose one of its sensors (owner, 2026-12-29;
+`ISensorConfig.IsSensorChosen`): selecting its bank is a write while the firmware uses it, and HWiNFO has it switched off
+on an ASUS board because of instabilities. On ChromeOS devices the start asks the controller which sensors it has. The read after the start leaves it out, and so does whoever wants all sensors:
+the open tile designer, the live snapshot and the tile preview of the MCP server and `/ws/sensors` have no values of it
+otherwise. `ISuperIO.Update` and `EmbeddedController` tell the demand whether the read succeeded
+(`EndRead`): another program may hold the bus for a moment, which leaves the values; after 5 s without a read
+(`StaleAfter`) they go. The row overlay keeps the last value of every other sensor through a gap; for the mainboard
+`OverlayService` clears it, and `OverlayEntryAdapter` and `OSDController` (remote API) show "-", as an empty number becomes 0. Before, the overlay
+showed the same six numbers as long as the bus was held. A controller that
+does not take a byte in time ends the read at once, and the second time in a row it rests for 30 s, as all other sensors
+wait for it: with the five retries of upstream one register took 19 s. A failed port is an error and not a zero (`TryReadPort`).
 
 What must not wake it is a consumer that wants a few sensors and asks for all. The Info tab did
 (`EvaluateAllSensors` had a setter for it, now gone) and thereby also read drives and performance counters while it
@@ -87,7 +99,11 @@ Code that looks for a part of a sensor name must leave out "Mainboard …": boar
 4. The name of the pin ("AUXTIN1") or a number.
 
 Unknown boards only list temperatures that read 1 to 110 °C at the start, and voltages with a divider inside the
-chip (3.3 V, standby, battery) plus the core voltage. An unknown board's embedded controller is never read:
+chip (3.3 V, standby, battery) plus the core voltage. "CPU Termination" is left out there: the tables have it with and
+without a divider. A voltage the chip is not set up to measure is no sensor (`ISuperIO.IsVoltageMeasured`; the battery
+monitor of an NCT6798D can be off). An input that only reads 0 at the start is one, as a fan or a graphics unit at rest:
+a sensor that is missing once drops out of the profile of the user. The NCT6683D counts as foreign
+firmware for MSI too: the tables have the NCT67xx layout for it, whose Vcore is the +12 V input of this chip. An unknown board's embedded controller is never read:
 selecting its bank writes to it. So on ASUS a T_Sensor or water sensor needs an entry in the tables.
 
 `MainboardSensorEstimateTest` treats every known board as unknown. Share of right estimates on 2026-12-29:
@@ -120,12 +136,14 @@ channels of the NCT668X to the chip's supplies; here such a channel is read only
 Detection needs upstream's state of 2026-12-27 or later: before its pull request 2659, probing port 0x4E could hide
 the second ITE chip of Gigabyte's AM5 boards from every program until the next boot.
 
-Not tested on a real board as of 2026-12-29. The tests simulate the hardware:
+Compared with HWiNFO on one real board on 2026-12-29 (ASUS ROG STRIX Z790-A GAMING WIFI D4, NCT6798D, not in the
+tables): System, chipset, CPU fan, 3.3 V, AVCC and standby agree. "CPU #2 (est.)" is CPUTIN; HWiNFO lists neither AUXTIN1
+to 4 nor TSENSOR, probably open headers. Everything else has only been simulated:
 
 - `SimulatedNct6798D`: one chip down to the port accesses (`MainboardSensorDemandTest`).
 - `SimulatedSuperIoBoard`: chips by their registers behind 0x2E and 0x4E, with the bridge IT8883 and the banks of
   ITE (`MainboardChipsTest`: IT8689E, IT8792E, NCT6686D, NCT6687D, from the detection to the value).
 - `EmbeddedControllerTest`: the protocol of the ACPI controller, its banks and every board of the tables.
 
-Without a test: NCT6701D and the other register maps of `Nct677X`, Fintek, Winbond, IPMI, the controller of Framework
+Without a test: NCT6701D and the other register maps of `Nct677X`, Fintek, Winbond, the controller of Framework
 laptops, and the driver modules in `PawnIo/`, which only real hardware can check.

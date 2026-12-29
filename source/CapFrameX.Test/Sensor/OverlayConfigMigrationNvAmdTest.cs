@@ -871,6 +871,8 @@ namespace CapFrameX.Test.Sensor
             _sensorConfigMock.Setup(x => x.HasConfigFile).Returns(false);
             _sensorConfigMock.Setup(x => x.GetSensorConfigCopy())
                 .Returns(new Dictionary<string, bool>());
+            _sensorConfigMock.Setup(x => x.GetStableSensorConfigCopy())
+                .Returns(new Dictionary<string, bool>());
 
             var sensorEntryProvider = new SensorEntryProvider(_mockSensorService, _sensorConfigMock.Object);
 
@@ -892,6 +894,8 @@ namespace CapFrameX.Test.Sensor
         {
             _sensorConfigMock.Setup(x => x.HasConfigFile).Returns(false);
             _sensorConfigMock.Setup(x => x.GetSensorConfigCopy())
+                .Returns(new Dictionary<string, bool>());
+            _sensorConfigMock.Setup(x => x.GetStableSensorConfigCopy())
                 .Returns(new Dictionary<string, bool>());
 
             var sensorEntryProvider = new SensorEntryProvider(_mockSensorService, _sensorConfigMock.Object);

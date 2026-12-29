@@ -15,6 +15,7 @@ using CapFrameX.Data;
 using CapFrameX.EventAggregation.Messages;
 using CapFrameX.Hardware.Controller;
 using CapFrameX.Monitoring.Contracts;
+using CapFrameX.OSD.Integration;
 using CapFrameX.Overlay;
 using CapFrameX.PresentMonInterface;
 using CapFrameX.Sensor;
@@ -66,6 +67,21 @@ namespace CapFrameX.Test.Sensor.Mainboard
             Assert.IsFalse(provider.GetIsDefaultActiveSensor(sensor));
             Assert.IsFalse(SensorOverlayEntryFactory.Create(sensor).ShowOnOverlay);
             Assert.AreEqual(EOverlayEntryType.Mainboard, SensorOverlayEntryFactory.Create(sensor).OverlayEntryType);
+        }
+
+        [TestMethod]
+        public void ASensorWithoutAReadingIsNotDrawnAsZero()
+        {
+            var fan = SensorOverlayEntryFactory.Create(CreateSensor("/lpc/nct6798d/0/fan/1", "Mainboard CPU Fan", "1_0_0_0_1", "Fan", "SuperIO"));
+            fan.IsNumeric = true;
+            fan.ShowOnOverlay = true;
+
+            fan.Value = 0f;
+            Assert.IsTrue(OverlayEntryAdapter.ToOsdEntries(new[] { fan }).Single().IsNumeric, "A fan at rest.");
+
+            fan.Value = null;
+            var drawn = OverlayEntryAdapter.ToOsdEntries(new[] { fan }).Single();
+            Assert.AreEqual((false, "-"), (drawn.IsNumeric, drawn.ValueText));
         }
 
         [TestMethod]

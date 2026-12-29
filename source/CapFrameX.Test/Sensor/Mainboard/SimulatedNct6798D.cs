@@ -45,6 +45,13 @@ namespace CapFrameX.Test.Sensor.Mainboard
             return this;
         }
 
+        /// <summary>PECI_0_CAL, the calibrated temperature of the processor.</summary>
+        public SimulatedNct6798D Calibrated(byte celsius)
+        {
+            _state.Registers[0x4F4] = celsius;
+            return this;
+        }
+
         public SimulatedNct6798D Fan(int index, int rpm)
         {
             int register = new[] { 0x4B0, 0x4B2, 0x4B4, 0x4B6, 0x4B8, 0x4BA, 0x4CC }[index];

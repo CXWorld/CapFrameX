@@ -98,7 +98,7 @@ namespace CapFrameX.Test.Mcp
         }
 
         private static ConfigWriteTools Tool(RecordManager manager)
-            => new ConfigWriteTools(null, null, null, null, manager, null);
+            => new ConfigWriteTools(null, null, null, null, manager, null, null);
 
         private ProcessList ProcessListWith(string processName, string displayName)
         {

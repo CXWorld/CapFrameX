@@ -56,6 +56,168 @@ namespace CapFrameX.Test.Sensor.Mainboard
             Assert.IsTrue(_controller.Sensors.All(sensor => sensor.Value == null));
         }
 
+        /// <summary>
+        /// Selecting a bank writes to the controller, and the firmware uses it at the same time. The first poll after the
+        /// start, which reads every other sensor once, leaves it alone.
+        /// </summary>
+        [TestMethod]
+        public void TheStartDoesNotTouchTheController()
+        {
+            _config = new SensorConfig(_directory);
+            _controller = Create(true);
+            Poll();
+            Assert.AreEqual(0, _chip.Accesses);
+
+            // The default profile does this, too.
+            _config.ResetEvaluate();
+            Poll();
+            Poll();
+            Assert.AreEqual(0, _chip.Accesses);
+        }
+
+        /// <summary>
+        /// The open tile designer, the live snapshot of the MCP server and the websocket want every sensor, but nobody chose
+        /// one of the controller.
+        /// </summary>
+        [TestMethod]
+        public void WhoeverWantsAllSensorsDoesNotGetTheController()
+        {
+            _config.WsSensorsEnabled = true;
+            using (_config.AcquireAllSensors())
+            using (_config.AcquireSensors(() => null))
+            {
+                Poll();
+                Assert.AreEqual(0, _chip.Accesses);
+
+                Choose(Vrm);
+                Poll();
+                Assert.AreEqual(55f, Value(Vrm));
+                CollectionAssert.AreEquivalent(new[] { 0x0031 }, _chip.Reads.ToArray());
+            }
+        }
+
+        /// <summary>
+        /// The selection for captures stays saved and must not wake the controller between them.
+        /// </summary>
+        [TestMethod]
+        public void ASensorChosenForCapturesIsReadDuringACapture()
+        {
+            _config.SelectForLogging(Find(Vrm).Identifier.ToString(), true);
+            Poll();
+            Assert.AreEqual(0, _chip.Accesses);
+
+            _config.IsSensorLoggingActive = true;
+            Poll();
+            Assert.AreEqual(55f, Value(Vrm));
+            CollectionAssert.AreEquivalent(new[] { 0x0031 }, _chip.Reads.ToArray());
+
+            _config.IsSensorLoggingActive = false;
+            _chip.ClearLog();
+            Poll();
+            Assert.IsNull(Value(Vrm));
+            Assert.AreEqual(0, _chip.Accesses);
+        }
+
+        [TestMethod]
+        public void WithoutTheTileDesignTheOpenDesignerDoesNotKeepTheControllerAwake()
+        {
+            using (_config.AcquireAllSensors())
+            {
+                using (ChooseAll())
+                    Poll();
+                Assert.AreEqual(55f, Value(Vrm));
+
+                _chip.ClearLog();
+                Poll();
+                Assert.IsNull(Value(Vrm));
+                Assert.AreEqual(0, _chip.Accesses);
+            }
+        }
+
+        /// <summary>
+        /// Some boards of ASUS never report a full output buffer.
+        /// </summary>
+        [TestMethod]
+        public void AControllerThatNeverReportsItsOutputIsReadAsWell()
+        {
+            _chip.HidesOutput = true;
+            _chip.Bank = 2;
+            Choose(WaterIn);
+            Poll();
+            Assert.AreEqual(31f, Value(WaterIn));
+            Assert.AreEqual(2, _chip.Bank);
+        }
+
+        [TestMethod]
+        public void ASingleTimeoutCostsOneReadOnly()
+        {
+            Choose(Vrm);
+            Poll();
+            _chip.IsStuck = true;
+            Poll();
+            _chip.IsStuck = false;
+            _chip[0x0031] = 70;
+            Poll();
+            Assert.AreEqual(70f, Value(Vrm));
+        }
+
+        [TestMethod]
+        public void ASensorChosenBeforeTheStartIsReadWithTheFirstPoll()
+        {
+            _config = new SensorConfig(_directory);
+            _controller = Create(true);
+            Choose(Vrm);
+            Poll();
+            Assert.AreEqual(55f, Value(Vrm));
+        }
+
+        [TestMethod]
+        public void AMissingDriverGivesNoValueInsteadOfZero()
+        {
+            _chip.IsDriverMissing = true;
+            Choose(Vrm);
+            Poll();
+            Assert.IsNull(Value(Vrm));
+        }
+
+        /// <summary>
+        /// The other sensors wait for this one: with five retries of up to 50 sleeps, a controller that stayed busy held
+        /// all of them up for 19 seconds.
+        /// </summary>
+        [TestMethod]
+        public void AStuckControllerIsGivenUpAndLeftAloneForAWhile()
+        {
+            Choose(Vrm);
+            Poll();
+            _chip.IsStuck = true;
+            var time = System.Diagnostics.Stopwatch.StartNew();
+            Poll();
+            Assert.IsLessThan(3000, time.ElapsedMilliseconds);
+            Assert.AreEqual(55f, Value(Vrm), "The last value stays for a moment.");
+
+            Poll();
+            _chip.ClearLog();
+            for (int i = 0; i < 5; i++)
+                Poll();
+            Assert.AreEqual(0, _chip.Accesses);
+            Assert.IsNull(Value(Vrm), "An old value must not look current.");
+
+            _chip.IsStuck = false;
+            Poll(30000);
+            Assert.AreEqual(55f, Value(Vrm));
+        }
+
+        [TestMethod]
+        public void TheBankIsRestoredWhenARegisterFails()
+        {
+            _chip.Bank = 2;
+            _chip.FailingRegister = 0x0100;
+            Choose(WaterIn);
+            Poll();
+            Assert.IsNull(Value(WaterIn));
+            Assert.AreEqual(2, _chip.Bank);
+        }
+
         [TestMethod]
         public void OnlyTheRegistersOfChosenSensorsAreRead()
         {
@@ -88,7 +250,7 @@ namespace CapFrameX.Test.Sensor.Mainboard
         public void EveryKindOfRegisterIsConverted()
         {
             _chip[0x003D] = unchecked((byte)-5);
-            using (_config.AcquireAllSensors())
+            using (ChooseAll())
                 Poll();
 
             Assert.AreEqual(55f, Value(Vrm));
@@ -130,7 +292,7 @@ namespace CapFrameX.Test.Sensor.Mainboard
         {
             _controller = Create(false, new EmbeddedControllerSource("VRM", SensorType.Temperature, 0x0031));
             _chip.Bank = 0;
-            using (_config.AcquireAllSensors())
+            using (ChooseAll())
                 Poll();
 
             Assert.AreEqual(55f, Value(Vrm));
@@ -167,7 +329,7 @@ namespace CapFrameX.Test.Sensor.Mainboard
                 foreach (var source in sources)
                     for (int i = 0; i < source.Size; i++)
                         _chip[source.Register + i] = 20;
-                using (_config.AcquireAllSensors())
+                using (ChooseAll())
                     Poll();
 
                 foreach (var sensor in _controller.Sensors)
@@ -201,6 +363,13 @@ namespace CapFrameX.Test.Sensor.Mainboard
             _controller.Update();
         }
 
+        // As a tile design that shows them.
+        private IDisposable ChooseAll()
+        {
+            var identifiers = _controller.Sensors.Select(sensor => sensor.Identifier.ToString()).ToHashSet();
+            return _config.AcquireSensors(() => identifiers);
+        }
+
         private void Choose(string name) => _config.SelectForOverlay(Find(name).Identifier.ToString(), true);
 
         private float? Value(string name) => Find(name).Value;
@@ -230,11 +399,18 @@ namespace CapFrameX.Test.Sensor.Mainboard
             private byte _command;
             private int _register = -1;
             private byte? _output;
+            private bool _isFailing;
 
             public int Accesses { get; private set; }
             public byte Bank { get; set; }
             public int BankSelects { get; private set; }
             public bool IsHeld { get; set; }
+            public bool IsDriverMissing { get; set; }
+            public bool HidesOutput { get; set; }
+            /// <summary>It never takes the last byte.</summary>
+            public bool IsStuck { get; set; }
+            /// <summary>The driver refuses to deliver this register.</summary>
+            public int? FailingRegister { get; set; }
             public HashSet<int> Reads { get; } = new();
             /// <summary>The registers written, bank selects excluded.</summary>
             public List<int> Writes { get; } = new();
@@ -247,20 +423,30 @@ namespace CapFrameX.Test.Sensor.Mainboard
                 Reads.Clear();
             }
 
-            public byte ReadPort(byte port)
+            public bool TryReadPort(byte port, out byte value)
             {
                 Accesses++;
-                if (port == 0x66)
-                    return (byte)(_output.HasValue ? 0x01 : 0x00);
+                value = 0;
+                if (IsDriverMissing)
+                    return false;
 
-                byte value = _output ?? 0;
+                if (port == 0x66)
+                {
+                    value = (byte)(IsStuck ? 0x02 : _output.HasValue && !HidesOutput ? 0x01 : 0x00);
+                    return true;
+                }
+
+                value = _output ?? 0;
                 _output = null;
-                return value;
+                return !_isFailing;
             }
 
-            public void WritePort(byte port, byte value)
+            public bool TryWritePort(byte port, byte value)
             {
                 Accesses++;
+                if (IsDriverMissing)
+                    return false;
+
                 if (port == 0x66)
                 {
                     _command = value;
@@ -269,9 +455,13 @@ namespace CapFrameX.Test.Sensor.Mainboard
                 else if (_command == 0x80)
                 {
                     if (value == 0xFF)
+                    {
+                        _isFailing = false;
                         _output = Bank;
+                    }
                     else
                     {
+                        _isFailing = FailingRegister == ((Bank << 8) | value);
                         Reads.Add((Bank << 8) | value);
                         _output = _registers.GetValueOrDefault((Bank << 8) | value);
                     }
@@ -285,6 +475,8 @@ namespace CapFrameX.Test.Sensor.Mainboard
                 }
                 else if (_command == 0x81)
                     Writes.Add((Bank << 8) | _register);
+
+                return true;
             }
 
             public void Close() { }

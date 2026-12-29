@@ -65,7 +65,7 @@ namespace CapFrameX.Mcp.Tools
             };
         }
 
-        private static BottleneckSignals ExtractSignals(ISessionSensorData2 data)
+        internal static BottleneckSignals ExtractSignals(ISessionSensorData2 data)
         {
             var s = new BottleneckSignals();
             if (data == null) return s;
@@ -76,6 +76,9 @@ namespace CapFrameX.Mcp.Tools
                 if (entry?.Values == null || entry.Values.Count == 0) continue;
 
                 var name = entry.Name ?? string.Empty;
+                // Boards measure a "CPU Socket" of their own.
+                if (name.StartsWith("Mainboard ", StringComparison.Ordinal)) continue;
+
                 var type = entry.Type ?? string.Empty;
 
                 bool isGpuCore = name.IndexOf("GPU Core", StringComparison.OrdinalIgnoreCase) >= 0;

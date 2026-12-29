@@ -2,7 +2,7 @@
 
 internal interface ILpcAcpiEc : IHardwareModule
 {
-    byte ReadPort(byte port);
+    bool TryReadPort(byte port, out byte value);
 
-    void WritePort(byte port, byte value);
+    bool TryWritePort(byte port, byte value);
 }

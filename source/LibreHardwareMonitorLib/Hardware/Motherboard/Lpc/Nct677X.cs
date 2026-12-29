@@ -52,6 +52,7 @@ internal class Nct677X : ISuperIO
     private readonly ushort _vBatMonitorControlRegister;
     private readonly ushort[] _voltageRegisters;
     private readonly ushort _voltageVBatRegister;
+    private bool _isBatteryMonitored = true;
 
     // NCT668X: the source of every monitoring channel, as the firmware set it. Empty on other chips.
     private readonly byte[] _monitorSources = [];
@@ -581,17 +582,18 @@ internal class Nct677X : ISuperIO
     public float?[] Voltages { get; } = Array.Empty<float?>();
 
     /// <inheritdoc />
-    public void Update(SuperIoReadings readings)
+    public bool Update(SuperIoReadings readings)
     {
         if (!_isNuvotonVendor)
-            return;
+            return false;
 
         if (!Mutexes.WaitIsaBus(10))
-            return;
+            return false;
 
         try
         {
             UpdateSensors(readings);
+            return true;
         }
         finally
         {
@@ -629,12 +631,13 @@ internal class Nct677X : ISuperIO
                 bool valid = value > 0;
 
                 // check if battery voltage monitor is enabled
-                if (valid && _voltageRegisters[i] == _voltageVBatRegister)
+                if (_voltageRegisters[i] == _voltageVBatRegister)
                 {
                     if (!_register.TryReadRegister(_vBatMonitorControlRegister, out byte batteryControl))
                         continue;
 
-                    valid = (batteryControl & 0x01) > 0;
+                    _isBatteryMonitored = (batteryControl & 0x01) > 0;
+                    valid &= _isBatteryMonitored;
                 }
 
                 Voltages[i] = valid ? value : null;
@@ -993,6 +996,9 @@ internal class Nct677X : ISuperIO
     }
 
     /// <inheritdoc />
+    public bool IsVoltageMeasured(int index) => IsVoltageOfItsRegister(index) && (_isBatteryMonitored || _voltageRegisters[index] != _voltageVBatRegister);
+
+    /// <inheritdoc />
     public SuperIoSource GetTemperatureSource(int index)
     {
         if (index < 0 || index >= Temperatures.Length)
@@ -1009,7 +1015,7 @@ internal class Nct677X : ISuperIO
 
     private static SuperIoSource GetNct67XXSource(string name) => name switch
     {
-        "PECI_0" or "PECI_0_CAL" => new SuperIoSource(name, SuperIoSourceKind.Processor),
+        "PECI_0" => new SuperIoSource(name, SuperIoSourceKind.Processor),
         "CPUTIN" => new SuperIoSource(name, SuperIoSourceKind.ProcessorSocket),
         "SYSTIN" or "SYSTIN0" => new SuperIoSource(name, SuperIoSourceKind.Board),
         "TSENSOR" => new SuperIoSource(name, SuperIoSourceKind.Thermistor),

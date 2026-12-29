@@ -210,7 +210,7 @@ internal class LMSensors
             return null;
         }
 
-        public void Update(SuperIoReadings readings)
+        public bool Update(SuperIoReadings readings)
         {
             for (int i = 0; i < Voltages.Length; i++)
             {
@@ -252,6 +252,8 @@ internal class LMSensors
                     Fans[i] = null;
                 }
             }
+
+            return true;
         }
 
         private static string ReadFirstLine(Stream stream)

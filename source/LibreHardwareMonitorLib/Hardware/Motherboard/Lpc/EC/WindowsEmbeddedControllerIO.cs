@@ -20,8 +20,8 @@ namespace LibreHardwareMonitor.Hardware.Motherboard.Lpc.EC;
 /// </remarks>
 internal class WindowsEmbeddedControllerIO : IEmbeddedControllerIO
 {
-    private const int FailuresBeforeSkip = 20;
-    private const int MaxRetries = 5;
+    // Sleeps while waiting for the full output buffer, which some boards never report.
+    private const int OutputBufferSleeps = 5;
 
     // implementation
     private const int WaitSpins = SpinsBeforeSleep + 50;
@@ -34,8 +34,6 @@ internal class WindowsEmbeddedControllerIO : IEmbeddedControllerIO
     private readonly bool _useBankSwitching;
 
     private bool _disposed;
-
-    private int _waitReadFailures;
 
     /// <param name="lpcAcpiEc">The driver module. It stays open.</param>
     /// <param name="useBankSwitching">
@@ -79,21 +77,26 @@ internal class WindowsEmbeddedControllerIO : IEmbeddedControllerIO
         // oops... somebody else is working with the EC too
         Trace.WriteLineIf(prevBank != 0, "Concurrent access to the ACPI EC detected.\nRace condition possible.");
 
-        // read registers minimizing bank switches.
-        for (int i = 0; i < registers.Length; i++)
+        try
         {
-            byte regBank = (byte)(registers[i] >> 8);
-            byte regIndex = (byte)(registers[i] & 0xFF);
-            // registers are sorted by bank
-            if (regBank > bank)
+            // read registers minimizing bank switches.
+            for (int i = 0; i < registers.Length; i++)
             {
-                bank = SwitchBank(regBank);
+                byte regBank = (byte)(registers[i] >> 8);
+                byte regIndex = (byte)(registers[i] & 0xFF);
+                // registers are sorted by bank
+                if (regBank > bank)
+                {
+                    bank = SwitchBank(regBank);
+                }
+
+                data[i] = ReadByte(regIndex);
             }
-
-            data[i] = ReadByte(regIndex);
         }
-
-        SwitchBank(prevBank);
+        finally
+        {
+            SwitchBank(prevBank);
+        }
     }
 
     public void Dispose()
@@ -105,16 +108,6 @@ internal class WindowsEmbeddedControllerIO : IEmbeddedControllerIO
         }
     }
 
-    private byte ReadByte(byte register)
-    {
-        return ReadLoop<byte>(register, ReadByteOp);
-    }
-
-    private void WriteByte(byte register, byte value)
-    {
-        WriteLoop(register, value, WriteByteOp);
-    }
-
     private byte SwitchBank(byte bank)
     {
         byte previous = ReadByte(0xFF);
@@ -122,47 +115,26 @@ internal class WindowsEmbeddedControllerIO : IEmbeddedControllerIO
         return previous;
     }
 
-    private TResult ReadLoop<TResult>(byte register, ReadOp<TResult> op) where TResult : new()
+    /// <exception cref="EmbeddedController.IOException">The byte did not come, instead of a zero that looks like a reading.</exception>
+    private byte ReadByte(byte register)
     {
-        TResult result = new();
-
-        for (int i = 0; i < MaxRetries; i++)
-        {
-            if (op(register, out result))
-            {
-                return result;
-            }
-        }
-
-        return result;
+        WaitWrite();
+        WriteIOPort(Port.Command, (byte)Command.Read);
+        WaitWrite();
+        WriteIOPort(Port.Data, register);
+        WaitWrite();
+        WaitRead();
+        return ReadIOPort(Port.Data);
     }
 
-    private void WriteLoop<TValue>(byte register, TValue value, WriteOp<TValue> op)
+    private void WriteByte(byte register, byte value)
     {
-        for (int i = 0; i < MaxRetries; i++)
-        {
-            if (op(register, value))
-            {
-                return;
-            }
-        }
-    }
-
-    private bool WaitForStatus(Status status, bool isSet)
-    {
-        for (int i = 0; i < WaitSpins; i++)
-        {
-            byte value = ReadIOPort(Port.Command);
-
-            if (((byte)status & (!isSet ? value : (byte)~value)) == 0)
-            {
-                return true;
-            }
-
-            Pause(i);
-        }
-
-        return false;
+        WaitWrite();
+        WriteIOPort(Port.Command, (byte)Command.Write);
+        WaitWrite();
+        WriteIOPort(Port.Data, register);
+        WaitWrite();
+        WriteIOPort(Port.Data, value);
     }
 
     private static void Pause(int attempt)
@@ -173,98 +145,44 @@ internal class WindowsEmbeddedControllerIO : IEmbeddedControllerIO
             Thread.Sleep(1);
     }
 
-    private bool WaitRead()
+    private void WaitRead()
     {
-        if (_waitReadFailures > FailuresBeforeSkip)
+        for (int i = 0; i < SpinsBeforeSleep + OutputBufferSleeps; i++)
         {
-            return true;
-        }
-
-        // Try OBF with reduced timeout
-        for (int i = 0; i < SpinsBeforeSleep + MaxRetries; i++)
-        {
-            byte status = ReadIOPort(Port.Command);
-            if ((status & (byte)Status.OutputBufferFull) != 0)
-            {
-                _waitReadFailures = 0;
-                return true;
-            }
+            if ((ReadIOPort(Port.Command) & (byte)Status.OutputBufferFull) != 0)
+                return;
 
             Pause(i);
         }
 
         // ASUS workaround: Wait for IBF to clear instead of OBF
         // Testing on Z170 Pro Gaming shows IBF clears in 1-3ms when data is ready
+        WaitWrite();
+    }
+
+    // A timeout ends the read; only the bank is still put back. Asking again would make all other sensors wait longer.
+    private void WaitWrite()
+    {
         for (int i = 0; i < WaitSpins; i++)
         {
-            byte status = ReadIOPort(Port.Command);
-            if ((status & (byte)Status.InputBufferFull) == 0)
-            {
-                _waitReadFailures = 0;
-                return true;
-            }
+            if ((ReadIOPort(Port.Command) & (byte)Status.InputBufferFull) == 0)
+                return;
 
             Pause(i);
         }
 
-        _waitReadFailures++;
-        return false;
-    }
-
-    private bool WaitWrite()
-    {
-        return WaitForStatus(Status.InputBufferFull, false);
+        throw new EmbeddedController.TimeoutIOException();
     }
 
     private byte ReadIOPort(Port port)
     {
-        return _lpcAcpiEc.ReadPort((byte)port);
+        return _lpcAcpiEc.TryReadPort((byte)port, out byte value) ? value : throw new EmbeddedController.IOException("the driver could not read a port");
     }
 
     private void WriteIOPort(Port port, byte datum)
     {
-        _lpcAcpiEc.WritePort((byte)port, datum);
-    }
-
-    protected bool ReadByteOp(byte register, out byte value)
-    {
-        if (WaitWrite())
-        {
-            WriteIOPort(Port.Command, (byte)Command.Read);
-
-            if (WaitWrite())
-            {
-                WriteIOPort(Port.Data, register);
-
-                if (WaitWrite() && WaitRead())
-                {
-                    value = ReadIOPort(Port.Data);
-                    return true;
-                }
-            }
-        }
-
-        value = 0;
-        return false;
-    }
-
-    protected bool WriteByteOp(byte register, byte value)
-    {
-        if (WaitWrite())
-        {
-            WriteIOPort(Port.Command, (byte)Command.Write);
-            if (WaitWrite())
-            {
-                WriteIOPort(Port.Data, register);
-                if (WaitWrite())
-                {
-                    WriteIOPort(Port.Data, value);
-                    return true;
-                }
-            }
-        }
-
-        return false;
+        if (!_lpcAcpiEc.TryWritePort((byte)port, datum))
+            throw new EmbeddedController.IOException("the driver could not write a port");
     }
 
     public class BusMutexLockingFailedException : EmbeddedController.IOException
@@ -272,10 +190,6 @@ internal class WindowsEmbeddedControllerIO : IEmbeddedControllerIO
         public BusMutexLockingFailedException() : base("could not lock ISA bus mutex")
         { }
     }
-
-    private delegate bool ReadOp<TParam>(byte register, out TParam p);
-
-    private delegate bool WriteOp<in TParam>(byte register, TParam p);
 
     // see the ACPI specification chapter 12
     private enum Port : byte

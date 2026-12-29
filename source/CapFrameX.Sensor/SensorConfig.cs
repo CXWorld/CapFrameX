@@ -122,7 +122,7 @@ namespace CapFrameX.Sensor
             foreach (var lease in _sensorLeases)
             {
                 var identifiers = lease.Identifiers();
-                if (identifiers == null || identifiers.Contains(identifier))
+                if (identifiers?.Contains(identifier) == true)
                     return true;
             }
 
@@ -274,12 +274,15 @@ namespace CapFrameX.Sensor
                 return true;
             }
 
+            return EvaluateAllSensors || _wsSensorsEnabled || IsSensorChosen(identifier);
+        }
+
+        public bool IsSensorChosen(string identifier)
+        {
             // A saved logging selection describes what a capture should contain; it must not
             // keep vendor APIs, SMU/PMC counters and storage SMART queries active between
             // captures. The active-sensors websocket intentionally uses that same selection.
-            return EvaluateAllSensors
-                || _wsSensorsEnabled
-                || ((_isSensorLoggingActive || _wsActiveSensorsEnabled) && IsSelectedForLogging(identifier))
+            return ((_isSensorLoggingActive || _wsActiveSensorsEnabled) && IsSelectedForLogging(identifier))
                 || IsSelectedForOverlay(identifier)
                 || IsLeased(identifier);
         }

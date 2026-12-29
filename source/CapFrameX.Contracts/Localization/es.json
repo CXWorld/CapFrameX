@@ -2031,6 +2031,18 @@
   // Spanish puts the device after the noun: "GPU Core" -> "Núcleo GPU".
   "phrases": [
     {
+      "pattern": "\\bPump Fan\\b",
+      "replacement": "ventilador de la bomba"
+    },
+    {
+      "pattern": "\\bMainboard Battery\\b",
+      "replacement": "placa base pila"
+    },
+    {
+      "pattern": "\\bPower Out\\b",
+      "replacement": "potencia de salida"
+    },
+    {
       "pattern": "\\bCPU Optional Fan\\b",
       "replacement": "ventilador CPU opcional"
     },

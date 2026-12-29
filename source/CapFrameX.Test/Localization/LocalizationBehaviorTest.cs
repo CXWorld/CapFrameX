@@ -45,6 +45,30 @@ namespace CapFrameX.Test.Localization
             DrainBindings();
         }
 
+        /// <summary>
+        /// The words of a name were translated one by one: "bomba ventilador", "Pumpe Lüfter", "CPU Lüfter #1" next to "CPU-Lüfter".
+        /// </summary>
+        [TestMethod]
+        [DataRow("de", "Mainboard Pump Fan", "Mainboard Pumpenlüfter")]
+        [DataRow("de", "Mainboard Pump Fan #1", "Mainboard Pumpenlüfter #1")]
+        [DataRow("de", "Mainboard CPU Fan", "Mainboard CPU-Lüfter")]
+        [DataRow("de", "Mainboard CPU Fan #1", "Mainboard CPU-Lüfter #1")]
+        [DataRow("de", "Mainboard Battery", "Mainboard Batterie")]
+        [DataRow("de", "Mainboard VRM Vcore (Power Out)", "Mainboard VRM Vcore (Ausgangsleistung)")]
+        [DataRow("de", "Battery", "Akku")]
+        [DataRow("es", "Mainboard Pump Fan", "Placa base ventilador de la bomba")]
+        [DataRow("es", "Mainboard Pump Fan #1", "Placa base ventilador de la bomba #1")]
+        [DataRow("es", "Mainboard Battery", "Placa base pila")]
+        [DataRow("es", "Mainboard VRM Vcore (Power Out)", "Placa base VRM Vcore (potencia de salida)")]
+        [DataRow("pt", "Mainboard Pump Fan", "Placa-mãe ventoinha da bomba")]
+        [DataRow("pt", "Mainboard Battery", "Placa-mãe bateria")]
+        [DataRow("pt", "Mainboard VRM Vcore (Power Out)", "Placa-mãe VRM Vcore (potência de saída)")]
+        public void MainboardSensorNames_ReadAsOnePhrase(string language, string name, string translated)
+        {
+            CxLang.Instance.SetUiLanguage(language);
+            Assert.AreEqual(translated, CxLang.Instance.TranslateUiText(name));
+        }
+
         [TestMethod]
         public void ExistingTemplateInstances_RefreshWhenOnlyTheUiLanguageChanges()
         {
