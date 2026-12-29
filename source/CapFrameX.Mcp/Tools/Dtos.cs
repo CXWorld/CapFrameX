@@ -361,6 +361,7 @@ namespace CapFrameX.Mcp.Tools
         [JsonProperty("overlayHotkey")] public string OverlayHotkey { get; set; }
         [JsonProperty("overlayConfigHotkey")] public string OverlayConfigHotkey { get; set; }
         [JsonProperty("overlayPositionHotkey")] public string OverlayPositionHotkey { get; set; }
+        [JsonProperty("overlayModeHotkey")] public string OverlayModeHotkey { get; set; }
         [JsonProperty("resetMetricsHotkey")] public string ResetMetricsHotkey { get; set; }
         [JsonProperty("refreshPeriodMs")] public int RefreshPeriodMs { get; set; }
         [JsonProperty("metricIntervalSeconds")] public int MetricIntervalSeconds { get; set; }

@@ -107,6 +107,7 @@ namespace CapFrameX.Hotkey
             AddToList(appConfiguration.ResetHistoryHotkey, HotkeyAction.ResetHistory, actionList);
             AddToList(appConfiguration.ThreadAffinityHotkey, HotkeyAction.ThreadAffinity, actionList);
             AddToList(appConfiguration.ResetMetricsHotkey, HotkeyAction.ResetMetrics, actionList);
+            AddToList(appConfiguration.OverlayModeHotkey, HotkeyAction.OverlayMode, actionList);
 
             foreach (var item in actionList)
             {
@@ -251,6 +252,7 @@ namespace CapFrameX.Hotkey
         OverlayConfig,
         OverlayPosition,
         ThreadAffinity,
-        ResetMetrics
+        ResetMetrics,
+        OverlayMode
     }
 }
