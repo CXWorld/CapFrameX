@@ -24,13 +24,23 @@ internal abstract partial class EmbeddedController : Hardware
     /// </summary>
     internal static readonly TimeSpan RefreshInterval = TimeSpan.FromSeconds(2);
 
+    /// <summary>
+    /// How long a controller that stopped answering is left alone. Every other sensor waits while it is asked.
+    /// </summary>
+    internal static readonly TimeSpan RestAfterTimeout = TimeSpan.FromSeconds(30);
+
+    private readonly Func<long> _clockMilliseconds;
     private readonly MainboardSensorDemand _demand;
     private readonly Sensor[] _sensors;
     private readonly EmbeddedControllerSource[] _sources;
+    private long _restsUntil = long.MinValue;
+    private int _timeouts;
 
     protected EmbeddedController(IEnumerable<EmbeddedControllerSource> sources, MainboardSensorNames names, int chipPosition, ISettings settings, ISensorConfig sensorConfig, Func<long> clockMilliseconds = null)
         : base("Embedded Controller", new Identifier("lpc", "ec"), settings)
     {
+        _clockMilliseconds = clockMilliseconds ?? (() => Environment.TickCount64);
+
         // Sorted by address and so by bank, which keeps the bank switches few. The order also numbers the sensors in
         // their identifiers, as in LibreHardwareMonitor.
         _sources = sources.OrderBy(source => source.Register).ToArray();
@@ -53,7 +63,13 @@ internal abstract partial class EmbeddedController : Hardware
         foreach (Sensor sensor in _sensors.OrderBy(sensor => sensor.PresentationSortKey, MainboardSensorNames.SortKeyOrder))
             ActivateSensor(sensor);
 
-        _demand = new MainboardSensorDemand(_sensors, sensorConfig, new RefreshThrottle(RefreshInterval, clockMilliseconds: clockMilliseconds));
+        // Selecting a register bank writes to the controller while the firmware uses it, so it is not touched before
+        // somebody chooses one of its sensors.
+        _demand = new MainboardSensorDemand(_sensors,
+                                            sensorConfig,
+                                            new RefreshThrottle(RefreshInterval, clockMilliseconds: _clockMilliseconds),
+                                            skipFirstRead: true,
+                                            clockMilliseconds: _clockMilliseconds);
     }
 
     /// <inheritdoc />
@@ -105,6 +121,12 @@ internal abstract partial class EmbeddedController : Hardware
         if (!_demand.TryBeginRead())
             return;
 
+        if (_clockMilliseconds() < _restsUntil)
+        {
+            _demand.EndRead(false);
+            return;
+        }
+
         var registers = new List<ushort>();
         for (int i = 0; i < _sources.Length; i++)
         {
@@ -118,11 +140,18 @@ internal abstract partial class EmbeddedController : Hardware
             using IEmbeddedControllerIO embeddedControllerIO = AcquireIOInterface();
             embeddedControllerIO.Read(registers.ToArray(), data);
         }
-        catch (IOException)
+        catch (IOException exception)
         {
-            // Keep the last readings when the EC data is unavailable.
+            // A single one can be the firmware at work.
+            if (exception is TimeoutIOException && ++_timeouts > 1)
+                _restsUntil = _clockMilliseconds() + (long)RestAfterTimeout.TotalMilliseconds;
+
+            _demand.EndRead(false);
             return;
         }
+
+        _timeouts = 0;
+        _demand.EndRead(true);
 
         int offset = 0;
         for (int i = 0; i < _sources.Length; i++)
@@ -214,4 +243,9 @@ internal abstract partial class EmbeddedController : Hardware
     /// The controller could not be read.
     /// </summary>
     internal class IOException(string message) : System.IO.IOException($"ACPI embedded controller I/O error: {message}");
+
+    /// <summary>
+    /// The controller did not take or deliver a byte in time.
+    /// </summary>
+    internal sealed class TimeoutIOException() : IOException("the controller stays busy");
 }

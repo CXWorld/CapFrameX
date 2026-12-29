@@ -296,16 +296,16 @@ internal class IT87XX : ISuperIO
     }
 
     /// <inheritdoc />
-    public void Update(SuperIoReadings readings)
+    public bool Update(SuperIoReadings readings)
     {
         if (!Mutexes.WaitIsaBus(10))
-            return;
+            return false;
 
         // Is this needed on every update?  Yes, until a way to detect resume from sleep/hibernation is added, as that invalidates the bank select.
         if (_requiresBankSelect && !SelectBank(0))
         {
             Mutexes.ReleaseIsaBus();
-            return;
+            return false;
         }
 
         if (readings.HasFlag(SuperIoReadings.Voltages))
@@ -318,6 +318,7 @@ internal class IT87XX : ISuperIO
             UpdateFans();
 
         Mutexes.ReleaseIsaBus();
+        return true;
     }
 
     private void UpdateVoltages()

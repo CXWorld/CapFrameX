@@ -65,7 +65,8 @@ internal sealed class SuperIOHardware : Hardware
         _demand = new MainboardSensorDemand(_sensors,
                                             sensorConfig,
                                             new RefreshThrottle(isIpmi ? IpmiRefreshInterval : RefreshInterval, clockMilliseconds: clockMilliseconds),
-                                            sensor => isIpmi || sensor.SensorType != SensorType.Voltage);
+                                            sensor => isIpmi || sensor.SensorType != SensorType.Voltage,
+                                            clockMilliseconds: clockMilliseconds);
     }
 
     /// <inheritdoc />
@@ -90,7 +91,10 @@ internal sealed class SuperIOHardware : Hardware
                 readings |= GetReadings(_definitions[i]);
         }
 
-        _superIO.Update(readings);
+        bool succeeded = _superIO.Update(readings);
+        _demand.EndRead(succeeded);
+        if (!succeeded)
+            return;
 
         for (int i = 0; i < _sensors.Length; i++)
         {

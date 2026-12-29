@@ -195,7 +195,7 @@ internal static class MainboardSensorCatalog
         origin = MainboardSensorOrigin.Board;
         name = null;
 
-        if (input.Hidden || MainboardSensorNames.IsUnused(input.Name))
+        if (input.Hidden || MainboardSensorNames.IsUnused(input.Name) || IsNotMeasured(superIO, input))
             return false;
 
         if (!MainboardSensorNames.IsUnnamed(input.Name))
@@ -224,12 +224,15 @@ internal static class MainboardSensorCatalog
         origin = MainboardSensorOrigin.Chip;
         evidence = "chip";
 
+        if (IsNotMeasured(superIO, input))
+            return false;
+
         switch (input.Type)
         {
             // The dividers differ from board to board. Only the supplies inside the chip have the same one everywhere,
             // and the core voltage has none.
             case SensorType.Voltage:
-                if (input.Hidden || MainboardSensorNames.IsUnnamed(input.Name))
+                if (input.Hidden || MainboardSensorNames.IsUnnamed(input.Name) || HasDividerOfTheBoard(superIO.Chip, input))
                     return false;
 
                 name = MainboardSensorNames.Unify(input.Type, input.Name);
@@ -315,8 +318,9 @@ internal static class MainboardSensorCatalog
     private static IEnumerable<Input> GetAllInputs(ISuperIO superIO, MainboardIdentity board, IReadOnlyList<Input> standard)
     {
         // The defaults of the NCT668X are the layout of MSI's firmware. Other makers use the chip with their own; there
-        // its channels tell their source, but not the divider in front of a voltage.
-        bool isForeignFirmware = IsNct668X(superIO.Chip) && board.Manufacturer != Manufacturer.MSI;
+        // its channels tell their source, but not the divider in front of a voltage. For the NCT6683D the tables have the
+        // layout of the NCT67xx, whose first input is the core voltage and not +12 V.
+        bool isForeignFirmware = IsNct668X(superIO.Chip) && (board.Manufacturer != Manufacturer.MSI || superIO.Chip == Chip.NCT6683D);
 
         Input Get(SensorType type, int index)
         {
@@ -349,6 +353,13 @@ internal static class MainboardSensorCatalog
 
         return meaning.GroupBy(name => name).OrderByDescending(spelling => spelling.Count()).ThenBy(spelling => spelling.Key, StringComparer.Ordinal).First().Key;
     }
+
+    // It would be listed forever without a value. An input that only reads nothing at the start, as the voltage of a
+    // graphics unit at rest, stays: the choice of the user must not depend on it.
+    private static bool IsNotMeasured(ISuperIO superIO, Input input) => input.Type == SensorType.Voltage && !superIO.IsVoltageMeasured(input.Index);
+
+    // Boards put a divider in front of this input or not; the tables have both.
+    private static bool HasDividerOfTheBoard(Chip chip, Input input) => IsNuvoton(chip) && !IsNct668X(chip) && input.Name == "CPU Termination";
 
     private static bool IsPlausible(float? temperature) => temperature is >= LowestPlausibleTemperature and <= HighestPlausibleTemperature;
 

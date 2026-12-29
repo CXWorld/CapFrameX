@@ -16,21 +16,35 @@ namespace LibreHardwareMonitor.Hardware.Motherboard;
 /// </summary>
 internal sealed class MainboardSensorDemand
 {
+    /// <summary>
+    /// How long the values of an evaluated sensor may stay without a successful read. Another monitoring program holds the
+    /// bus for moments, which must not leave gaps; longer, and an old value would look current.
+    /// </summary>
+    internal static readonly TimeSpan StaleAfter = TimeSpan.FromSeconds(5);
+
+    private readonly Func<long> _clockMilliseconds;
     private readonly bool[] _due;
     private readonly string[] _identifiers;
+    private readonly Func<string, bool> _isEvaluated;
     private readonly bool[] _isThrottled;
-    private readonly ISensorConfig _sensorConfig;
     private readonly IReadOnlyList<Sensor> _sensors;
     private readonly RefreshThrottle _throttle;
+    private readonly bool[] _wasEvaluated;
+    private long _lastRead;
 
     /// <param name="sensors">The sensors of the device.</param>
     /// <param name="sensorConfig">Knows which sensors are evaluated; without it all are.</param>
     /// <param name="throttle">Limits how often the throttled sensors are read.</param>
     /// <param name="isThrottled">Whether the throttle applies to a sensor; the others are read on every poll. By default it applies to all.</param>
-    public MainboardSensorDemand(IReadOnlyList<Sensor> sensors, ISensorConfig sensorConfig, RefreshThrottle throttle, Func<Sensor, bool> isThrottled = null)
+    /// <param name="skipFirstRead">Leaves out the read every sensor gets after the start, needed or not.</param>
+    /// <param name="clockMilliseconds">Monotonic clock in milliseconds; the system's by default.</param>
+    public MainboardSensorDemand(IReadOnlyList<Sensor> sensors, ISensorConfig sensorConfig, RefreshThrottle throttle, Func<Sensor, bool> isThrottled = null, bool skipFirstRead = false, Func<long> clockMilliseconds = null)
     {
+        _clockMilliseconds = clockMilliseconds ?? (() => Environment.TickCount64);
+        _isEvaluated = sensorConfig == null ? _ => true : skipFirstRead ? sensorConfig.IsSensorNeeded : sensorConfig.GetSensorEvaluate;
+        _lastRead = _clockMilliseconds();
+        _wasEvaluated = new bool[sensors.Count];
         _sensors = sensors;
-        _sensorConfig = sensorConfig;
         _throttle = throttle;
         _due = new bool[sensors.Count];
         _isThrottled = sensors.Select(sensor => isThrottled?.Invoke(sensor) ?? true).ToArray();
@@ -52,16 +66,20 @@ internal sealed class MainboardSensorDemand
     public bool TryBeginRead()
     {
         bool isAnyThrottled = false;
+        bool isAnyNew = false;
         for (int i = 0; i < _due.Length; i++)
         {
-            _due[i] = _sensorConfig == null || _sensorConfig.GetSensorEvaluate(_identifiers[i]);
+            _due[i] = _isEvaluated(_identifiers[i]);
             isAnyThrottled |= _due[i] && _isThrottled[i];
+            isAnyNew |= _due[i] && !_wasEvaluated[i];
+            _wasEvaluated[i] = _due[i];
 
             if (!_due[i] && _sensors[i].Value != null)
                 _sensors[i].Value = null;
         }
 
-        bool mustWait = !isAnyThrottled || !_throttle.TryBegin();
+        // A sensor somebody just chose has no value yet, so it does not wait for the interval.
+        bool mustWait = !isAnyThrottled || !(_throttle.TryBegin() || isAnyNew);
         bool isAnyDue = false;
         for (int i = 0; i < _due.Length; i++)
         {
@@ -70,5 +88,23 @@ internal sealed class MainboardSensorDemand
         }
 
         return isAnyDue;
+    }
+
+    /// <summary>
+    /// Takes the outcome of the read that <see cref="TryBeginRead" /> asked for. Sensors that could not be read for longer
+    /// than <see cref="StaleAfter" /> lose their values.
+    /// </summary>
+    public void EndRead(bool succeeded)
+    {
+        long now = _clockMilliseconds();
+        if (succeeded)
+        {
+            _lastRead = now;
+        }
+        else if (now - _lastRead > (long)StaleAfter.TotalMilliseconds)
+        {
+            foreach (Sensor sensor in _sensors)
+                sensor.Value = null;
+        }
     }
 }

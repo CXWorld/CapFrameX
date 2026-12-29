@@ -39,9 +39,23 @@ namespace CapFrameX.Test.Sensor.Mainboard
             return this;
         }
 
+        public HashSet<int> VoltagesNotMeasured { get; } = new();
+
+        public bool IsVoltageMeasured(int index) => !VoltagesNotMeasured.Contains(index);
+
         public SuperIoSource GetTemperatureSource(int index) => _sources.GetValueOrDefault(index);
 
-        public void Update(SuperIoReadings readings) => Reads.Add(readings);
+        /// <summary>Another program holds the bus: nothing is read.</summary>
+        public bool IsBusy { get; set; }
+
+        public bool Update(SuperIoReadings readings)
+        {
+            if (IsBusy)
+                return false;
+
+            Reads.Add(readings);
+            return true;
+        }
 
         public string GetReport() => string.Empty;
 

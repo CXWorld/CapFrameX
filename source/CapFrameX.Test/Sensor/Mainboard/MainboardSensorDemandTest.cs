@@ -192,6 +192,61 @@ namespace CapFrameX.Test.Sensor.Mainboard
             Assert.AreEqual(1, chip.Reads.Count);
         }
 
+        /// <summary>
+        /// HWiNFO and others hold the bus for a moment, which must not leave gaps. A program that keeps it must not make an
+        /// old value look current: with the bus held for 10 s, the overlay showed the same six numbers all the time.
+        /// </summary>
+        [TestMethod]
+        public void AValueStaysForAShortWaitAndEndsWithALongOne()
+        {
+            var chip = new FakeSuperIO(Chip.IT8689E);
+            var hardware = CreateHardware(chip, out var poll, SensorType.Temperature, SensorType.Voltage);
+            poll();
+
+            chip.IsBusy = true;
+            for (int i = 0; i < 8; i++)
+                poll();
+            Assert.IsTrue(hardware.Sensors.All(sensor => sensor.Value != null), "Two seconds are a short wait.");
+
+            for (int i = 0; i < 20; i++)
+                poll();
+            Assert.IsTrue(hardware.Sensors.All(sensor => sensor.Value == null), "Seven seconds are not.");
+
+            chip.IsBusy = false;
+            for (int i = 0; i < 5; i++)
+                poll();
+            Assert.IsTrue(hardware.Sensors.All(sensor => sensor.Value != null));
+        }
+
+        [TestMethod]
+        public void ASensorChosenWhileTheBusIsHeldDoesNotShowTheValueOfTheStart()
+        {
+            var chip = new FakeSuperIO(Chip.IT8689E);
+            var definition = new MainboardSensorDefinition(SensorType.Voltage, 0, "Mainboard Vcore", "0_0_0_0_0", MainboardSensorOrigin.Board, "table");
+            var hardware = new SuperIOHardware(null, chip, new[] { definition }, Model.Unknown, Mock.Of<ISettings>(), _config, 0, () => _now);
+            hardware.Update();
+            hardware.Update();
+            Assert.IsNull(hardware.Sensors[0].Value);
+
+            chip.IsBusy = true;
+            _config.SelectForOverlay(hardware.Sensors[0].Identifier.ToString(), true);
+            hardware.Update();
+            Assert.IsNull(hardware.Sensors[0].Value);
+        }
+
+        [TestMethod]
+        public void ANewlyChosenSensorDoesNotWaitForTheIntervalOfTheOthers()
+        {
+            _config.SelectForOverlay(Id("Mainboard CPU Fan (est.)"), true);
+            Update();
+            _config.SelectForOverlay(Id("Mainboard System (est.)"), true);
+            _now += 100;
+            foreach (var hardware in _board.SubHardware)
+                hardware.Update();
+
+            Assert.AreEqual(36f, Value("Mainboard System (est.)"));
+        }
+
         // Every sensor is evaluated; each poll comes 250 ms after the one before.
         private static SuperIOHardware CreateHardware(FakeSuperIO chip, out Action poll, params SensorType[] types)
         {
@@ -229,6 +284,8 @@ namespace CapFrameX.Test.Sensor.Mainboard
             StringAssert.Contains(log, "TUF GAMING X670E-TEST WIFI");
             StringAssert.Contains(log, "1 CPUTIN = 48: Mainboard VRM (est.) [Estimate, ");
             StringAssert.Contains(log, "3 AUXTIN0 = 41: Mainboard AUXTIN0 [Unnamed, ");
+            StringAssert.Contains(log, "8 = no value: not listed", "The monitor of the battery is off.");
+            StringAssert.Contains(log, "PECI_0_CAL = 57: not listed", "It is PECI_0 again: two sensors for one temperature.");
             Assert.IsFalse(log.Contains("AUXTIN1"), "The chip class drops the reading of an open input.");
         }
 
@@ -267,8 +324,9 @@ namespace CapFrameX.Test.Sensor.Mainboard
             .Temperature(0x077, 0x300, 1, 36)    // SYSTIN
             .Temperature(0x079, 0x800, 3, 41)    // AUXTIN0
             .Temperature(0x07B, 0x900, 4, 127)   // AUXTIN1, open
+            .Calibrated(57)
             .Fan(0, 800).Fan(1, 1350).Fan(2, 0)
-            .Voltage(0, 1.2).Voltage(3, 1.65);
+            .Voltage(0, 1.2).Voltage(2, 1.7).Voltage(3, 1.65).Voltage(7, 1.7).Voltage(8, 1.6);
 
         // An ASUS board for AM5 that no table knows.
         internal static Motherboard CreateBoard(SimulatedNct6798D chip, CapFrameX.Monitoring.Contracts.ISensorConfig config, string manufacturer = "ASUSTeK COMPUTER INC.", string product = "TUF GAMING X670E-TEST WIFI", Func<long> clock = null)

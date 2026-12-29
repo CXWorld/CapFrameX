@@ -274,6 +274,11 @@ namespace CapFrameX.Sensor
                 return true;
             }
 
+            return IsSensorNeeded(identifier);
+        }
+
+        public bool IsSensorNeeded(string identifier)
+        {
             // A saved logging selection describes what a capture should contain; it must not
             // keep vendor APIs, SMU/PMC counters and storage SMART queries active between
             // captures. The active-sensors websocket intentionally uses that same selection.

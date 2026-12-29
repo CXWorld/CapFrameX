@@ -81,18 +81,20 @@ internal class F718XX : ISuperIO
     }
 
     /// <inheritdoc />
-    public void Update(SuperIoReadings readings)
+    public bool Update(SuperIoReadings readings)
     {
         if (!Mutexes.WaitIsaBus(10))
-            return;
+            return false;
 
         try
         {
             UpdateSensors(readings);
+            return true;
         }
         catch (IOException)
         {
             // Leave unread sensors at their last values.
+            return false;
         }
         finally
         {

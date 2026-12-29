@@ -135,7 +135,7 @@ public class Motherboard : IHardware
             for (int i = 0; i < values.Length; i++)
             {
                 MainboardSensorDefinition definition = definitions.FirstOrDefault(candidate => candidate.Type == type && candidate.Index == i);
-                if (definition == null && values[i] == null)
+                if (definition == null && values[i] == null && type != SensorType.Voltage)
                     continue;
 
                 string source = type == SensorType.Temperature ? chip.GetTemperatureSource(i).Name : null;

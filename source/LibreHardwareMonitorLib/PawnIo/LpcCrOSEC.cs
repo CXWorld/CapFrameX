@@ -46,7 +46,11 @@ internal class LpcCrOSEc : IChromeOsEc
         try
         {
             long[] inArray = [offset, bytes];
-            long[] outArray = _pawnIO.Execute("ioctl_ec_readmem", inArray, (int)Math.Ceiling(bytes / 8.0));
+            long[] outArray = new long[(int)Math.Ceiling(bytes / 8.0)];
+
+            // Execute returns zeros without an error, which would be 16 sensors of -73 °C.
+            if (_pawnIO.ExecuteHr("ioctl_ec_readmem", inArray, 2, outArray, (uint)outArray.Length, out uint count) != 0 || count != outArray.Length)
+                return false;
 
             data = new byte[bytes];
             Buffer.BlockCopy(outArray, 0, data, 0, bytes);

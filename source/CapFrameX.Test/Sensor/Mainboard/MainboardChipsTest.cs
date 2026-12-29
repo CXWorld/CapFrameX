@@ -1,9 +1,12 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Runtime.InteropServices;
 using CapFrameX.Sensor;
 using LibreHardwareMonitor.Hardware;
 using LibreHardwareMonitor.Hardware.Motherboard;
+using LibreHardwareMonitor.Hardware.Motherboard.Lpc;
 using LibreHardwareMonitor.KernelDriver;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Moq;
@@ -81,6 +84,57 @@ namespace CapFrameX.Test.Sensor.Mainboard
             Poll();
             Assert.AreEqual(52f, Value(SensorType.Temperature, "Mainboard VRM"));
             Assert.IsFalse(chip.Reads.Any(register => register is >= 0x20 and <= 0x28 or >= 0x200), "No voltages.");
+        }
+
+        /// <summary>
+        /// One sensor with a formula of its own, or one that did not answer, ended the detection of the whole mainboard; one
+        /// that failed later moved the values behind it to other names.
+        /// </summary>
+        [TestMethod]
+        public void AManagementControllerKeepsEverySensorInItsPlace()
+        {
+            var sensors = new[] { ("CPU1 Temp", (byte)0), ("Curve Temp", (byte)7), ("Broken Temp", (byte)0), ("System Temp", (byte)0), ("PCH Temp", (byte)0) };
+            var answers = new byte?[] { 40, 41, null, 43, 44 };
+            var asked = new List<int>();
+            var chip = new Ipmi((command, _, data) =>
+            {
+                switch (command)
+                {
+                    case 0x20: return new byte[] { 0, 0, (byte)sensors.Length, 0 };
+                    case 0x23: return Record(data[2], sensors[data[2]]);
+                    default:
+                        asked.Add(data[0]);
+                        return new byte[] { 0, answers[data[0]] ?? throw new COMException() };
+                }
+            });
+            CollectionAssert.AreEqual(new[] { "CPU1", "System", "PCH" }, chip.GetTemperatures().Select(temperature => temperature.Name).ToArray());
+            Assert.HasCount(sensors.Length, asked, "The first answer gives the name and the value.");
+
+            answers[3] = null;
+            Assert.IsTrue(chip.Update(SuperIoReadings.All));
+            CollectionAssert.AreEqual(new float?[] { 40, null, 44 }, chip.Temperatures);
+
+            Array.Clear(answers);
+            Assert.IsFalse(chip.Update(SuperIoReadings.All), "Without any answer nothing was read.");
+        }
+
+        private static byte[] Record(int number, (string Name, byte Linear) sensor)
+        {
+            var record = new LibreHardwareMonitor.Interop.Ipmi.Sdr { rectype = 1, sens_num = (byte)number, sens_type = 1, m = 1, linear = sensor.Linear, id_string = sensor.Name };
+            int size = Marshal.SizeOf(record);
+            IntPtr memory = Marshal.AllocHGlobal(size);
+            try
+            {
+                Marshal.StructureToPtr(record, memory, false);
+                var bytes = new byte[size + 3];
+                Marshal.Copy(memory, bytes, 3, size);
+                bytes[1] = (byte)(number + 1);
+                return bytes;
+            }
+            finally
+            {
+                Marshal.FreeHGlobal(memory);
+            }
         }
 
         [TestMethod]

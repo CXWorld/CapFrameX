@@ -73,6 +73,11 @@ internal interface ISuperIO
     float?[] Controls => [];
 
     /// <summary>
+    /// False for an input the chip is not set up to measure, which then never has a value. A reading of 0 V is one.
+    /// </summary>
+    bool IsVoltageMeasured(int index) => true;
+
+    /// <summary>
     /// What the chip knows about the source of a temperature.
     /// </summary>
     SuperIoSource GetTemperatureSource(int index);
@@ -80,7 +85,8 @@ internal interface ISuperIO
     /// <summary>
     /// Reads the given groups; the others keep their values.
     /// </summary>
-    void Update(SuperIoReadings readings);
+    /// <returns>False if nothing was read, mostly because another program holds the bus.</returns>
+    bool Update(SuperIoReadings readings);
 
     string GetReport();
 

@@ -75,6 +75,12 @@ namespace CapFrameX.Monitoring.Contracts
 
         bool GetSensorEvaluate(string identifier);
 
+        /// <summary>
+        /// Whether somebody needs the sensor, without the one read that <see cref="GetSensorEvaluate"/>
+        /// gives every sensor after the start and after <see cref="ResetEvaluate"/>.
+        /// </summary>
+        bool IsSensorNeeded(string identifier);
+
         Task Save();
 
         void ResetConfig();
