@@ -251,10 +251,13 @@ namespace CapFrameX.Test.Integration
                 .Select(f => double.Parse(f[PresentMonCaptureService.MsBetweenPresents_INDEX], CultureInfo.InvariantCulture))
                 .ToList();
 
-            // A non-positive frame time is never legitimate, so that bound holds for every frame.
+            // A non-positive frame time is never legitimate, so that bound holds for every frame. Zero
+            // means that PresentMon wrote a frame behind a later one of its swap chain, as it did until
+            // 2.6.2 when the display left composition. Very short ones are real: a program that has just
+            // started fills its swap chain with frames 0.2 ms apart, and their rows may arrive as late as here.
             foreach (var ft in frameTimes)
             {
-                Assert.IsTrue(ft > 0.5, $"Frame time {ft}ms is not a plausible positive frame time");
+                Assert.IsTrue(ft > 0, $"Frame time {ft}ms is not positive: the frames are out of order");
             }
 
             // The upper bound is checked on the median plus an outlier budget instead of per
