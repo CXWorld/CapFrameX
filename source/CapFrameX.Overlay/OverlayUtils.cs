@@ -58,6 +58,9 @@ namespace CapFrameX.Overlay
                 case EOverlayEntryType.HDD:
                     return 65;
 
+                case EOverlayEntryType.Mainboard:
+                    return 66;
+
                 case EOverlayEntryType.OnlineMetric:
                     return 70;
 
@@ -65,6 +68,23 @@ namespace CapFrameX.Overlay
                     return 90;
             }
         }
+
+        /// <summary>
+        /// Position of an entry type in the default profile and in a list sorted by type. Within a type
+        /// the SortKey decides; the sort keys of different types are independent of each other.
+        /// </summary>
+        public static int GetTypeSortOrder(EOverlayEntryType type) => type switch
+        {
+            EOverlayEntryType.CX => 1,
+            EOverlayEntryType.GPU => 2,
+            EOverlayEntryType.CPU => 3,
+            EOverlayEntryType.RAM => 4,
+            EOverlayEntryType.HDD => 5,
+            EOverlayEntryType.Mainboard => 6,
+            EOverlayEntryType.OnlineMetric => 7,
+            EOverlayEntryType.Undefined => 8,
+            _ => 9
+        };
 
         /// <summary>
         /// Orders the entries an overlay template produced: by section (<see cref="GetTemplateSortOrder"/>),

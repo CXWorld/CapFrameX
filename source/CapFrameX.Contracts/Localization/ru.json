@@ -1835,6 +1835,70 @@
   },
   "phrases": [
     {
+      "pattern": "\\(est\\.\\)",
+      "replacement": "(оценка)"
+    },
+    {
+      "pattern": "\\bCPU Optional Fan\\b",
+      "replacement": "доп. вентилятор CPU"
+    },
+    {
+      "pattern": "\\bCPU Fan\\b",
+      "replacement": "вентилятор CPU"
+    },
+    {
+      "pattern": "\\bSystem Fan\\b",
+      "replacement": "системный вентилятор"
+    },
+    {
+      "pattern": "\\bChassis Fan\\b",
+      "replacement": "корпусный вентилятор"
+    },
+    {
+      "pattern": "\\bChipset Fan\\b",
+      "replacement": "вентилятор чипсета"
+    },
+    {
+      "pattern": "\\bPower Fan\\b",
+      "replacement": "вентилятор БП"
+    },
+    {
+      "pattern": "\\bWater Pump\\b",
+      "replacement": "водяная помпа"
+    },
+    {
+      "pattern": "\\bAIO Pump\\b",
+      "replacement": "помпа AIO"
+    },
+    {
+      "pattern": "\\bWater In\\b",
+      "replacement": "вход воды"
+    },
+    {
+      "pattern": "\\bWater Out\\b",
+      "replacement": "выход воды"
+    },
+    {
+      "pattern": "\\bWater Flow\\b",
+      "replacement": "поток воды"
+    },
+    {
+      "pattern": "\\bCMOS Battery\\b",
+      "replacement": "батарейка CMOS"
+    },
+    {
+      "pattern": "\\bCPU Socket\\b",
+      "replacement": "сокет CPU"
+    },
+    {
+      "pattern": "\\bChipset\\b",
+      "replacement": "чипсет"
+    },
+    {
+      "pattern": "\\bMainboard\\b",
+      "replacement": "мат. плата"
+    },
+    {
       "pattern": "\\bCPU PROCHOT Limit\\b",
       "replacement": "ЦП лимит PROCHOT"
     },

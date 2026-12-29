@@ -2030,6 +2030,62 @@
   // Spanish puts the device after the noun: "GPU Core" -> "Núcleo GPU".
   "phrases": [
     {
+      "pattern": "\\bCPU Optional Fan\\b",
+      "replacement": "ventilador CPU opcional"
+    },
+    {
+      "pattern": "\\bCPU Fan\\b",
+      "replacement": "ventilador CPU"
+    },
+    {
+      "pattern": "\\bSystem Fan\\b",
+      "replacement": "ventilador sistema"
+    },
+    {
+      "pattern": "\\bChassis Fan\\b",
+      "replacement": "ventilador caja"
+    },
+    {
+      "pattern": "\\bChipset Fan\\b",
+      "replacement": "ventilador chipset"
+    },
+    {
+      "pattern": "\\bPower Fan\\b",
+      "replacement": "ventilador fuente"
+    },
+    {
+      "pattern": "\\bWater Pump\\b",
+      "replacement": "bomba de agua"
+    },
+    {
+      "pattern": "\\bAIO Pump\\b",
+      "replacement": "bomba AIO"
+    },
+    {
+      "pattern": "\\bWater In\\b",
+      "replacement": "entrada de agua"
+    },
+    {
+      "pattern": "\\bWater Out\\b",
+      "replacement": "salida de agua"
+    },
+    {
+      "pattern": "\\bWater Flow\\b",
+      "replacement": "caudal de agua"
+    },
+    {
+      "pattern": "\\bCMOS Battery\\b",
+      "replacement": "pila CMOS"
+    },
+    {
+      "pattern": "\\bCPU Socket\\b",
+      "replacement": "zócalo CPU"
+    },
+    {
+      "pattern": "\\bMainboard\\b",
+      "replacement": "placa base"
+    },
+    {
       "pattern": "\\bCPU PROCHOT Limit\\b",
       "replacement": "límite PROCHOT CPU"
     },

@@ -1,4 +1,4 @@
-// This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0.
+﻿// This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0.
 // If a copy of the MPL was not distributed with this file, You can obtain one at http://mozilla.org/MPL/2.0/.
 // Copyright (C) LibreHardwareMonitor and Contributors.
 // All Rights Reserved.
@@ -14,27 +14,18 @@ namespace LibreHardwareMonitor.Hardware.Motherboard.Lpc;
 internal class Ipmi : ISuperIO
 {
     // ReSharper disable InconsistentNaming
-    private const byte COMMAND_FAN_LEVEL = 0x70;
-    private const byte COMMAND_FAN_MODE = 0x45;
     private const byte COMMAND_GET_SDR = 0x23;
     private const byte COMMAND_GET_SDR_REPOSITORY_INFO = 0x20;
     private const byte COMMAND_GET_SENSOR_READING = 0x2d;
 
-    private const byte FAN_MODE_FULL = 0x01;
-    private const byte FAN_MODE_OPTIMAL = 0x02;
-
     private const byte NETWORK_FUNCTION_SENSOR_EVENT = 0x04;
     private const byte NETWORK_FUNCTION_STORAGE = 0x0a;
-    private const byte NETWORK_FUNCTION_SUPERMICRO = 0x30;
     // ReSharper restore InconsistentNaming
 
-    private readonly List<string> _controlNames = new();
-    private readonly List<float> _controls = new();
     private readonly List<string> _fanNames = new();
     private readonly List<float> _fans = new();
 
     private readonly ManagementObject _ipmi;
-    private readonly Manufacturer _manufacturer;
 
     private readonly List<Interop.Ipmi.Sdr> _sdrs = new();
     private readonly List<string> _temperatureNames = new();
@@ -42,12 +33,9 @@ internal class Ipmi : ISuperIO
     private readonly List<string> _voltageNames = new();
     private readonly List<float> _voltages = new();
 
-    private bool _touchedFans;
-
-    public Ipmi(Manufacturer manufacturer)
+    public Ipmi()
     {
         Chip = Chip.IPMI;
-        _manufacturer = manufacturer;
 
         using ManagementClass ipmiClass = new("root\\WMI", "Microsoft_IPMI", null);
 
@@ -57,25 +45,15 @@ internal class Ipmi : ISuperIO
                 _ipmi = managementObject;
         }
 
-        // Fan control is exposed for Supermicro only as it differs between IPMI implementations
-        if (_manufacturer == Manufacturer.Supermicro)
-        {
-            _controlNames.Add("CPU Fan");
-            _controlNames.Add("System Fan");
-        }
-
         // Perform an early update to count the number of sensors and get their names
-        Update();
+        Update((StringBuilder)null);
 
-        Controls = new float?[_controls.Count];
         Fans = new float?[_fans.Count];
         Temperatures = new float?[_temperatures.Count];
         Voltages = new float?[_voltages.Count];
     }
 
     public Chip Chip { get; }
-
-    public float?[] Controls { get; }
 
     public float?[] Fans { get; }
 
@@ -90,39 +68,16 @@ internal class Ipmi : ISuperIO
         return sb.ToString();
     }
 
-    public void SetControl(int index, byte? value)
+    /// <summary>
+    /// Reads all sensors: the management controller is asked sensor by sensor, whatever the group.
+    /// </summary>
+    public void Update(SuperIoReadings readings)
     {
-        if (_manufacturer == Manufacturer.Supermicro)
-        {
-            if (value != null || _touchedFans)
-            {
-                _touchedFans = true;
-
-                if (value == null)
-                {
-                    RunIPMICommand(COMMAND_FAN_MODE, NETWORK_FUNCTION_SUPERMICRO, new byte[] { 0x01 /* Set */, FAN_MODE_OPTIMAL });
-                }
-                else
-                {
-                    byte[] fanMode = RunIPMICommand(COMMAND_FAN_MODE, NETWORK_FUNCTION_SUPERMICRO, new byte[] { 0x00 });
-                    if (fanMode == null || fanMode.Length < 2 || fanMode[0] != 0 || fanMode[1] != FAN_MODE_FULL)
-                        RunIPMICommand(COMMAND_FAN_MODE, NETWORK_FUNCTION_SUPERMICRO, new byte[] { 0x01 /* Set */, FAN_MODE_FULL });
-
-                    float speed = (float)value / 255.0f * 100.0f;
-                    RunIPMICommand(COMMAND_FAN_LEVEL, NETWORK_FUNCTION_SUPERMICRO, new byte[] { 0x66, 0x01 /* Set */, (byte)index, (byte)speed });
-                }
-            }
-        }
-        else
-        {
-            throw new NotImplementedException();
-        }
+        Update((StringBuilder)null);
     }
 
-    public void Update()
-    {
-        Update(null);
-    }
+    /// <inheritdoc />
+    public SuperIoSource GetTemperatureSource(int index) => SuperIoSource.Unknown;
 
     /// <inheritdoc />
     public void Close()
@@ -133,7 +88,6 @@ internal class Ipmi : ISuperIO
         _fans.Clear();
         _temperatures.Clear();
         _voltages.Clear();
-        _controls.Clear();
 
         if (_sdrs.Count == 0 || stringBuilder != null)
         {
@@ -154,7 +108,7 @@ internal class Ipmi : ISuperIO
 
                         fixed (byte* pSdr = sdrRaw)
                         {
-                            Interop.Ipmi.Sdr sdr = (Interop.Ipmi.Sdr)Marshal.PtrToStructure((IntPtr)pSdr + 3, typeof(Interop.Ipmi.Sdr));
+                            Interop.Ipmi.Sdr sdr = Marshal.PtrToStructure<Interop.Ipmi.Sdr>((IntPtr)pSdr + 3);
                             _sdrs.Add(sdr);
                             stringBuilder?.AppendLine("IPMI sensor " + i + " num: " + sdr.sens_num + " info: " + BitConverter.ToString(sdrRaw).Replace("-", ""));
                         }
@@ -203,20 +157,6 @@ internal class Ipmi : ISuperIO
             }
         }
 
-        if (_manufacturer == Manufacturer.Supermicro)
-        {
-            for (int i = 0; i < _controlNames.Count; ++i)
-            {
-                byte[] fanLevel = RunIPMICommand(COMMAND_FAN_LEVEL, NETWORK_FUNCTION_SUPERMICRO, new byte[] { 0x66, 0x00 /* Get */, (byte)i });
-                if (fanLevel?.Length >= 2 && fanLevel[0] == 0)
-                {
-                    _controls.Add(fanLevel[1]);
-
-                    stringBuilder?.AppendLine("IPMI fan " + i + ": " + BitConverter.ToString(fanLevel).Replace("-", ""));
-                }
-            }
-        }
-
         if (Temperatures != null)
         {
             for (int i = 0; i < Math.Min(_temperatures.Count, Temperatures.Length); ++i)
@@ -233,12 +173,6 @@ internal class Ipmi : ISuperIO
         {
             for (int i = 0; i < Math.Min(_fans.Count, Fans.Length); ++i)
                 Fans[i] = _fans[i];
-        }
-
-        if (Controls != null)
-        {
-            for (int i = 0; i < Math.Min(_controls.Count, Controls.Length); ++i)
-                Controls[i] = _controls[i];
         }
     }
 
@@ -260,12 +194,6 @@ internal class Ipmi : ISuperIO
             yield return new Voltage(_voltageNames[i], i);
     }
 
-    public IEnumerable<Control> GetControls()
-    {
-        for (int i = 0; i < _controlNames.Count; i++)
-            yield return new Control(_controlNames[i], i);
-    }
-
     public static bool IsBmcPresent()
     {
         try
@@ -278,14 +206,6 @@ internal class Ipmi : ISuperIO
             return false;
         }
     }
-
-    public byte? ReadGpio(int index)
-    {
-        return null;
-    }
-
-    public void WriteGpio(int index, byte value)
-    { }
 
     private byte[] RunIPMICommand(byte command, byte networkFunction, byte[] requestData)
     {

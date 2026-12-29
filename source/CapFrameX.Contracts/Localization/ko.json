@@ -2030,6 +2030,70 @@
   // Korean replacements preserve units and technical abbreviations.
   "phrases": [
     {
+      "pattern": "\\(est\\.\\)",
+      "replacement": "(추정)"
+    },
+    {
+      "pattern": "\\bCPU Optional Fan\\b",
+      "replacement": "CPU 보조 팬"
+    },
+    {
+      "pattern": "\\bCPU Fan\\b",
+      "replacement": "CPU 팬"
+    },
+    {
+      "pattern": "\\bSystem Fan\\b",
+      "replacement": "시스템 팬"
+    },
+    {
+      "pattern": "\\bChassis Fan\\b",
+      "replacement": "섀시 팬"
+    },
+    {
+      "pattern": "\\bChipset Fan\\b",
+      "replacement": "칩셋 팬"
+    },
+    {
+      "pattern": "\\bPower Fan\\b",
+      "replacement": "파워 팬"
+    },
+    {
+      "pattern": "\\bWater Pump\\b",
+      "replacement": "워터 펌프"
+    },
+    {
+      "pattern": "\\bAIO Pump\\b",
+      "replacement": "AIO 펌프"
+    },
+    {
+      "pattern": "\\bWater In\\b",
+      "replacement": "냉각수 입구"
+    },
+    {
+      "pattern": "\\bWater Out\\b",
+      "replacement": "냉각수 출구"
+    },
+    {
+      "pattern": "\\bWater Flow\\b",
+      "replacement": "냉각수 유량"
+    },
+    {
+      "pattern": "\\bCMOS Battery\\b",
+      "replacement": "CMOS 배터리"
+    },
+    {
+      "pattern": "\\bCPU Socket\\b",
+      "replacement": "CPU 소켓"
+    },
+    {
+      "pattern": "\\bChipset\\b",
+      "replacement": "칩셋"
+    },
+    {
+      "pattern": "\\bMainboard\\b",
+      "replacement": "메인보드"
+    },
+    {
       "pattern": "\\bCPU PROCHOT Limit\\b",
       "replacement": "CPU PROCHOT 제한"
     },

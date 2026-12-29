@@ -1654,36 +1654,9 @@ namespace CapFrameX.ViewModel
 
         private void OnSortByEntryType()
         {
-            // Sort entries by OverlayEntryType
-            // 1. CX
-            // 2. GPU
-            // 3. CPU
-            // 4. RAM
-            // 5. HDD (Storage)
-            // 6. OnlineMetric
-            // 7. Undefined
-            var sortedEntries = OverlayEntries.OrderBy(entry =>
-            {
-                switch (entry.OverlayEntryType)
-                {
-                    case EOverlayEntryType.CX:
-                        return 1;
-                    case EOverlayEntryType.GPU:
-                        return 2;
-                    case EOverlayEntryType.CPU:
-                        return 3;
-                    case EOverlayEntryType.RAM:
-                        return 4;
-                    case EOverlayEntryType.HDD:
-                        return 5;
-                    case EOverlayEntryType.OnlineMetric:
-                        return 6;
-                    case EOverlayEntryType.Undefined:
-                        return 7;
-                    default:
-                        return 8;
-                }
-            }).ThenBy(entry => entry.SortKey, new SortKeyComparer()).ToList();
+            var sortedEntries = OverlayEntries
+                .OrderBy(entry => OverlayUtils.GetTypeSortOrder(entry.OverlayEntryType))
+                .ThenBy(entry => entry.SortKey, new SortKeyComparer()).ToList();
 
             // Update OverlayEntryProvider accordingly
             _overlayEntryProvider.SortOverlayEntriesByType();

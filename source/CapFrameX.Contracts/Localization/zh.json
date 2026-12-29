@@ -2030,6 +2030,70 @@
   // label starts in lower case, like the units "ms" and "min".
   "phrases": [
     {
+      "pattern": "\\(est\\.\\)",
+      "replacement": "(估计)"
+    },
+    {
+      "pattern": "\\bCPU Optional Fan\\b",
+      "replacement": "CPU 可选风扇"
+    },
+    {
+      "pattern": "\\bCPU Fan\\b",
+      "replacement": "CPU 风扇"
+    },
+    {
+      "pattern": "\\bSystem Fan\\b",
+      "replacement": "系统风扇"
+    },
+    {
+      "pattern": "\\bChassis Fan\\b",
+      "replacement": "机箱风扇"
+    },
+    {
+      "pattern": "\\bChipset Fan\\b",
+      "replacement": "芯片组风扇"
+    },
+    {
+      "pattern": "\\bPower Fan\\b",
+      "replacement": "电源风扇"
+    },
+    {
+      "pattern": "\\bWater Pump\\b",
+      "replacement": "水泵"
+    },
+    {
+      "pattern": "\\bAIO Pump\\b",
+      "replacement": "AIO 水泵"
+    },
+    {
+      "pattern": "\\bWater In\\b",
+      "replacement": "进水"
+    },
+    {
+      "pattern": "\\bWater Out\\b",
+      "replacement": "出水"
+    },
+    {
+      "pattern": "\\bWater Flow\\b",
+      "replacement": "水流量"
+    },
+    {
+      "pattern": "\\bCMOS Battery\\b",
+      "replacement": "CMOS 电池"
+    },
+    {
+      "pattern": "\\bCPU Socket\\b",
+      "replacement": "CPU 插座"
+    },
+    {
+      "pattern": "\\bChipset\\b",
+      "replacement": "芯片组"
+    },
+    {
+      "pattern": "\\bMainboard\\b",
+      "replacement": "主板"
+    },
+    {
       "pattern": "\\bCPU PROCHOT Limit\\b",
       "replacement": "CPU PROCHOT 限制"
     },

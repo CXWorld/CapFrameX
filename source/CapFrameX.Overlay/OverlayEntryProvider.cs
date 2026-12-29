@@ -556,28 +556,8 @@ namespace CapFrameX.Overlay
             lock (_overlayEntriesGate)
             {
                 var sortedEntries = _overlayEntries
-                    .OrderBy(entry =>
-                    {
-                        switch (entry.OverlayEntryType)
-                        {
-                            case EOverlayEntryType.CX:
-                                return 1;
-                            case EOverlayEntryType.GPU:
-                                return 2;
-                            case EOverlayEntryType.CPU:
-                                return 3;
-                            case EOverlayEntryType.RAM:
-                                return 4;
-                            case EOverlayEntryType.HDD:
-                                return 5;
-                            case EOverlayEntryType.OnlineMetric:
-                                return 6;
-                            case EOverlayEntryType.Undefined:
-                                return 7;
-                            default:
-                                return 8;
-                        }
-                    }).ThenBy(entry => entry.SortKey, new SortKeyComparer())
+                    .OrderBy(entry => OverlayUtils.GetTypeSortOrder(entry.OverlayEntryType))
+                    .ThenBy(entry => entry.SortKey, new SortKeyComparer())
                     .ToList();
 
                 _overlayEntries = CreateEntryCollection(sortedEntries);
@@ -737,7 +717,8 @@ namespace CapFrameX.Overlay
                 bool isSensorType = configEntry.OverlayEntryType == EOverlayEntryType.GPU
                     || configEntry.OverlayEntryType == EOverlayEntryType.CPU
                     || configEntry.OverlayEntryType == EOverlayEntryType.RAM
-                    || configEntry.OverlayEntryType == EOverlayEntryType.HDD;
+                    || configEntry.OverlayEntryType == EOverlayEntryType.HDD
+                    || configEntry.OverlayEntryType == EOverlayEntryType.Mainboard;
 
                 if (!isSensorType)
                 {
@@ -851,17 +832,20 @@ namespace CapFrameX.Overlay
             }
 
             // Phase 2: Add new sensors that weren't in the loaded config. Per-core CPU rows are placed
-            // next to their siblings; everything else goes after the last entry of the same type.
+            // next to their siblings; everything else goes after the last entry of the same type. The
+            // dictionary the sensors come from has no order, so the new ones are sorted first.
             // Per-core families the saved profile showed for every core ("all core clocks", "all
             // core loads"): after a CPU swap the section has to stay complete, so the cores the new
             // CPU adds are shown like their siblings instead of being parked hidden.
             var completeCoreFamilies = GetCompletelyShownCoreFamilies(overlayEntriesFromJson);
 
-            foreach (var sensorEntry in sensorOverlayEntryClones)
-            {
-                if (matchedSensorIds.Contains(sensorEntry.Identifier))
-                    continue;
+            var newSensorEntries = sensorOverlayEntryClones
+                .Where(entry => !matchedSensorIds.Contains(entry.Identifier))
+                .OrderBy(entry => entry.SortKey ?? string.Empty, AlphanumericComparer.Instance)
+                .ToList();
 
+            foreach (var sensorEntry in newSensorEntries)
+            {
                 hasChanges = true;
 
                 if (sensorEntry.OverlayEntryType == EOverlayEntryType.CPU
@@ -891,20 +875,8 @@ namespace CapFrameX.Overlay
                 // New sensor not present in saved config — add but don't show on overlay
                 sensorEntry.ShowOnOverlay = false;
 
-                int insertIndex = -1;
-                for (int i = configOverlayEntries.Count - 1; i >= 0; i--)
-                {
-                    if (configOverlayEntries[i].OverlayEntryType == sensorEntry.OverlayEntryType)
-                    {
-                        insertIndex = i + 1;
-                        break;
-                    }
-                }
-
-                if (insertIndex >= 0)
-                    configOverlayEntries.Insert(insertIndex, sensorEntry);
-                else
-                    configOverlayEntries.Add(sensorEntry);
+                configOverlayEntries.Insert(
+                    GetSensorInsertIndex(configOverlayEntries, sensorEntry.OverlayEntryType), sensorEntry);
 
                 _logger.LogDebug(
                     "New sensor '{identifier}' ('{description}') detected. Added to overlay config (hidden).",
@@ -973,6 +945,23 @@ namespace CapFrameX.Overlay
             HasHardwareChanged = hasChanges;
 
             return CreateEntryCollection(configOverlayEntries);
+        }
+
+        /// <summary>
+        /// The place of a new sensor in a saved profile: behind the last entry of its type. A type the
+        /// profile does not have yet, as the mainboard after an update, goes where a list sorted by type
+        /// has it. The entries of the profile keep their order.
+        /// </summary>
+        private static int GetSensorInsertIndex(List<IOverlayEntry> entries, EOverlayEntryType type)
+        {
+            for (int order = OverlayUtils.GetTypeSortOrder(type); order > 0; order--)
+            {
+                int index = entries.FindLastIndex(entry => OverlayUtils.GetTypeSortOrder(entry.OverlayEntryType) == order);
+                if (index >= 0)
+                    return index + 1;
+            }
+
+            return entries.Count;
         }
 
         /// <summary>
@@ -1485,28 +1474,8 @@ namespace CapFrameX.Overlay
             // Sensor data
             _overlayEntryCore.OverlayEntryDict.Values.ForEach(sensor => overlayEntries.TryAdd(sensor.Clone()));
             return await Task.FromResult(CreateEntryCollection(overlayEntries
-                .OrderBy(entry =>
-                {
-                    switch (entry.OverlayEntryType)
-                    {
-                        case EOverlayEntryType.CX:
-                            return 1;
-                        case EOverlayEntryType.GPU:
-                            return 2;
-                        case EOverlayEntryType.CPU:
-                            return 3;
-                        case EOverlayEntryType.RAM:
-                            return 4;
-                        case EOverlayEntryType.HDD:
-                            return 5;
-                        case EOverlayEntryType.OnlineMetric:
-                            return 6;
-                        case EOverlayEntryType.Undefined:
-                            return 7;
-                        default:
-                            return 8;
-                    }
-                }).ThenBy(entry => entry.SortKey, new SortKeyComparer())));
+                .OrderBy(entry => OverlayUtils.GetTypeSortOrder(entry.OverlayEntryType))
+                .ThenBy(entry => entry.SortKey, new SortKeyComparer())));
         }
 
         private void UpdateConfigGatedEntryState(string identifier, bool enabled)
@@ -1565,6 +1534,7 @@ namespace CapFrameX.Overlay
                     case EOverlayEntryType.CPU:
                     case EOverlayEntryType.RAM:
                     case EOverlayEntryType.HDD:
+                    case EOverlayEntryType.Mainboard:
                         entry.Value = GetSensorOverlayEntry(entry.Identifier)?.Value;
                         break;
                     case EOverlayEntryType.CX when entry.Identifier == "Framerate":
@@ -2108,7 +2078,8 @@ namespace CapFrameX.Overlay
                x.OverlayEntryType == EOverlayEntryType.GPU
                 || x.OverlayEntryType == EOverlayEntryType.CPU
                 || x.OverlayEntryType == EOverlayEntryType.RAM
-                || x.OverlayEntryType == EOverlayEntryType.HDD))
+                || x.OverlayEntryType == EOverlayEntryType.HDD
+                || x.OverlayEntryType == EOverlayEntryType.Mainboard))
             {
                 entry.IsNumeric = true;
             }

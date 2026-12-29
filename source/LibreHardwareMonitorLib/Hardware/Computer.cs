@@ -280,7 +280,7 @@ public class Computer : IComputer
             if (_open && value != _motherboardEnabled)
             {
                 if (value)
-                    Add(Detect("Motherboard", () => new MotherboardGroup(_smbios, _settings)));
+                    Add(Detect("Motherboard", () => new MotherboardGroup(_smbios, _settings, _sensorConfig)));
                 else
                     RemoveType<MotherboardGroup>();
             }
@@ -562,7 +562,7 @@ public class Computer : IComputer
     private void AddGroups()
     {
         if (_motherboardEnabled)
-            Add(Detect("Motherboard", () => new MotherboardGroup(_smbios, _settings)));
+            Add(Detect("Motherboard", () => new MotherboardGroup(_smbios, _settings, _sensorConfig)));
 
         if (_cpuEnabled)
         {

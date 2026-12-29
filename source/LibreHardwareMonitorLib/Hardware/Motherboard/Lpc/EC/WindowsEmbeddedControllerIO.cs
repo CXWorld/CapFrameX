@@ -6,7 +6,7 @@
 using System;
 using System.Diagnostics;
 using System.Threading;
-using LibreHardwareMonitor.PawnIo;
+using LibreHardwareMonitor.KernelDriver;
 
 namespace LibreHardwareMonitor.Hardware.Motherboard.Lpc.EC;
 
@@ -18,27 +18,34 @@ namespace LibreHardwareMonitor.Hardware.Motherboard.Lpc.EC;
 /// writing to the EC registers. For a safe approach ACPI/WMI methods have to be used, but those are
 /// different for each motherboard model.
 /// </remarks>
-public class WindowsEmbeddedControllerIO : IEmbeddedControllerIO
+internal class WindowsEmbeddedControllerIO : IEmbeddedControllerIO
 {
     private const int FailuresBeforeSkip = 20;
     private const int MaxRetries = 5;
 
     // implementation
-    private const int WaitSpins = 50;
+    private const int WaitSpins = SpinsBeforeSleep + 50;
+
+    // The controller answers within microseconds to a few milliseconds, while a sleep takes up to 15.6 ms and all other
+    // sensors wait for this one: ask again a few times before sleeping.
+    private const int SpinsBeforeSleep = 40;
+
+    private readonly ILpcAcpiEc _lpcAcpiEc;
+    private readonly bool _useBankSwitching;
+
     private bool _disposed;
 
     private int _waitReadFailures;
 
-    private readonly LpcAcpiEc _pawnModule;
-
-    /// <summary>
-    /// Initializes a new instance of the <see cref="WindowsEmbeddedControllerIO" /> class and takes
-    /// the ISA bus mutex.
-    /// </summary>
-    /// <exception cref="BusMutexLockingFailedException">The ISA bus mutex could not be acquired.</exception>
-    public WindowsEmbeddedControllerIO()
+    /// <param name="lpcAcpiEc">The driver module. It stays open.</param>
+    /// <param name="useBankSwitching">
+    /// <see langword="true" /> for ECs with register banks selected through register 0xFF (ASUS boards).
+    /// <see langword="false" /> for flat ECs: then nothing is ever written to the EC and only registers 0x00-0xFF can be read.
+    /// </param>
+    public WindowsEmbeddedControllerIO(ILpcAcpiEc lpcAcpiEc, bool useBankSwitching)
     {
-        _pawnModule = new LpcAcpiEc();
+        _lpcAcpiEc = lpcAcpiEc;
+        _useBankSwitching = useBankSwitching;
 
         if (!Mutexes.WaitEc(10))
         {
@@ -46,11 +53,25 @@ public class WindowsEmbeddedControllerIO : IEmbeddedControllerIO
         }
     }
 
-    /// <inheritdoc />
     public void Read(ushort[] registers, byte[] data)
     {
         Trace.Assert(registers.Length <= data.Length,
                      "data buffer length has to be greater or equal to the registers array length");
+
+        if (!_useBankSwitching)
+        {
+            for (int i = 0; i < registers.Length; i++)
+            {
+                if (registers[i] > 0xFF)
+                {
+                    throw new ArgumentOutOfRangeException(nameof(registers), "register banks are not supported by this EC");
+                }
+
+                data[i] = ReadByte((byte)registers[i]);
+            }
+
+            return;
+        }
 
         byte bank = 0;
         byte prevBank = SwitchBank(bank);
@@ -68,10 +89,20 @@ public class WindowsEmbeddedControllerIO : IEmbeddedControllerIO
             {
                 bank = SwitchBank(regBank);
             }
+
             data[i] = ReadByte(regIndex);
         }
 
         SwitchBank(prevBank);
+    }
+
+    public void Dispose()
+    {
+        if (!_disposed)
+        {
+            _disposed = true;
+            Mutexes.ReleaseEc();
+        }
     }
 
     private byte ReadByte(byte register)
@@ -82,17 +113,6 @@ public class WindowsEmbeddedControllerIO : IEmbeddedControllerIO
     private void WriteByte(byte register, byte value)
     {
         WriteLoop(register, value, WriteByteOp);
-    }
-
-    /// <inheritdoc />
-    public void Dispose()
-    {
-        if (!_disposed)
-        {
-            _disposed = true;
-            Mutexes.ReleaseEc();
-            _pawnModule.Close();
-        }
     }
 
     private byte SwitchBank(byte bank)
@@ -139,10 +159,18 @@ public class WindowsEmbeddedControllerIO : IEmbeddedControllerIO
                 return true;
             }
 
-            Thread.Sleep(1);
+            Pause(i);
         }
 
         return false;
+    }
+
+    private static void Pause(int attempt)
+    {
+        if (attempt < SpinsBeforeSleep)
+            Thread.SpinWait(200);
+        else
+            Thread.Sleep(1);
     }
 
     private bool WaitRead()
@@ -152,10 +180,31 @@ public class WindowsEmbeddedControllerIO : IEmbeddedControllerIO
             return true;
         }
 
-        if (WaitForStatus(Status.OutputBufferFull, true))
+        // Try OBF with reduced timeout
+        for (int i = 0; i < SpinsBeforeSleep + MaxRetries; i++)
         {
-            _waitReadFailures = 0;
-            return true;
+            byte status = ReadIOPort(Port.Command);
+            if ((status & (byte)Status.OutputBufferFull) != 0)
+            {
+                _waitReadFailures = 0;
+                return true;
+            }
+
+            Pause(i);
+        }
+
+        // ASUS workaround: Wait for IBF to clear instead of OBF
+        // Testing on Z170 Pro Gaming shows IBF clears in 1-3ms when data is ready
+        for (int i = 0; i < WaitSpins; i++)
+        {
+            byte status = ReadIOPort(Port.Command);
+            if ((status & (byte)Status.InputBufferFull) == 0)
+            {
+                _waitReadFailures = 0;
+                return true;
+            }
+
+            Pause(i);
         }
 
         _waitReadFailures++;
@@ -169,24 +218,58 @@ public class WindowsEmbeddedControllerIO : IEmbeddedControllerIO
 
     private byte ReadIOPort(Port port)
     {
-        return _pawnModule.ReadPort((byte)port);
+        return _lpcAcpiEc.ReadPort((byte)port);
     }
 
     private void WriteIOPort(Port port, byte datum)
     {
-        _pawnModule.WritePort((byte)port, datum);
+        _lpcAcpiEc.WritePort((byte)port, datum);
     }
 
-    /// <summary>
-    /// The exception that is thrown when the ISA bus mutex cannot be acquired.
-    /// </summary>
+    protected bool ReadByteOp(byte register, out byte value)
+    {
+        if (WaitWrite())
+        {
+            WriteIOPort(Port.Command, (byte)Command.Read);
+
+            if (WaitWrite())
+            {
+                WriteIOPort(Port.Data, register);
+
+                if (WaitWrite() && WaitRead())
+                {
+                    value = ReadIOPort(Port.Data);
+                    return true;
+                }
+            }
+        }
+
+        value = 0;
+        return false;
+    }
+
+    protected bool WriteByteOp(byte register, byte value)
+    {
+        if (WaitWrite())
+        {
+            WriteIOPort(Port.Command, (byte)Command.Write);
+            if (WaitWrite())
+            {
+                WriteIOPort(Port.Data, register);
+                if (WaitWrite())
+                {
+                    WriteIOPort(Port.Data, value);
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
     public class BusMutexLockingFailedException : EmbeddedController.IOException
     {
-        /// <summary>
-        /// Initializes a new instance of the <see cref="BusMutexLockingFailedException" /> class.
-        /// </summary>
-        public BusMutexLockingFailedException()
-            : base("could not lock ISA bus mutex")
+        public BusMutexLockingFailedException() : base("could not lock ISA bus mutex")
         { }
     }
 
@@ -219,61 +302,4 @@ public class WindowsEmbeddedControllerIO : IEmbeddedControllerIO
         SciEventPending = 0x20, // SCI_EVT
         SmiEventPending = 0x40 // SMI_EVT
     }
-
-    #region Read/Write ops
-
-    /// <summary>
-    /// Reads a single register of the embedded controller.
-    /// </summary>
-    /// <param name="register">The register to read.</param>
-    /// <param name="value">When this method returns, the value that was read.</param>
-    /// <returns><see langword="true" /> if the controller answered in time; otherwise, <see langword="false" />.</returns>
-    protected bool ReadByteOp(byte register, out byte value)
-    {
-        if (WaitWrite())
-        {
-            WriteIOPort(Port.Command, (byte)Command.Read);
-
-            if (WaitWrite())
-            {
-                WriteIOPort(Port.Data, register);
-
-                if (WaitWrite() && WaitRead())
-                {
-                    value = ReadIOPort(Port.Data);
-                    return true;
-                }
-            }
-        }
-
-        value = 0;
-        return false;
-    }
-
-    /// <summary>
-    /// Writes a single register of the embedded controller.
-    /// </summary>
-    /// <param name="register">The register to write.</param>
-    /// <param name="value">The value to write.</param>
-    /// <returns><see langword="true" /> if the controller accepted the write in time; otherwise, <see langword="false" />.</returns>
-    protected bool WriteByteOp(byte register, byte value)
-    {
-        if (WaitWrite())
-        {
-            WriteIOPort(Port.Command, (byte)Command.Write);
-            if (WaitWrite())
-            {
-                WriteIOPort(Port.Data, register);
-                if (WaitWrite())
-                {
-                    WriteIOPort(Port.Data, value);
-                    return true;
-                }
-            }
-        }
-
-        return false;
-    }
-
-    #endregion
 }

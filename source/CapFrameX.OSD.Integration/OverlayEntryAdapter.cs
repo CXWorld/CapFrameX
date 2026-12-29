@@ -67,7 +67,7 @@ namespace CapFrameX.OSD.Integration
                 // formats on, and it is reliable here because the display list has already been
                 // processed and its IsNumeric flags populated before publication.
                 // Refinement: also accept a genuinely boxed number when the flag is off, so numeric
-                // sensors the flag doesn't cover (Fan/Mainboard aren't in SetHardwareIsNumericState)
+                // sensors the flag doesn't cover (FanController isn't in SetHardwareIsNumericState)
                 // still format; but a text value that only looks numeric (driver "551.86") stays text
                 // because we do NOT string-parse unflagged values.
                 double dv = 0;

@@ -35,15 +35,21 @@ namespace CapFrameX.Monitoring.Contracts
         bool HasSelectedPmcLoggingSensors { get; }
 
         /// <summary>
-        /// Forces evaluation of every sensor regardless of the logging/overlay selection.
-        /// Set while a live-telemetry consumer without its own selection (the Info tab)
-        /// is visible; the flag also keeps the sensor snapshot stream running.
+        /// Whether somebody needs every sensor regardless of the logging/overlay selection. It
+        /// also keeps the sensor snapshot stream running.
         /// </summary>
-        bool EvaluateAllSensors { get; set; }
+        bool EvaluateAllSensors { get; }
+
+        /// <summary>
+        /// Whether a lease (<see cref="AcquireSensors"/>) names a hardware or PmcReader sensor. It
+        /// keeps the sensor snapshot stream running, also with the overlay switched off.
+        /// </summary>
+        bool HasLeasedSensors { get; }
 
         /// <summary>
         /// Keeps every sensor available for an independent live consumer until the returned
-        /// lease is disposed. Leases compose with each other and with EvaluateAllSensors.
+        /// lease is disposed. For a consumer that shows a few sensors only, take
+        /// <see cref="AcquireSensors"/>.
         /// </summary>
         IDisposable AcquireAllSensors();
 

@@ -169,6 +169,9 @@ namespace CapFrameX.Overlay
         public static string GetGroupName(ISensorEntry sensor)
         {
             var name = sensor.Name;
+            if (MapType(sensor.HardwareType) == EOverlayEntryType.Mainboard)
+                return GetMainboardGroupName(name);
+
             if (name.Contains("CPU Core #"))
             {
                 name = name.Replace("Core #", "").Trim();
@@ -260,6 +263,28 @@ namespace CapFrameX.Overlay
             return name;
         }
 
+        /// <summary>
+        /// The label of a mainboard sensor without the prefix of its name: "VRM", "CPU Fan", "+12V". Entries
+        /// with the same label share a row, so what the processor or the memory could have too keeps a
+        /// short prefix: "MB CPU", "MB System".
+        /// </summary>
+        private static string GetMainboardGroupName(string name)
+        {
+            const string prefix = "Mainboard ";
+            const string estimate = " (est.)";
+
+            if (name.EndsWith(estimate, StringComparison.Ordinal))
+                name = name.Substring(0, name.Length - estimate.Length);
+            if (!name.StartsWith(prefix, StringComparison.Ordinal))
+                return name;
+
+            name = name.Substring(prefix.Length);
+            bool isDistinct = name.Contains("Fan") || name.Contains("Pump") || name.StartsWith("VRM", StringComparison.Ordinal)
+                || name.StartsWith("Chipset", StringComparison.Ordinal) || name.StartsWith("T Sensor", StringComparison.Ordinal)
+                || name.StartsWith("Water", StringComparison.Ordinal) || name.StartsWith("+", StringComparison.Ordinal);
+            return isDistinct ? name : "MB " + name;
+        }
+
         private static bool IsCpuPerformanceLimit(ISensorEntry sensor)
         {
             return sensor.HardwareType == nameof(HardwareType.Cpu)
@@ -349,10 +374,9 @@ namespace CapFrameX.Overlay
             switch (hardwareType)
             {
                 case HardwareType.Motherboard:
-                    type = EOverlayEntryType.Mainboard;
-                    break;
                 case HardwareType.SuperIO:
-                    type = EOverlayEntryType.Undefined;
+                case HardwareType.EmbeddedController:
+                    type = EOverlayEntryType.Mainboard;
                     break;
                 case HardwareType.Cpu:
                     type = EOverlayEntryType.CPU;

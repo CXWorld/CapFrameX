@@ -108,6 +108,10 @@ namespace CapFrameX.Sensor
             Enum.TryParse(sensor.HardwareType, out HardwareType hardwareType);
             Enum.TryParse(sensor.SensorType, out SensorType sensorType);
 
+            // Nothing of the mainboard is read unless the user chooses it, whatever its name.
+            if (hardwareType is HardwareType.Motherboard or HardwareType.SuperIO or HardwareType.EmbeddedController)
+                return false;
+
             bool isDefault = false;
 
             switch (sensor.Name)

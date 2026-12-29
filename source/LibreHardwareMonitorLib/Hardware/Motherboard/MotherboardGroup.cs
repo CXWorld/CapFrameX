@@ -5,6 +5,7 @@
 // All Rights Reserved.
 
 using System.Collections.Generic;
+using CapFrameX.Monitoring.Contracts;
 
 namespace LibreHardwareMonitor.Hardware.Motherboard;
 
@@ -12,10 +13,10 @@ internal class MotherboardGroup : IGroup
 {
     private readonly Motherboard[] _motherboards;
 
-    public MotherboardGroup(SMBios smbios, ISettings settings)
+    public MotherboardGroup(SMBios smbios, ISettings settings, ISensorConfig sensorConfig)
     {
         _motherboards = new Motherboard[1];
-        _motherboards[0] = new Motherboard(smbios, settings);
+        _motherboards[0] = new Motherboard(smbios, settings, sensorConfig);
     }
 
     public IReadOnlyList<IHardware> Hardware => _motherboards;

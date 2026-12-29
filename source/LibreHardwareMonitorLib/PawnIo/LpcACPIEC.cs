@@ -1,10 +1,10 @@
-﻿#pragma warning disable CS1591 // file exempt from XML documentation
+﻿using LibreHardwareMonitor.KernelDriver;
 
 namespace LibreHardwareMonitor.PawnIo;
 
-public class LpcAcpiEc
+internal class LpcAcpiEc : ILpcAcpiEc
 {
-    private readonly PawnIo _pawnIO = PawnIo. LoadModuleFromResource(typeof(AmdFamily0F).Assembly, $"{nameof(LibreHardwareMonitor)}.Resources.PawnIo.LpcACPIEC.bin");
+    private readonly PawnIo _pawnIO = PawnIo.LoadModuleFromResource(typeof(AmdFamily0F).Assembly, $"{nameof(LibreHardwareMonitor)}.Resources.PawnIo.LpcACPIEC.bin");
 
     public byte ReadPort(byte port)
     {
@@ -23,4 +23,6 @@ public class LpcAcpiEc
     }
 
     public void Close() => _pawnIO.Close();
+
+    public void Dispose() => Close();
 }

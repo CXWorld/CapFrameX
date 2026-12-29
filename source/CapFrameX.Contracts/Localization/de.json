@@ -2033,6 +2033,66 @@
   // German compounds: a device prefix joins the noun with a hyphen ("GPU Core" -> "GPU-Kern").
   "phrases": [
     {
+      "pattern": "\\(est\\.\\)",
+      "replacement": "(geschätzt)"
+    },
+    {
+      "pattern": "\\bCPU Optional Fan\\b",
+      "replacement": "CPU-Lüfter (optional)"
+    },
+    {
+      "pattern": "\\bCPU Fan\\b",
+      "replacement": "CPU-Lüfter"
+    },
+    {
+      "pattern": "\\bSystem Fan\\b",
+      "replacement": "Systemlüfter"
+    },
+    {
+      "pattern": "\\bChassis Fan\\b",
+      "replacement": "Gehäuselüfter"
+    },
+    {
+      "pattern": "\\bChipset Fan\\b",
+      "replacement": "Chipsatzlüfter"
+    },
+    {
+      "pattern": "\\bPower Fan\\b",
+      "replacement": "Netzteillüfter"
+    },
+    {
+      "pattern": "\\bWater Pump\\b",
+      "replacement": "Wasserpumpe"
+    },
+    {
+      "pattern": "\\bAIO Pump\\b",
+      "replacement": "AIO-Pumpe"
+    },
+    {
+      "pattern": "\\bWater In\\b",
+      "replacement": "Wasser ein"
+    },
+    {
+      "pattern": "\\bWater Out\\b",
+      "replacement": "Wasser aus"
+    },
+    {
+      "pattern": "\\bWater Flow\\b",
+      "replacement": "Wasserdurchfluss"
+    },
+    {
+      "pattern": "\\bCMOS Battery\\b",
+      "replacement": "CMOS-Batterie"
+    },
+    {
+      "pattern": "\\bCPU Socket\\b",
+      "replacement": "CPU-Sockel"
+    },
+    {
+      "pattern": "\\bChipset\\b",
+      "replacement": "Chipsatz"
+    },
+    {
       "pattern": "\\bCPU PROCHOT Limit\\b",
       "replacement": "CPU-PROCHOT-Limit"
     },

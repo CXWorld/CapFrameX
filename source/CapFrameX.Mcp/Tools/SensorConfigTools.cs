@@ -22,7 +22,7 @@ namespace CapFrameX.Mcp.Tools
 
         [McpServerTool(Name = "cfx_get_logged_sensors", ReadOnly = true,
             Description = "Returns the live sensor logging configuration of the running CapFrameX instance: " +
-                "the catalog of all detected hardware sensors (CPU/GPU/RAM/HDD channels) and which of them are " +
+                "the catalog of all detected hardware sensors (CPU/GPU/RAM/HDD/mainboard channels) and which of them are " +
                 "currently flagged to be written into capture records, plus the sensor logging refresh period in ms. " +
                 "Use this to answer 'why is metric X missing from my record?' or 'what data will the next capture contain?'.")]
         public async Task<LoggedSensorsResult> GetLoggedSensors()

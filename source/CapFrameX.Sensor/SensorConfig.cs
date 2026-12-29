@@ -71,8 +71,10 @@ namespace CapFrameX.Sensor
         }
 
         public bool HasSelectedOverlaySensors
-            => Volatile.Read(ref _selectedOverlaySensorCount) > 0
-               || HasLease(identifiers => identifiers == null || identifiers.Any(IsHardwareSensorIdentifier));
+            => Volatile.Read(ref _selectedOverlaySensorCount) > 0 || HasLeasedSensors;
+
+        public bool HasLeasedSensors
+            => HasLease(identifiers => identifiers == null || identifiers.Any(IsHardwareSensorIdentifier));
 
         public bool HasSelectedPmcOverlaySensors
             => Volatile.Read(ref _selectedPmcOverlaySensorCount) > 0
@@ -81,8 +83,6 @@ namespace CapFrameX.Sensor
         public bool HasSelectedPmcLoggingSensors
             => Volatile.Read(ref _selectedPmcLoggingSensorCount) > 0;
 
-        // Written from the UI thread, read from the sensor update loop.
-        private volatile bool _evaluateAllSensors;
         private int _allSensorsLeaseCount;
         // The sensor leases, replaced as a whole under _sensorLeaseSync so the sensor update
         // loop reads them without a lock.
@@ -90,11 +90,8 @@ namespace CapFrameX.Sensor
         private volatile SensorLease[] _sensorLeases = Array.Empty<SensorLease>();
 
         public bool EvaluateAllSensors
-        {
-            get => _evaluateAllSensors || Volatile.Read(ref _allSensorsLeaseCount) > 0
-                   || HasLease(identifiers => identifiers == null);
-            set => _evaluateAllSensors = value;
-        }
+            => Volatile.Read(ref _allSensorsLeaseCount) > 0
+               || HasLease(identifiers => identifiers == null);
 
         public IDisposable AcquireAllSensors()
         {

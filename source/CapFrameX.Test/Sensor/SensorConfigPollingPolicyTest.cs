@@ -34,7 +34,7 @@ namespace CapFrameX.Test.Sensor
         }
 
         [TestMethod]
-        public void AllSensorLeasesComposeWithInfoVisibilityAndIgnoreClassicProfileReset()
+        public void AllSensorLeasesComposeAndIgnoreClassicProfileReset()
         {
             var config = new SensorConfig(_configurationDirectory);
             const string sensor = "/amdcpu/0/power/0";
@@ -42,8 +42,6 @@ namespace CapFrameX.Test.Sensor
             Assert.IsFalse(config.GetSensorEvaluate(sensor));
             var first = config.AcquireAllSensors();
             var second = config.AcquireAllSensors();
-            config.EvaluateAllSensors = true;
-            config.EvaluateAllSensors = false;
             Assert.IsTrue(config.EvaluateAllSensors);
             Assert.IsTrue(config.GetSensorEvaluate(sensor));
             config.ResetEvaluate();
@@ -52,9 +50,6 @@ namespace CapFrameX.Test.Sensor
             Assert.IsTrue(config.EvaluateAllSensors);
             second.Dispose();
             Assert.IsFalse(config.EvaluateAllSensors);
-            config.EvaluateAllSensors = true;
-            using (config.AcquireAllSensors()) { }
-            Assert.IsTrue(config.EvaluateAllSensors, "Releasing the editor must not stop a visible Info view.");
         }
 
         [TestMethod]
@@ -75,6 +70,7 @@ namespace CapFrameX.Test.Sensor
             Assert.IsFalse(config.GetSensorEvaluate(other), "A sensor the lease does not name stays off.");
             Assert.IsFalse(config.EvaluateAllSensors, "A narrow lease must not turn every sensor on.");
             Assert.IsTrue(config.HasSelectedOverlaySensors, "The leased hardware keeps the hardware poll running.");
+            Assert.IsTrue(config.HasLeasedSensors);
             Assert.IsFalse(config.HasSelectedPmcOverlaySensors);
             Assert.IsTrue(reads > 0, "The lease is read on every evaluation.");
 
@@ -91,6 +87,7 @@ namespace CapFrameX.Test.Sensor
 
             identifiers = new HashSet<string>();
             Assert.IsFalse(config.HasSelectedOverlaySensors, "An empty lease names no hardware.");
+            Assert.IsFalse(config.HasLeasedSensors);
             identifiers = new HashSet<string> { leased };
             config.ResetEvaluate();
             Assert.IsTrue(config.GetSensorEvaluate(leased), "A profile reset does not touch the lease.");
@@ -239,12 +236,24 @@ namespace CapFrameX.Test.Sensor
         {
             Assert.IsTrue(SensorService.SelectSensorPollTimerState(
                 overlayActive: false, remoteOverlayDemand: true, loggingActive: false,
-                useSensorLogging: false, websocketActive: false, evaluateAllSensors: false));
+                useSensorLogging: false, websocketActive: false, hasLeasedSensors: false, evaluateAllSensors: false));
 
             Assert.IsFalse(SensorService.SelectSensorPollTimerState(
                 overlayActive: false, remoteOverlayDemand: false, loggingActive: false,
-                useSensorLogging: true, websocketActive: false, evaluateAllSensors: false),
+                useSensorLogging: true, websocketActive: false, hasLeasedSensors: false, evaluateAllSensors: false),
                 "With the overlay off and no other consumer the timer must stay idle.");
+        }
+
+        [TestMethod]
+        public void LeasedSensors_ArePolledWithTheOverlaySwitchedOff()
+        {
+            Assert.IsTrue(SensorService.SelectSensorPollTimerState(
+                overlayActive: false, remoteOverlayDemand: false, loggingActive: false,
+                useSensorLogging: true, websocketActive: false, hasLeasedSensors: true, evaluateAllSensors: false));
+            Assert.IsTrue(SensorService.SelectHardwarePollingState(
+                overlayActive: false, remoteOverlayDemand: false, hasSelectedOverlaySensors: false, loggingActive: false,
+                useSensorLogging: true, websocketActive: false, hasLeasedSensors: true, evaluateAllSensors: false),
+                "The Info tab shows live values without an overlay.");
         }
 
         [TestMethod]
@@ -327,6 +336,7 @@ namespace CapFrameX.Test.Sensor
                 loggingActive: false,
                 useSensorLogging: true,
                 websocketActive: false,
+                hasLeasedSensors: false,
                 evaluateAllSensors: false);
         }
 

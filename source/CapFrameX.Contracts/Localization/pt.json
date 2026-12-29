@@ -2033,6 +2033,50 @@
   // Portuguese puts the device after the noun: "GPU Core" -> "Núcleo GPU".
   "phrases": [
     {
+      "pattern": "\\bCPU Optional Fan\\b",
+      "replacement": "ventoinha opcional da CPU"
+    },
+    {
+      "pattern": "\\bCPU Fan\\b",
+      "replacement": "ventoinha da CPU"
+    },
+    {
+      "pattern": "\\bChipset Fan\\b",
+      "replacement": "ventoinha do chipset"
+    },
+    {
+      "pattern": "\\bWater Pump\\b",
+      "replacement": "bomba de água"
+    },
+    {
+      "pattern": "\\bAIO Pump\\b",
+      "replacement": "bomba do AIO"
+    },
+    {
+      "pattern": "\\bWater In\\b",
+      "replacement": "entrada de água"
+    },
+    {
+      "pattern": "\\bWater Out\\b",
+      "replacement": "saída de água"
+    },
+    {
+      "pattern": "\\bWater Flow\\b",
+      "replacement": "fluxo de água"
+    },
+    {
+      "pattern": "\\bCMOS Battery\\b",
+      "replacement": "bateria CMOS"
+    },
+    {
+      "pattern": "\\bCPU Socket\\b",
+      "replacement": "soquete da CPU"
+    },
+    {
+      "pattern": "\\bMainboard\\b",
+      "replacement": "placa-mãe"
+    },
+    {
       "pattern": "\\bGPU Memory Temperature Spread\\b",
       "replacement": "variação de temperatura memória GPU"
     },

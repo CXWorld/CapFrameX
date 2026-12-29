@@ -209,6 +209,8 @@ Compare captures using bar charts, time series, distributions, and variance view
 
 Choose which available CPU, GPU, memory, and storage sensors to record. Version 1.9.0 adds GPU memory allocation telemetry, NVIDIA memory temperature and estimated bandwidth readings, and AMD Anti-Lag integration on supported hardware.
 
+Version 1.9.4 adds the sensors of the mainboard as a trial: temperatures (board, VRM, chipset, external probes), fan speeds and voltages, as far as the board is known. None of them is selected by default, and the mainboard is only read while you show or record one of them. Names ending with "(est.)" are estimates from similar boards. CapFrameX has no fan control.
+
 ![CapFrameX 1.9.0 sensor selection](images/1.9.0/sensor.png)
 
 # Report

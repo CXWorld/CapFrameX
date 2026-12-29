@@ -19,8 +19,8 @@ release **0.2.12** (2026-11-17), byte for byte; only `IntelMSR.bin` differs from
 download the release's `release_<x>.zip`, compare its SHA-256 with the digest GitHub lists, replace the
 `.bin` files and record the release here. CapFrameX loads AMDFamily0F/10/17, IntelMCHBAR, IntelMSR,
 IntelOOBMSM, Nvidia, RyzenSMU, the four SMBus modules of the DIMMs (`PawnIoMemoryModuleSet`: I801,
-PIIX4, NCT6793, IntelSkylakeIMC) and, with the motherboard group (off in CapFrameX), LpcIO and
-LpcACPIEC; the others are embedded but never loaded.
+PIIX4, NCT6793, IntelSkylakeIMC) and, for the mainboard, LpcIO (always), LpcACPIEC (boards with a known
+embedded controller) and LpcCrOSEC (Framework laptops); the others are embedded but never loaded.
 
 `PawnIo.Execute`, and so `IntelMsr.ReadMsr`, returns zeros and no error when the module is not loaded
 (no administrator rights) or refuses a call (an MSR off its allow-list, a #GP). Where 0 is a valid

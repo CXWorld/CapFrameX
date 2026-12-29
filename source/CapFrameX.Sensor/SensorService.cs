@@ -45,6 +45,11 @@ namespace CapFrameX.Sensor
         private volatile bool _isLoggingActive = false;
         private volatile bool _isServiceAlive = true;
 
+        // The sensors of the mainboard (Super I/O chip, embedded controller). Set to false to leave them out
+        // completely: then no chip is looked for, and the sensors disappear from the overlay, the sensor
+        // tab and the tile designer.
+        internal static readonly bool AreMainboardSensorsEnabled = true;
+
         // Upper bound for the LibreHardwareMonitor computer teardown at shutdown. Vendor GPU
         // libraries (AMD ADLX, Intel IGCL) can deadlock in their COM teardown on some systems;
         // if Computer.Close() overruns this, we abandon it so the application still exits.
@@ -197,6 +202,9 @@ namespace CapFrameX.Sensor
                 case EOverlayEntryType.HDD:
                     prefix = "Storage";
                     break;
+                case EOverlayEntryType.Mainboard:
+                    prefix = "Mainboard";
+                    break;
                 default:
                     return string.Empty;
             }
@@ -212,6 +220,8 @@ namespace CapFrameX.Sensor
                     return $"{prefix} Power";
                 case "temperature":
                     return $"{prefix} Temperature";
+                case "fan" when entryType == EOverlayEntryType.Mainboard:
+                    return $"{prefix} Fan";
                 case "voltage":
                     return $"{prefix} Voltage";
                 case "throughput":
@@ -239,6 +249,7 @@ namespace CapFrameX.Sensor
                     _computer.IsGpuEnabled = true;
                     _computer.IsMemoryEnabled = true;
                     _computer.IsStorageEnabled = true;
+                    _computer.IsMotherboardEnabled = AreMainboardSensorsEnabled;
 
                     // Closes the "Hardware detection: ..." lines of the steps: a log that ends with
                     // one of them was cut off by a crash in that step.
@@ -466,6 +477,7 @@ namespace CapFrameX.Sensor
                 _isLoggingActive,
                 UseSensorLogging,
                 IsSensorWebsocketActive(),
+                _sensorConfig.HasLeasedSensors,
                 _sensorConfig.EvaluateAllSensors);
         }
 
@@ -478,6 +490,7 @@ namespace CapFrameX.Sensor
                 _isLoggingActive,
                 UseSensorLogging,
                 IsSensorWebsocketActive(),
+                _sensorConfig.HasLeasedSensors,
                 _sensorConfig.EvaluateAllSensors);
         }
 
@@ -499,19 +512,21 @@ namespace CapFrameX.Sensor
 
         // The overlay entries, including the selected overlay sensors, have two consumers: the
         // active overlay and remote API clients (IRemoteOverlayDemand), which read them with the
-        // overlay switched off.
+        // overlay switched off. A lease counts on its own: its holder releases it while it shows nothing.
         internal static bool SelectSensorPollTimerState(
             bool overlayActive,
             bool remoteOverlayDemand,
             bool loggingActive,
             bool useSensorLogging,
             bool websocketActive,
+            bool hasLeasedSensors,
             bool evaluateAllSensors)
         {
             return overlayActive
                 || remoteOverlayDemand
                 || (loggingActive && useSensorLogging)
                 || websocketActive
+                || hasLeasedSensors
                 || evaluateAllSensors;
         }
 
@@ -522,11 +537,13 @@ namespace CapFrameX.Sensor
             bool loggingActive,
             bool useSensorLogging,
             bool websocketActive,
+            bool hasLeasedSensors,
             bool evaluateAllSensors)
         {
             return ((overlayActive || remoteOverlayDemand) && hasSelectedOverlaySensors)
                 || (loggingActive && useSensorLogging)
                 || websocketActive
+                || hasLeasedSensors
                 || evaluateAllSensors;
         }
 

@@ -101,7 +101,7 @@ namespace CapFrameX.Mcp.Tools
                 "Filter with search; all terms must match.")]
         public async Task<JObject> ListTileSources(
             [Description("Space-separated terms matched against key, name, category, subcategory, device, unit and semanticKey, e.g. \"gpu temp\".")] string search = null,
-            [Description("Only this category, e.g. Performance, Graphics, Processor, Memory, System, Power, Capture.")] string category = null,
+            [Description("Only this category, e.g. Performance, Graphics, Processor, Memory, Storage, Mainboard, System, Power, Capture.")] string category = null,
             [Description("Include readings that currently report no value.")] bool includeUnavailable = false,
             [Description("Include sensor families for group tiles.")] bool includeGroups = true,
             [Description("Maximum number of readings returned, 1..1000.")] int limit = 300)

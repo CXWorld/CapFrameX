@@ -318,7 +318,8 @@ namespace CapFrameX.OSD.Integration
             => hardwareType?.StartsWith("Gpu", StringComparison.Ordinal) == true ? "Graphics"
                 : hardwareType == "Cpu" ? "Processor" : hardwareType == "Memory" ? "Memory"
                 : hardwareType == "Storage" ? "Storage" : hardwareType == "Network" ? "Network"
-                : hardwareType == "Battery" ? "Power" : "System";
+                : hardwareType == "Battery" ? "Power"
+                : hardwareType is "Motherboard" or "SuperIO" or "EmbeddedController" ? "Mainboard" : "System";
 
         private static string SensorCategory(string sensorType)
             => sensorType switch

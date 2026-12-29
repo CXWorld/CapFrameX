@@ -1,4 +1,4 @@
-// This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0.
+﻿// This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0.
 // If a copy of the MPL was not distributed with this file, You can obtain one at http://mozilla.org/MPL/2.0/.
 // Copyright (C) LibreHardwareMonitor and Contributors.
 // Partial Copyright (C) Michael Möller <mmoeller@openhardwaremonitor.org> and Contributors.
@@ -8,6 +8,7 @@ using System;
 using System.Globalization;
 using System.Linq;
 using System.Text;
+using LibreHardwareMonitor.KernelDriver;
 
 // ReSharper disable once InconsistentNaming
 
@@ -15,38 +16,33 @@ namespace LibreHardwareMonitor.Hardware.Motherboard.Lpc;
 
 internal class IT87XX : ISuperIO
 {
-    private const int MaxFanHeaders = 6;
     private readonly ushort _address;
-    private readonly ushort _addressReg;
     private readonly int _bankCount;
-    private readonly ushort _dataReg;
     private readonly bool[] _fansDisabled = Array.Empty<bool>();
     private readonly ushort _gpioAddress;
-    private readonly int _gpioCount;
     private readonly bool _has16BitFanCounter;
-    private readonly bool _hasExtReg;
     private readonly bool _hasAlt6thFanReg;
-    private readonly bool[] _initialFanOutputModeEnabled = new bool[3]; // Initial Fan Controller Main Control Register value. 
-    private readonly byte[] _initialFanPwmControl = new byte[MaxFanHeaders]; // This will also store the 2nd control register value.
-    private readonly byte[] _initialFanPwmControlExt = new byte[MaxFanHeaders];
-    private readonly bool[] _restoreDefaultFanPwmControlRequired = new bool[MaxFanHeaders];
+    private readonly bool _hasVoltageLowBits; // Voltages have 10 bits: 8 in bank 0 and 2 in bank 2.
+    private readonly LpcPort _port;
+    private readonly ISuperIoRegister _register;
+    private readonly bool _requiresBankSelect; // Fix #780 Set to true for those chips that need a SelectBank(0) to fix dodgy temps and fan speeds
     private readonly byte _version;
     private readonly float _voltageGain;
-    private IGigabyteController _gigabyteController;
-    private readonly LpcPort _port;
-    private readonly bool _requiresBankSelect;  // Fix #780 Set to true for those chips that need a SelectBank(0) to fix dodgy temps and fan speeds
 
-    private bool SupportsMultipleBanks => _bankCount > 1;
-
-    public IT87XX(LpcPort port, Chip chip, ushort address, ushort gpioAddress, byte version, Motherboard motherboard, IGigabyteController gigabyteController)
+    public IT87XX
+    (
+        LpcPort port,
+        Chip chip,
+        ushort address,
+        ushort gpioAddress,
+        byte version,
+        ISuperIoRegister register)
     {
         _port = port;
+        _register = register;
         _address = address;
         _version = version;
-        _addressReg = (ushort)(address + ADDRESS_REGISTER_OFFSET);
-        _dataReg = (ushort)(address + DATA_REGISTER_OFFSET);
         _gpioAddress = gpioAddress;
-        _gigabyteController = gigabyteController;
         _requiresBankSelect = false;
 
         Chip = chip;
@@ -74,36 +70,13 @@ internal class IT87XX : ISuperIO
         if (!valid || ((configuration & 0x10) == 0 && chip != Chip.IT8655E && chip != Chip.IT8665E))
             return;
 
-        FAN_PWM_CTRL_REG = chip switch
-        {
-            Chip.IT8665E or Chip.IT8625E => new byte[] { 0x15, 0x16, 0x17, 0x1e, 0x1f, 0x92 },
-            Chip.IT8792E => new byte[] { 0x15, 0x16, 0x17 },
-            Chip.IT8696E when motherboard.Model == Model.X870_AORUS_ELITE_WIFI7 => new byte[] { 0, 0, 0, 0, 0, 0 },
-            _ => new byte[] { 0x15, 0x16, 0x17, 0x7f, 0xa7, 0xaf }
-        };
-
         _bankCount = chip switch
         {
-            Chip.IT8689E => 4,
+            Chip.IT8689E or Chip.IT8696E => 4,
             _ => 1
         };
 
-        _hasExtReg = chip is Chip.IT8721F or
-            Chip.IT8728F or
-            Chip.IT8665E or
-            Chip.IT8686E or
-            Chip.IT8688E or
-            Chip.IT8689E or
-            Chip.IT87952E or
-            Chip.IT8628E or
-            Chip.IT8625E or
-            Chip.IT8620E or
-            Chip.IT8613E or
-            Chip.IT8792E or
-            Chip.IT8655E or
-            Chip.IT8631E or
-            Chip.IT8638E or
-            Chip.IT8696E;
+        _hasVoltageLowBits = chip is Chip.IT8689E or Chip.IT8696E;
 
         _hasAlt6thFanReg = chip is Chip.IT8665E or Chip.IT8625E;
 
@@ -113,84 +86,74 @@ internal class IT87XX : ISuperIO
                 Voltages = new float?[10];
                 Temperatures = new float?[4];
                 Fans = new float?[5];
-                Controls = new float?[4];
                 break;
 
             case Chip.IT8625E:
                 Voltages = new float?[7];
                 Temperatures = new float?[3];
                 Fans = new float?[6];
-                Controls = new float?[6];
                 break;
             case Chip.IT8628E:
                 Voltages = new float?[10];
                 Temperatures = new float?[6];
                 Fans = new float?[6];
-                Controls = new float?[6];
                 break;
 
             case Chip.IT8631E:
                 Voltages = new float?[9];
                 Temperatures = new float?[2];
                 Fans = new float?[2];
-                Controls = new float?[2];
                 break;
 
             case Chip.IT8638E:
                 Voltages = new float?[9];
                 Temperatures = new float?[2];
                 Fans = new float?[2];
-                Controls = new float?[2];
                 break;
 
             case Chip.IT8665E:
                 Voltages = new float?[9];
                 Temperatures = new float?[6];
                 Fans = new float?[6];
-                Controls = new float?[6];
                 _requiresBankSelect = true;
                 break;
 
             case Chip.IT8686E:
                 Voltages = new float?[10];
-                Temperatures = new float?[6];
+                Temperatures = new float?[7];
                 Fans = new float?[6];
-                Controls = new float?[5];
                 break;
 
             case Chip.IT8688E:
                 Voltages = new float?[11];
                 Temperatures = new float?[6];
                 Fans = new float?[6];
-                Controls = new float?[5];
                 break;
 
             case Chip.IT8689E:
                 Voltages = new float?[10];
                 Temperatures = new float?[6];
                 Fans = new float?[6];
-                Controls = new float?[6];
+                _requiresBankSelect = true;
                 break;
 
             case Chip.IT8696E:
                 Voltages = new float?[10];
                 Temperatures = new float?[6];
                 Fans = new float?[6];
-                Controls = new float?[6];
+                _requiresBankSelect = true;
                 break;
 
             case Chip.IT87952E:
                 Voltages = new float?[9];
                 Temperatures = new float?[3];
                 Fans = new float?[3];
-                Controls = new float?[3];
                 break;
 
             case Chip.IT8655E:
                 Voltages = new float?[9];
                 Temperatures = new float?[6];
                 Fans = new float?[3];
-                Controls = new float?[3];
                 _requiresBankSelect = true;
                 break;
 
@@ -198,28 +161,24 @@ internal class IT87XX : ISuperIO
                 Voltages = new float?[9];
                 Temperatures = new float?[3];
                 Fans = new float?[3];
-                Controls = new float?[3];
                 break;
 
             case Chip.IT8705F:
                 Voltages = new float?[9];
                 Temperatures = new float?[3];
                 Fans = new float?[3];
-                Controls = new float?[3];
                 break;
 
             case Chip.IT8620E:
                 Voltages = new float?[9];
                 Temperatures = new float?[3];
                 Fans = new float?[5];
-                Controls = new float?[5];
                 break;
 
             default:
                 Voltages = new float?[9];
                 Temperatures = new float?[3];
                 Fans = new float?[5];
-                Controls = new float?[3];
                 break;
         }
 
@@ -264,85 +223,15 @@ internal class IT87XX : ISuperIO
                     _fansDisabled[5] = (modes & (1 << 2)) == 0;
             }
         }
-
-        // Set the number of GPIO sets
-        _gpioCount = chip switch
-        {
-            Chip.IT8712F or Chip.IT8716F or Chip.IT8718F or Chip.IT8726F => 5,
-            Chip.IT8720F or Chip.IT8721F => 8,
-            _ => 0
-        };
     }
 
     public Chip Chip { get; }
-
-    public float?[] Controls { get; } = Array.Empty<float?>();
 
     public float?[] Fans { get; } = Array.Empty<float?>();
 
     public float?[] Temperatures { get; } = Array.Empty<float?>();
 
     public float?[] Voltages { get; } = Array.Empty<float?>();
-
-    public byte? ReadGpio(int index)
-    {
-        if (index >= _gpioCount)
-            return null;
-
-        return _port.ReadIoPort((ushort)(_gpioAddress + index));
-    }
-
-    public void WriteGpio(int index, byte value)
-    {
-        if (index >= _gpioCount)
-            return;
-
-        _port.WriteIoPort((ushort)(_gpioAddress + index), value);
-    }
-
-    public void SetControl(int index, byte? value)
-    {
-        if (index < 0 || index >= Controls.Length)
-            throw new ArgumentOutOfRangeException(nameof(index));
-
-        if (!Mutexes.WaitIsaBus(10))
-            return;
-
-        if (value.HasValue)
-        {
-            SaveDefaultFanPwmControl(index);
-
-            // Disable the controller when setting values to prevent it from overriding them
-            if (_gigabyteController != null)
-                _gigabyteController.Enable(false);
-
-            if (index < 3 && !_initialFanOutputModeEnabled[index])
-                WriteByte(FAN_MAIN_CTRL_REG, (byte)(ReadByte(FAN_MAIN_CTRL_REG, out _) | (1 << index)));
-
-            if (_hasExtReg)
-            {
-                if (Chip == Chip.IT8689E)
-                {
-                    WriteByte(FAN_PWM_CTRL_REG[index], 0x7F);
-                }
-                else
-                {
-                    WriteByte(FAN_PWM_CTRL_REG[index], (byte)(_initialFanPwmControl[index] & 0x7F));
-                }
-                WriteByte(FAN_PWM_CTRL_EXT_REG[index], value.Value);
-            }
-            else
-            {
-                WriteByte(FAN_PWM_CTRL_REG[index], (byte)(value.Value >> 1));
-            }
-        }
-        else
-        {
-            RestoreDefaultFanPwmControl(index);
-        }
-
-        Mutexes.ReleaseIsaBus();
-    }
 
     public string GetReport()
     {
@@ -373,6 +262,7 @@ internal class IT87XX : ISuperIO
             {
                 SelectBank(b);
             }
+
             r.AppendLine($"Environment Controller Registers Bank {b}");
             r.AppendLine();
             r.AppendLine("      00 01 02 03 04 05 06 07 08 09 0A 0B 0C 0D 0E 0F");
@@ -401,52 +291,38 @@ internal class IT87XX : ISuperIO
         }
 
         r.AppendLine();
-
-        r.AppendLine("GPIO Registers");
-        r.AppendLine();
-        for (int i = 0; i < _gpioCount; i++)
-        {
-            r.Append(" ");
-            r.Append(ReadGpio(i)?.ToString("X2", CultureInfo.InvariantCulture));
-        }
-
-        r.AppendLine();
-        r.AppendLine();
         Mutexes.ReleaseIsaBus();
         return r.ToString();
     }
 
-    /// <summary>
-    /// Selects another bank. Memory from 0x10-0xAF swaps to data from new bank.
-    /// Beware to select the default bank 0 after changing.
-    /// Bank selection is reset after power cycle.
-    /// </summary>
-    /// <param name="bankIndex">New bank index. Can be a value of 0-3.</param>
-    private void SelectBank(byte bankIndex)
-    {
-        if (bankIndex >= _bankCount)
-            return; // current chip does not support that many banks
-
-        // hard cap SelectBank to 2 bit values. If we ever have chips with more bank bits rewrite this method.
-        bankIndex &= 0x3;
-
-        byte value = ReadByte(BANK_REGISTER, out bool valid);
-        if (valid)
-        {
-            value &= 0x9F;
-            value |= (byte)(bankIndex << 5);
-            WriteByte(BANK_REGISTER, value);
-        }
-    }
-
-    public void Update()
+    /// <inheritdoc />
+    public void Update(SuperIoReadings readings)
     {
         if (!Mutexes.WaitIsaBus(10))
             return;
 
         // Is this needed on every update?  Yes, until a way to detect resume from sleep/hibernation is added, as that invalidates the bank select.
-        if (_requiresBankSelect)
-            SelectBank(0);
+        if (_requiresBankSelect && !SelectBank(0))
+        {
+            Mutexes.ReleaseIsaBus();
+            return;
+        }
+
+        if (readings.HasFlag(SuperIoReadings.Voltages))
+            UpdateVoltages();
+
+        if (readings.HasFlag(SuperIoReadings.Temperatures))
+            UpdateTemperatures();
+
+        if (readings.HasFlag(SuperIoReadings.Fans))
+            UpdateFans();
+
+        Mutexes.ReleaseIsaBus();
+    }
+
+    private void UpdateVoltages()
+    {
+        int voltageLowBits = _hasVoltageLowBits ? ReadVoltageLowBits() : 0;
 
         for (int i = 0; i < Voltages.Length; i++)
         {
@@ -455,12 +331,19 @@ internal class IT87XX : ISuperIO
             if (!valid)
                 continue;
 
+            // Voltages 0-6 and 8 have two more bits, worth a quarter of a step each.
+            if (i is < 7 or 8)
+                value += _voltageGain / 4 * ((voltageLowBits >> (2 * Math.Min(i, 7))) & 0x3);
+
             if (value > 0)
                 Voltages[i] = value;
             else
                 Voltages[i] = null;
         }
+    }
 
+    private void UpdateTemperatures()
+    {
         for (int i = 0; i < Temperatures.Length; i++)
         {
             sbyte value = (sbyte)ReadByte((byte)(TEMPERATURE_BASE_REG + i), out bool valid);
@@ -472,7 +355,10 @@ internal class IT87XX : ISuperIO
             else
                 Temperatures[i] = null;
         }
+    }
 
+    private void UpdateFans()
+    {
         if (_has16BitFanCounter)
         {
             for (int i = 0; i < Fans.Length; i++)
@@ -518,106 +404,78 @@ internal class IT87XX : ISuperIO
                     Fans[i] = null;
             }
         }
-
-        for (int i = 0; i < Controls.Length; i++)
-        {
-            byte value = ReadByte(FAN_PWM_CTRL_REG[i], out bool valid);
-            if (!valid)
-                continue;
-
-            if ((value & 0x80) > 0)
-            {
-                // Automatic operation (value can't be read).
-                Controls[i] = null;
-            }
-            else
-            {
-                // Software operation.
-                if (_hasExtReg)
-                {
-                    value = ReadByte(FAN_PWM_CTRL_EXT_REG[i], out valid);
-                    if (valid)
-                        Controls[i] = (float)Math.Round(value * 100.0f / 0xFF);
-                }
-                else
-                {
-                    Controls[i] = (float)Math.Round((value & 0x7F) * 100.0f / 0x7F);
-                }
-            }
-        }
-
-        Mutexes.ReleaseIsaBus();
     }
 
-    public void Close() => _port.Close();
+    public void Close()
+    {
+        _register.Close();
+        _port.Close();
+    }
+
+    /// <inheritdoc />
+    public SuperIoSource GetTemperatureSource(int index) => SuperIoSource.Unknown;
+
+    private bool SupportsMultipleBanks => _bankCount > 1;
+
+    /// <summary>
+    /// Selects another bank. Memory from 0x10-0xAF swaps to data from new bank.
+    /// Beware to select the default bank 0 after changing.
+    /// Bank selection is reset after power cycle.
+    /// </summary>
+    /// <param name="bankIndex">New bank index. Can be a value of 0-3.</param>
+    private bool SelectBank(byte bankIndex)
+    {
+        if (bankIndex >= _bankCount)
+            return false;
+
+        // hard cap SelectBank to 2 bit values. If we ever have chips with more bank bits rewrite this method.
+        bankIndex &= 0x3;
+
+        byte value = ReadByte(BANK_REGISTER, out bool valid);
+        if (!valid)
+            return false;
+
+        value &= 0x9F;
+        value |= (byte)(bankIndex << 5);
+        WriteByte(BANK_REGISTER, value);
+
+        return true;
+    }
+
+    /// <summary>
+    /// Reads the two lowest bits of voltages 0-6 and 8 from bank 2 and selects bank 0 again.
+    /// </summary>
+    /// <returns>Two bits per voltage, voltage 0 lowest. 0 if they can't be read.</returns>
+    private int ReadVoltageLowBits()
+    {
+        if (!SelectBank(2))
+            return 0;
+
+        byte low = ReadByte(VOLTAGE_LOW_BITS_REG, out bool lowValid);
+        byte high = ReadByte(VOLTAGE_LOW_BITS_REG + 1, out bool highValid);
+
+        // Everything else needs bank 0.
+        for (int i = 0; i < 5 && !SelectBank(0); i++)
+        { }
+
+        return lowValid && highValid ? low | (high << 8) : 0;
+    }
 
     private byte ReadByte(byte register, out bool valid)
     {
-        _port.WriteIoPort(_addressReg, register);
-        byte value = _port.ReadIoPort(_dataReg);
-        valid = register == _port.ReadIoPort(_addressReg) || Chip == Chip.IT8688E;
-        // IT8688E doesn't return the value we wrote to
-        // addressReg when we read it back.
-
+        valid = _register.TryReadRegister(register, out byte value);
         return value;
     }
 
     private void WriteByte(byte register, byte value)
     {
-        _port.WriteIoPort(_addressReg, register);
-        _port.WriteIoPort(_dataReg, value);
-        _port.ReadIoPort(_addressReg);
-    }
-
-    private void SaveDefaultFanPwmControl(int index)
-    {
-        if (!_restoreDefaultFanPwmControlRequired[index])
-        {
-            _initialFanPwmControl[index] = ReadByte(FAN_PWM_CTRL_REG[index], out bool _);
-
-            if (index < 3)
-                _initialFanOutputModeEnabled[index] = ReadByte(FAN_MAIN_CTRL_REG, out bool _) != 0; // Save default control reg value.
-
-            if (_hasExtReg)
-                _initialFanPwmControlExt[index] = ReadByte(FAN_PWM_CTRL_EXT_REG[index], out _);
-        }
-
-        _restoreDefaultFanPwmControlRequired[index] = true;
-    }
-
-    private void RestoreDefaultFanPwmControl(int index)
-    {
-        if (_restoreDefaultFanPwmControlRequired[index])
-        {
-            WriteByte(FAN_PWM_CTRL_REG[index], _initialFanPwmControl[index]);
-
-            if (index < 3)
-            {
-                byte value = ReadByte(FAN_MAIN_CTRL_REG, out _);
-
-                bool isEnabled = (value & (1 << index)) != 0;
-                if (isEnabled != _initialFanOutputModeEnabled[index])
-                    WriteByte(FAN_MAIN_CTRL_REG, (byte)(value ^ (1 << index)));
-            }
-
-            if (_hasExtReg)
-                WriteByte(FAN_PWM_CTRL_EXT_REG[index], _initialFanPwmControlExt[index]);
-
-            _restoreDefaultFanPwmControlRequired[index] = false;
-
-            // restore the GB controller when all fans become restored
-            if (_gigabyteController != null && _restoreDefaultFanPwmControlRequired.All(e => e == false))
-                _gigabyteController.Restore();
-        }
+        _register.WriteRegister(register, value);
     }
 
     // ReSharper disable InconsistentNaming
 #pragma warning disable IDE1006 // Naming Styles
 
-    private const byte ADDRESS_REGISTER_OFFSET = 0x05;
-
     private const byte CONFIGURATION_REGISTER = 0x00;
-    private const byte DATA_REGISTER_OFFSET = 0x06;
     private const byte BANK_REGISTER = 0x06; // bit 5-6 define selected bank
     private const byte FAN_TACHOMETER_16BIT_REGISTER = 0x0C;
     private const byte FAN_TACHOMETER_16BIT_REGISTER_ALT = 0x0B;
@@ -629,19 +487,13 @@ internal class IT87XX : ISuperIO
     private const byte VENDOR_ID_REGISTER = 0x58;
 
     // https://github.com/torvalds/linux/blob/master/drivers/hwmon/it87.c
+    private const byte VOLTAGE_LOW_BITS_REG = 0x2D; // bank 2
     private readonly byte[] IT87_REG_VIN = { 0x20, 0x21, 0x22, 0x23, 0x24, 0x25, 0x26, 0x27, 0x28, 0x2f, 0x2c, 0x2d, 0x2e };
 
-    private readonly byte[] FAN_PWM_CTRL_REG;
-    private readonly byte[] FAN_PWM_CTRL_EXT_REG = { 0x63, 0x6b, 0x73, 0x7b, 0xa3, 0xab };
     private readonly byte[] FAN_TACHOMETER_EXT_REG = { 0x18, 0x19, 0x1a, 0x81, 0x83, 0x4d };
     private readonly byte[] FAN_TACHOMETER_REG = { 0x0d, 0x0e, 0x0f, 0x80, 0x82, 0x4c };
     private readonly byte[] FAN_TACHOMETER_EXT_REG_ALT = { 0x18, 0x19, 0x1a, 0x81, 0x83, 0x94 };
     private readonly byte[] FAN_TACHOMETER_REG_ALT = { 0x0d, 0x0e, 0x0f, 0x80, 0x82, 0x93 };
-
-    // Address of the Fan Controller Main Control Register.
-    // No need for the 2nd control register (bit 7 of 0x15 0x16 0x17),
-    // as PWM value will set it to manual mode when new value is set.
-    private const byte FAN_MAIN_CTRL_REG = 0x13;
 
 #pragma warning restore IDE1006 // Naming Styles
     // ReSharper restore InconsistentNaming

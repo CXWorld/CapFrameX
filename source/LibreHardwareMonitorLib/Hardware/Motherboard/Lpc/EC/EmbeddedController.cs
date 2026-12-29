@@ -8,493 +8,132 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.Text;
+using CapFrameX.Monitoring.Contracts;
 
 namespace LibreHardwareMonitor.Hardware.Motherboard.Lpc.EC;
 
 /// <summary>
-/// The ACPI embedded controller of the mainboard, exposing the sensors that are known for the
-/// detected board model.
+/// The embedded controller of the mainboard, with the sensors known for the board model. Every register costs a
+/// conversation with the controller, so only the registers of sensors in use are read, at most once per
+/// <see cref="RefreshInterval" />.
 /// </summary>
-public abstract class EmbeddedController : Hardware
+internal abstract partial class EmbeddedController : Hardware
 {
-    // If you are updating board information, please consider sharing your changes with the corresponding Linux driver.
-    // You can do that at https://github.com/zeule/asus-ec-sensors or contribute directly to Linux HWMON.
-    // If you are adding a new board, please share DSDT table for the board at https://github.com/zeule/asus-ec-sensors.
-    // https://dortania.github.io/Getting-Started-With-ACPI/Manual/dump.html
-    private static readonly BoardInfo[] _boards =
-    {
-        new(Model.PRIME_X470_PRO,
-            BoardFamily.Amd400,
-            ECSensor.TempChipset,
-            ECSensor.TempCPU,
-            ECSensor.TempMB,
-            ECSensor.TempVrm,
-            ECSensor.TempVrm,
-            ECSensor.FanCPUOpt,
-            ECSensor.CurrCPU,
-            ECSensor.VoltageCPU),
-        new(Model.PRIME_X570_PRO,
-            BoardFamily.Amd500,
-            ECSensor.TempChipset,
-            ECSensor.TempCPU,
-            ECSensor.TempMB,
-            ECSensor.TempVrm,
-            ECSensor.TempTSensor,
-            ECSensor.FanChipset),
-        new(Model.PROART_X570_CREATOR_WIFI,
-            BoardFamily.Amd500,
-            ECSensor.TempChipset,
-            ECSensor.TempCPU,
-            ECSensor.TempMB,
-            ECSensor.TempVrm,
-            ECSensor.TempTSensor,
-            ECSensor.FanCPUOpt,
-            ECSensor.CurrCPU,
-            ECSensor.VoltageCPU),
-        new(Model.PRO_WS_X570_ACE,
-            BoardFamily.Amd500,
-            ECSensor.TempChipset,
-            ECSensor.TempCPU,
-            ECSensor.TempMB,
-            ECSensor.TempVrm,
-            ECSensor.FanChipset,
-            ECSensor.CurrCPU,
-            ECSensor.VoltageCPU),
-        new(new[] { Model.ROG_CROSSHAIR_VIII_HERO, Model.ROG_CROSSHAIR_VIII_HERO_WIFI, Model.ROG_CROSSHAIR_VIII_FORMULA },
-            BoardFamily.Amd500,
-            ECSensor.TempChipset,
-            ECSensor.TempCPU,
-            ECSensor.TempMB,
-            ECSensor.TempTSensor,
-            ECSensor.TempVrm,
-            ECSensor.TempWaterIn,
-            ECSensor.TempWaterOut,
-            ECSensor.FanCPUOpt,
-            ECSensor.FanChipset,
-            ECSensor.FanWaterFlow,
-            ECSensor.CurrCPU,
-            ECSensor.VoltageCPU),
-        new(Model.ROG_CROSSHAIR_X670E_EXTREME,
-            BoardFamily.Amd600,
-            ECSensor.TempWaterIn,
-            ECSensor.TempWaterOut,
-            ECSensor.FanCPUOpt),
-        new(Model.ROG_CROSSHAIR_X670E_HERO,
-            BoardFamily.Amd600,
-            ECSensor.TempWaterIn,
-            ECSensor.TempWaterOut,
-            ECSensor.FanCPUOpt),
-        new(Model.ROG_CROSSHAIR_X670E_GENE,
-            BoardFamily.Amd600,
-            ECSensor.TempWaterIn,
-            ECSensor.TempWaterOut,
-            ECSensor.FanCPUOpt),
-        new(Model.ROG_STRIX_X670E_E_GAMING_WIFI,
-            BoardFamily.Amd600,
-            ECSensor.TempWaterIn,
-            ECSensor.TempWaterOut,
-            ECSensor.FanCPUOpt),
-        new(Model.ROG_STRIX_X670E_F_GAMING_WIFI,
-            BoardFamily.Amd600,
-            ECSensor.TempWaterIn,
-            ECSensor.TempWaterOut,
-            ECSensor.FanCPUOpt),
-        new(Model.ROG_CROSSHAIR_VIII_DARK_HERO,
-            BoardFamily.Amd500,
-            ECSensor.TempChipset,
-            ECSensor.TempCPU,
-            ECSensor.TempMB,
-            ECSensor.TempTSensor,
-            ECSensor.TempVrm,
-            ECSensor.TempWaterIn,
-            ECSensor.TempWaterOut,
-            ECSensor.FanCPUOpt,
-            ECSensor.FanWaterFlow,
-            ECSensor.CurrCPU,
-            ECSensor.VoltageCPU),
-        new(Model.ROG_CROSSHAIR_VIII_IMPACT,
-            BoardFamily.Amd500,
-            ECSensor.TempChipset,
-            ECSensor.TempCPU,
-            ECSensor.TempMB,
-            ECSensor.TempTSensor,
-            ECSensor.TempVrm,
-            ECSensor.FanChipset,
-            ECSensor.CurrCPU,
-            ECSensor.VoltageCPU),
-        new(Model.ROG_STRIX_B550_E_GAMING,
-            BoardFamily.Amd500,
-            ECSensor.TempChipset,
-            ECSensor.TempCPU,
-            ECSensor.TempMB,
-            ECSensor.TempTSensor,
-            ECSensor.TempVrm,
-            ECSensor.FanCPUOpt),
-        new(Model.ROG_STRIX_B550_I_GAMING,
-            BoardFamily.Amd500,
-            ECSensor.TempChipset,
-            ECSensor.TempCPU,
-            ECSensor.TempMB,
-            ECSensor.TempTSensor,
-            ECSensor.TempVrm,
-            ECSensor.FanVrmHS,
-            ECSensor.CurrCPU,
-            ECSensor.VoltageCPU),
-        new(Model.ROG_STRIX_X570_E_GAMING,
-            BoardFamily.Amd500,
-            ECSensor.TempChipset,
-            ECSensor.TempCPU,
-            ECSensor.TempMB,
-            ECSensor.TempTSensor,
-            ECSensor.TempVrm,
-            ECSensor.FanChipset,
-            ECSensor.CurrCPU,
-            ECSensor.VoltageCPU),
-        new(Model.ROG_STRIX_X570_E_GAMING_WIFI_II,
-            BoardFamily.Amd500,
-            ECSensor.TempChipset,
-            ECSensor.TempCPU,
-            ECSensor.TempMB,
-            ECSensor.TempTSensor,
-            ECSensor.TempVrm),
-        new(Model.ROG_STRIX_X570_F_GAMING,
-            BoardFamily.Amd500,
-            ECSensor.TempChipset,
-            ECSensor.TempCPU,
-            ECSensor.TempMB,
-            ECSensor.TempTSensor,
-            ECSensor.FanChipset),
-        new(Model.ROG_STRIX_X570_I_GAMING,
-            BoardFamily.Amd500,
-            ECSensor.TempTSensor,
-            ECSensor.FanVrmHS,
-            ECSensor.FanChipset,
-            ECSensor.CurrCPU,
-            ECSensor.VoltageCPU,
-            ECSensor.TempChipset,
-            ECSensor.TempVrm),
-        new(Model.ROG_STRIX_Z390_E_GAMING,
-            BoardFamily.Intel300,
-            ECSensor.TempVrm,
-            ECSensor.TempChipset,
-            ECSensor.TempTSensor,
-            ECSensor.FanCPUOpt),
-        new(Model.ROG_STRIX_Z390_F_GAMING,
-            BoardFamily.Intel300,
-            ECSensor.TempVrm,
-            ECSensor.TempChipset,
-            ECSensor.TempTSensor,
-            ECSensor.FanCPUOpt),
-        new(Model.ROG_STRIX_Z390_I_GAMING,
-            BoardFamily.Intel300,
-            ECSensor.TempVrm,
-            ECSensor.TempChipset,
-            ECSensor.TempTSensor),
-        new(Model.ROG_MAXIMUS_XI_FORMULA,
-            BoardFamily.Intel300,
-            ECSensor.TempVrm,
-            ECSensor.TempChipset,
-            ECSensor.TempWaterIn,
-            ECSensor.TempWaterOut,
-            ECSensor.TempTSensor,
-            ECSensor.FanCPUOpt),
-        new(Model.ROG_MAXIMUS_XII_Z490_FORMULA,
-            BoardFamily.Intel400,
-            ECSensor.TempTSensor,
-            ECSensor.TempVrm,
-            ECSensor.TempWaterIn,
-            ECSensor.TempWaterOut,
-            ECSensor.FanWaterFlow),
-        new(Model.ROG_STRIX_Z690_A_GAMING_WIFI_D4,
-            BoardFamily.Intel600,
-            ECSensor.TempTSensor,
-            ECSensor.TempVrm),
-        new(Model.ROG_MAXIMUS_Z690_HERO,
-            BoardFamily.Intel600,
-            ECSensor.TempTSensor,
-            ECSensor.TempWaterIn,
-            ECSensor.TempWaterOut,
-            ECSensor.FanWaterFlow),
-        new(Model.ROG_MAXIMUS_Z690_FORMULA,
-            BoardFamily.Intel600,
-            ECSensor.TempTSensor,
-            ECSensor.TempVrm,
-            ECSensor.TempWaterIn,
-            ECSensor.TempWaterOut,
-            ECSensor.TempWaterBlockIn,
-            ECSensor.FanWaterFlow),
-        new(Model.ROG_MAXIMUS_Z690_EXTREME_GLACIAL,
-            BoardFamily.Intel600,
-            ECSensor.TempVrm,
-            ECSensor.TempWaterIn,
-            ECSensor.TempWaterOut,
-            ECSensor.TempWaterBlockIn,
-            ECSensor.FanWaterFlow),
-        new(Model.ROG_MAXIMUS_Z790_HERO,
-            BoardFamily.Intel700,
-            ECSensor.TempVrm,
-            ECSensor.TempTSensor,
-            ECSensor.TempWaterIn,
-            ECSensor.TempWaterOut,
-            ECSensor.FanWaterFlow,
-            ECSensor.FanCPUOpt),
-        new(Model.ROG_MAXIMUS_Z790_DARK_HERO,
-            BoardFamily.Intel700,
-            ECSensor.TempVrm,
-            ECSensor.FanCPUOpt,
-            ECSensor.TempTSensor,
-            ECSensor.TempWaterIn,
-            ECSensor.TempWaterOut,
-            ECSensor.FanWaterFlow),
-        new(Model.Z170_A,
-            BoardFamily.Intel100,
-            ECSensor.TempTSensor,
-            ECSensor.TempChipset,
-            ECSensor.FanWaterPump,
-            ECSensor.CurrCPU,
-            ECSensor.VoltageCPU),
-        new(Model.PRIME_Z690_A,
-            BoardFamily.Intel600,
-            ECSensor.TempTSensor,
-            ECSensor.TempVrm),
-        new(Model.ROG_STRIX_Z790_I_GAMING_WIFI,
-            BoardFamily.Intel700,
-            ECSensor.TempTSensor,
-            ECSensor.TempTSensor2),
-        new(Model.ROG_STRIX_Z790_E_GAMING_WIFI,
-            BoardFamily.Intel700,
-            ECSensor.TempWaterIn),
-        new(Model.ROG_STRIX_Z790_E_GAMING_WIFI_II,
-            BoardFamily.Intel700,
-            ECSensor.TempTSensor,
-            ECSensor.TempVrm,
-            ECSensor.FanCPUOpt),
-        new(Model.ROG_MAXIMUS_Z790_FORMULA,
-            BoardFamily.Intel700,
-            ECSensor.TempWaterIn,
-            ECSensor.TempWaterOut),
-        new(Model.ROG_MAXIMUS_XII_HERO_WIFI,
-            BoardFamily.Intel400,
-            ECSensor.TempTSensor,
-            ECSensor.TempChipset,
-            ECSensor.TempVrm,
-            ECSensor.TempWaterIn,
-            ECSensor.TempWaterOut,
-            ECSensor.CurrCPU,
-            ECSensor.FanCPUOpt,
-            ECSensor.FanWaterFlow),
-        new(Model.ROG_STRIX_X870_I_GAMING_WIFI,
-            BoardFamily.Amd800,
-            ECSensor.TempCPU,
-            ECSensor.TempCPUPackage,
-            ECSensor.TempMB,
-            ECSensor.TempVrm),
-    };
-
-    private static readonly Dictionary<BoardFamily, Dictionary<ECSensor, EmbeddedControllerSource>> _knownSensors = new()
-    {
-        {
-            BoardFamily.Amd400, new Dictionary<ECSensor, EmbeddedControllerSource>() // no chipset fans in this generation
-            {
-                { ECSensor.TempChipset, new EmbeddedControllerSource("Chipset", SensorType.Temperature, 0x003a) },
-                { ECSensor.TempCPU, new EmbeddedControllerSource("CPU", SensorType.Temperature, 0x003b) },
-                { ECSensor.TempMB, new EmbeddedControllerSource("Motherboard", SensorType.Temperature, 0x003c) },
-                { ECSensor.TempTSensor, new EmbeddedControllerSource("T Sensor", SensorType.Temperature, 0x003d, blank: -40) },
-                { ECSensor.TempVrm, new EmbeddedControllerSource("VRM", SensorType.Temperature, 0x003e) },
-                { ECSensor.VoltageCPU, new EmbeddedControllerSource("CPU Core", SensorType.Voltage, 0x00a2, 2, factor: 1e-3f) },
-                { ECSensor.FanCPUOpt, new EmbeddedControllerSource("CPU Optional Fan", SensorType.Fan, 0x00bc, 2) },
-                { ECSensor.FanVrmHS, new EmbeddedControllerSource("VRM Heat Sink Fan", SensorType.Fan, 0x00b2, 2) },
-                { ECSensor.FanWaterFlow, new EmbeddedControllerSource("Water flow", SensorType.Flow, 0x00b4, 2, factor: 1.0f / 42f * 60f) },
-                { ECSensor.CurrCPU, new EmbeddedControllerSource("CPU", SensorType.Current, 0x00f4) },
-                { ECSensor.TempWaterIn, new EmbeddedControllerSource("Water In", SensorType.Temperature, 0x010d, blank: -40) },
-                { ECSensor.TempWaterOut, new EmbeddedControllerSource("Water Out", SensorType.Temperature, 0x010b, blank: -40) }
-            }
-        },
-        {
-            BoardFamily.Amd500, new Dictionary<ECSensor, EmbeddedControllerSource>
-            {
-                { ECSensor.TempChipset, new EmbeddedControllerSource("Chipset", SensorType.Temperature, 0x003a) },
-                { ECSensor.TempCPU, new EmbeddedControllerSource("CPU", SensorType.Temperature, 0x003b) },
-                { ECSensor.TempMB, new EmbeddedControllerSource("Motherboard", SensorType.Temperature, 0x003c) },
-                { ECSensor.TempTSensor, new EmbeddedControllerSource("T Sensor", SensorType.Temperature, 0x003d, blank: -40) },
-                { ECSensor.TempVrm, new EmbeddedControllerSource("VRM", SensorType.Temperature, 0x003e) },
-                { ECSensor.VoltageCPU, new EmbeddedControllerSource("CPU Core", SensorType.Voltage, 0x00a2, 2, factor: 1e-3f) },
-                { ECSensor.FanCPUOpt, new EmbeddedControllerSource("CPU Optional Fan", SensorType.Fan, 0x00b0, 2) },
-                { ECSensor.FanVrmHS, new EmbeddedControllerSource("VRM Heat Sink Fan", SensorType.Fan, 0x00b2, 2) },
-                { ECSensor.FanChipset, new EmbeddedControllerSource("Chipset Fan", SensorType.Fan, 0x00b4, 2) },
-                // TODO: "why 42?" is a silly question, I know, but still, why? On the serious side, it might be 41.6(6)
-                { ECSensor.FanWaterFlow, new EmbeddedControllerSource("Water flow", SensorType.Flow, 0x00bc, 2, factor: 1.0f / 42f * 60f) },
-                { ECSensor.CurrCPU, new EmbeddedControllerSource("CPU", SensorType.Current, 0x00f4) },
-                { ECSensor.TempWaterIn, new EmbeddedControllerSource("Water In", SensorType.Temperature, 0x0100, blank: -40) },
-                { ECSensor.TempWaterOut, new EmbeddedControllerSource("Water Out", SensorType.Temperature, 0x0101, blank: -40) }
-            }
-        },
-        {
-            BoardFamily.Amd600, new Dictionary<ECSensor, EmbeddedControllerSource>
-            {
-                { ECSensor.FanCPUOpt, new EmbeddedControllerSource("CPU Optional Fan", SensorType.Fan, 0x00b0, 2) },
-                { ECSensor.TempWaterIn, new EmbeddedControllerSource("Water In", SensorType.Temperature, 0x0100, blank: -40) },
-                { ECSensor.TempWaterOut, new EmbeddedControllerSource("Water Out", SensorType.Temperature, 0x0101, blank: -40) }
-            }
-        },
-        {
-            BoardFamily.Amd800, new Dictionary<ECSensor, EmbeddedControllerSource>
-            {
-                { ECSensor.TempCPU, new EmbeddedControllerSource("CPU", SensorType.Temperature, 0x0030) },
-                { ECSensor.TempCPUPackage, new EmbeddedControllerSource("CPU Package", SensorType.Temperature, 0x0031) },
-                { ECSensor.TempMB, new EmbeddedControllerSource("Motherboard", SensorType.Temperature, 0x0032) },
-                { ECSensor.TempVrm, new EmbeddedControllerSource("VRM", SensorType.Temperature, 0x0033) },
-                { ECSensor.TempTSensor, new EmbeddedControllerSource("T Sensor", SensorType.Temperature, 0x0036, blank: -40) },
-                { ECSensor.FanCPUOpt, new EmbeddedControllerSource("CPU Optional Fan", SensorType.Fan, 0x00b0, 2) }
-            }
-        },
-        {
-            BoardFamily.Intel100, new Dictionary<ECSensor, EmbeddedControllerSource>
-            {
-                { ECSensor.TempChipset, new EmbeddedControllerSource("Chipset", SensorType.Temperature, 0x003a) },
-                { ECSensor.TempTSensor, new EmbeddedControllerSource("T Sensor", SensorType.Temperature, 0x003d, blank: -40) },
-                { ECSensor.FanWaterPump, new EmbeddedControllerSource("Water Pump", SensorType.Fan, 0x00bc, 2) },
-                { ECSensor.CurrCPU, new EmbeddedControllerSource("CPU", SensorType.Current, 0x00f4) },
-                { ECSensor.VoltageCPU, new EmbeddedControllerSource("CPU Core", SensorType.Voltage, 0x00a2, 2, factor: 1e-3f) }
-            }
-        },
-        {
-            BoardFamily.Intel300, new Dictionary<ECSensor, EmbeddedControllerSource>
-            {
-                { ECSensor.TempVrm, new EmbeddedControllerSource("VRM", SensorType.Temperature, 0x003e) },
-                { ECSensor.TempChipset, new EmbeddedControllerSource("Chipset", SensorType.Temperature, 0x003a) },
-                { ECSensor.TempTSensor, new EmbeddedControllerSource("T Sensor", SensorType.Temperature, 0x003d, blank: -40) },
-                { ECSensor.TempWaterIn, new EmbeddedControllerSource("Water In", SensorType.Temperature, 0x0100, blank: -40) },
-                { ECSensor.TempWaterOut, new EmbeddedControllerSource("Water Out", SensorType.Temperature, 0x0101, blank: -40) },
-                { ECSensor.FanCPUOpt, new EmbeddedControllerSource("CPU Optional Fan", SensorType.Fan, 0x00b0, 2) }
-            }
-        },
-        {
-            BoardFamily.Intel400, new Dictionary<ECSensor, EmbeddedControllerSource>
-            {
-                { ECSensor.TempChipset, new EmbeddedControllerSource("Chipset", SensorType.Temperature, 0x003a) },
-                { ECSensor.TempTSensor, new EmbeddedControllerSource("T Sensor", SensorType.Temperature, 0x003d, blank: -40) },
-                { ECSensor.TempVrm, new EmbeddedControllerSource("VRM", SensorType.Temperature, 0x003e) },
-                { ECSensor.FanCPUOpt, new EmbeddedControllerSource("CPU Optional Fan", SensorType.Fan, 0x00b0, 2) },
-                { ECSensor.FanWaterFlow, new EmbeddedControllerSource("Water Flow", SensorType.Flow, 0x00be, 2, factor: 1.0f / 42f * 60f) }, // todo: need validation for this calculation
-                { ECSensor.CurrCPU, new EmbeddedControllerSource("CPU", SensorType.Current, 0x00f4) },
-                { ECSensor.TempWaterIn, new EmbeddedControllerSource("Water In", SensorType.Temperature, 0x0100, blank: -40) },
-                { ECSensor.TempWaterOut, new EmbeddedControllerSource("Water Out", SensorType.Temperature, 0x0101, blank: -40) },
-            }
-        },
-        {
-            BoardFamily.Intel600, new Dictionary<ECSensor, EmbeddedControllerSource>
-            {
-                { ECSensor.TempTSensor, new EmbeddedControllerSource("T Sensor", SensorType.Temperature, 0x003d, blank: -40) },
-                { ECSensor.TempVrm, new EmbeddedControllerSource("VRM", SensorType.Temperature, 0x003e) },
-                { ECSensor.TempWaterIn, new EmbeddedControllerSource("Water In", SensorType.Temperature, 0x0100, blank: -40) },
-                { ECSensor.TempWaterOut, new EmbeddedControllerSource("Water Out", SensorType.Temperature, 0x0101, blank: -40) },
-                { ECSensor.TempWaterBlockIn, new EmbeddedControllerSource("Water Block In", SensorType.Temperature, 0x0102, blank: -40) },
-                { ECSensor.FanWaterFlow, new EmbeddedControllerSource("Water Flow", SensorType.Flow, 0x00be, 2, factor: 1.0f / 42f * 60f) } // todo: need validation for this calculation
-            }
-        },
-        {
-            BoardFamily.Intel700, new Dictionary<ECSensor, EmbeddedControllerSource>
-            {
-                { ECSensor.TempVrm, new EmbeddedControllerSource("VRM", SensorType.Temperature, 0x0033) },
-                { ECSensor.FanCPUOpt, new EmbeddedControllerSource("CPU Optional Fan", SensorType.Fan, 0x00b0, 2) },
-                { ECSensor.TempTSensor, new EmbeddedControllerSource("T Sensor", SensorType.Temperature, 0x0109, blank: -40) },
-                { ECSensor.TempTSensor2, new EmbeddedControllerSource("T Sensor 2", SensorType.Temperature, 0x105, blank: -40) },
-                { ECSensor.TempWaterIn, new EmbeddedControllerSource("Water In", SensorType.Temperature, 0x0100, blank: -40) },
-                { ECSensor.TempWaterOut, new EmbeddedControllerSource("Water Out", SensorType.Temperature, 0x0101, blank: -40) },
-                { ECSensor.FanWaterFlow, new EmbeddedControllerSource("Water Flow", SensorType.Flow, 0x00be, 2, factor: 1.0f / 42f * 60f) } // todo: need validation for this calculation
-            }
-        }
-    };
-
-    private readonly byte[] _data;
-    private readonly ushort[] _registers;
-    private readonly List<Sensor> _sensors;
-
-    private readonly IReadOnlyList<EmbeddedControllerSource> _sources;
-
     /// <summary>
-    /// Initializes a new instance of the <see cref="EmbeddedController" /> class.
+    /// Minimum time between two reads of the controller.
     /// </summary>
-    /// <param name="sources">The registers to read, one per sensor.</param>
-    /// <param name="settings">Additional settings passed by the <see cref="IComputer" />.</param>
-    protected EmbeddedController(IEnumerable<EmbeddedControllerSource> sources, ISettings settings) : base("Embedded Controller", new Identifier("lpc", "ec"), settings)
+    internal static readonly TimeSpan RefreshInterval = TimeSpan.FromSeconds(2);
+
+    private readonly MainboardSensorDemand _demand;
+    private readonly Sensor[] _sensors;
+    private readonly EmbeddedControllerSource[] _sources;
+
+    protected EmbeddedController(IEnumerable<EmbeddedControllerSource> sources, MainboardSensorNames names, int chipPosition, ISettings settings, ISensorConfig sensorConfig, Func<long> clockMilliseconds = null)
+        : base("Embedded Controller", new Identifier("lpc", "ec"), settings)
     {
-        // sorting by address, which implies sorting by bank, for optimized EC access
-        var sourcesList = sources.ToList();
-        sourcesList.Sort((left, right) => left.Register.CompareTo(right.Register));
-        _sources = sourcesList;
+        // Sorted by address and so by bank, which keeps the bank switches few. The order also numbers the sensors in
+        // their identifiers, as in LibreHardwareMonitor.
+        _sources = sources.OrderBy(source => source.Register).ToArray();
+        _sensors = new Sensor[_sources.Length];
+
         var indices = new Dictionary<SensorType, int>();
-        foreach (SensorType t in Enum.GetValues(typeof(SensorType)))
+        for (int i = 0; i < _sources.Length; i++)
         {
-            indices.Add(t, 0);
-        }
+            EmbeddedControllerSource source = _sources[i];
+            int index = indices.GetValueOrDefault(source.Type);
+            indices[source.Type] = index + 1;
 
-        _sensors = new List<Sensor>();
-        List<ushort> registers = new();
-        foreach (EmbeddedControllerSource s in _sources)
-        {
-            int index = indices[s.Type];
-            indices[s.Type] = index + 1;
-            _sensors.Add(new Sensor(s.Name, index, s.Type, this, settings));
-            for (int i = 0; i < s.Size; ++i)
+            string unified = MainboardSensorNames.Unify(source.Type, source.Name);
+            _sensors[i] = new Sensor(names.Claim(source.Type, unified, false), index, source.Type, this, settings)
             {
-                registers.Add((ushort)(s.Register + i));
-            }
-
-            ActivateSensor(_sensors[_sensors.Count - 1]);
+                PresentationSortKey = MainboardSensorNames.SortKey(source.Type, unified, chipPosition, index)
+            };
         }
 
-        _registers = registers.ToArray();
-        _data = new byte[_registers.Length];
+        foreach (Sensor sensor in _sensors.OrderBy(sensor => sensor.PresentationSortKey, MainboardSensorNames.SortKeyOrder))
+            ActivateSensor(sensor);
+
+        _demand = new MainboardSensorDemand(_sensors, sensorConfig, new RefreshThrottle(RefreshInterval, clockMilliseconds: clockMilliseconds));
     }
 
     /// <inheritdoc />
     public override HardwareType HardwareType => HardwareType.EmbeddedController;
 
-    internal static EmbeddedController Create(Model model, ISettings settings)
+    /// <summary>
+    /// The controller of a board model, or null if none is known for it. An unknown board is never probed: selecting a
+    /// register bank writes to the controller.
+    /// </summary>
+    internal static EmbeddedController Create(Model model, MainboardSensorNames names, int chipPosition, ISettings settings, ISensorConfig sensorConfig)
     {
-        var boards = _boards.Where(b => b.Models.Contains(model)).ToList();
-        switch (boards.Count)
+        if (!TryGetBoard(model, out BoardInfo board) || Environment.OSVersion.Platform != PlatformID.Win32NT)
+            return null;
+
+        if (board.Family == BoardFamily.CrOS)
         {
-            case 0:
+            try
+            {
+                return ChromeOSEmbeddedController.Create(names, chipPosition, settings, sensorConfig);
+            }
+            catch (System.IO.IOException)
+            {
+                // A missing or inaccessible EC must not prevent motherboard discovery.
                 return null;
-            case > 1:
-                throw new MultipleBoardRecordsFoundException(model.ToString());
+            }
         }
 
-        BoardInfo board = boards[0];
-        IEnumerable<EmbeddedControllerSource> sources = board.Sensors.Select(ecs => _knownSensors[board.Family][ecs]);
+        return new WindowsEmbeddedController(GetSources(board), names, chipPosition, settings, sensorConfig, !_familiesWithoutBanks.Contains(board.Family));
+    }
 
-        return Environment.OSVersion.Platform switch
-        {
-            PlatformID.Win32NT => new WindowsEmbeddedController(sources, settings),
-            _ => null
-        };
+    /// <summary>
+    /// The registers known for a board model.
+    /// </summary>
+    internal static IReadOnlyList<EmbeddedControllerSource> GetSources(Model model)
+        => TryGetBoard(model, out BoardInfo board) && board.Family != BoardFamily.CrOS ? GetSources(board) : [];
+
+    private static EmbeddedControllerSource[] GetSources(BoardInfo board)
+        => board.Sensors.Select(sensor => _knownSensors[board.Family][sensor]).ToArray();
+
+    private static bool TryGetBoard(Model model, out BoardInfo board)
+    {
+        board = _boards.FirstOrDefault(candidate => candidate.Models.Contains(model));
+        return board.Models != null;
     }
 
     /// <inheritdoc />
     public override void Update()
     {
-        if (!TryUpdateData())
+        if (!_demand.TryBeginRead())
+            return;
+
+        var registers = new List<ushort>();
+        for (int i = 0; i < _sources.Length; i++)
         {
-            // just skip this update cycle?
+            if (_demand.IsDue(i))
+                registers.AddRange(Enumerable.Range(_sources[i].Register, _sources[i].Size).Select(register => (ushort)register));
+        }
+
+        byte[] data = new byte[registers.Count];
+        try
+        {
+            using IEmbeddedControllerIO embeddedControllerIO = AcquireIOInterface();
+            embeddedControllerIO.Read(registers.ToArray(), data);
+        }
+        catch (IOException)
+        {
+            // Keep the last readings when the EC data is unavailable.
             return;
         }
 
-        int readRegister = 0;
-        for (int si = 0; si < _sensors.Count; ++si)
+        int offset = 0;
+        for (int i = 0; i < _sources.Length; i++)
         {
-            int val = _sources[si].Size switch
-            {
-                1 => _sources[si].Type switch { SensorType.Temperature => unchecked((sbyte)_data[readRegister]), _ => _data[readRegister] },
-                2 => unchecked((short)((_data[readRegister] << 8) + _data[readRegister + 1])),
-                _ => 0
-            };
+            if (!_demand.IsDue(i))
+                continue;
 
-            readRegister += _sources[si].Size;
-
-            _sensors[si].Value = val != _sources[si].Blank ? val * _sources[si].Factor : null;
+            EmbeddedControllerSource source = _sources[i];
+            int? value = DecodeRawSensorValue(source, data, offset);
+            offset += source.Size;
+            _sensors[i].Value = value.HasValue && value.Value != source.Blank ? (value.Value * source.Factor) + source.Offset : null;
         }
     }
 
@@ -544,153 +183,35 @@ public abstract class EmbeddedController : Hardware
     }
 
     /// <summary>
-    /// Opens the platform-specific interface used to talk to the embedded controller.
+    /// Opens the way to the controller for one read. The caller disposes it.
     /// </summary>
-    /// <returns>The I/O interface. The caller owns it and has to dispose it.</returns>
-    /// <exception cref="IOException">The interface could not be acquired.</exception>
+    /// <exception cref="IOException">Another program holds the controller.</exception>
     protected abstract IEmbeddedControllerIO AcquireIOInterface();
 
-    private bool TryUpdateData()
+    /// <summary>
+    /// Decodes a sensor's register bytes into an unscaled value.
+    /// </summary>
+    /// <param name="source">The register size, byte order, and sensor type.</param>
+    /// <param name="data">The register bytes read for the update.</param>
+    /// <param name="offset">The position of the sensor's first byte in the buffer.</param>
+    /// <returns>
+    /// The unscaled value, or <see langword="null"/> for a protocol status that carries no measurement.
+    /// </returns>
+    protected virtual int? DecodeRawSensorValue(EmbeddedControllerSource source, byte[] data, int offset)
     {
-        try
+        int high = source.IsLittleEndian ? 1 : 0;
+        int low = source.IsLittleEndian ? 0 : 1;
+
+        return source.Size switch
         {
-            using IEmbeddedControllerIO embeddedControllerIO = AcquireIOInterface();
-            embeddedControllerIO.Read(_registers, _data);
-            return true;
-        }
-        catch (IOException)
-        {
-            return false;
-        }
-    }
-
-    private enum ECSensor
-    {
-        /// <summary>Chipset temperature [℃]</summary>
-        TempChipset,
-
-        /// <summary>CPU temperature [℃]</summary>
-        TempCPU,
-		
-        /// <summary>CPU Package temperature [℃]</summary>
-        TempCPUPackage,
-
-        /// <summary>motherboard temperature [℃]</summary>
-        TempMB,
-
-        /// <summary>"T_Sensor" temperature sensor reading [℃]</summary>
-        TempTSensor,
-
-        /// <summary>"T_Sensor 2" temperature sensor reading [℃]</summary>
-        TempTSensor2,
-
-        /// <summary>VRM temperature [℃]</summary>
-        TempVrm,
-
-        /// <summary>CPU Core voltage [mV]</summary>
-        VoltageCPU,
-
-        /// <summary>CPU_Opt fan [RPM]</summary>
-        FanCPUOpt,
-
-        /// <summary>VRM heat sink fan [RPM]</summary>
-        FanVrmHS,
-
-        /// <summary>Chipset fan [RPM]</summary>
-        FanChipset,
-
-        /// <summary>Water Pump [RPM]</summary>
-        FanWaterPump,
-
-        /// <summary>Water flow sensor reading [RPM]</summary>
-        FanWaterFlow,
-
-        /// <summary>CPU current [A]</summary>
-        CurrCPU,
-
-        /// <summary>"Water_In" temperature sensor reading [℃]</summary>
-        TempWaterIn,
-
-        /// <summary>"Water_Out" temperature sensor reading [℃]</summary>
-        TempWaterOut,
-
-        /// <summary>Water block temperature sensor reading [℃]</summary>
-        TempWaterBlockIn,
-        Max
-    }
-
-    private enum BoardFamily
-    {
-        Amd400,
-        Amd500,
-        Amd600,
-		Amd800,
-        Intel100,
-        Intel300,
-        Intel400,
-        Intel600,
-        Intel700
-    }
-
-    private struct BoardInfo
-    {
-        public BoardInfo(Model[] models, BoardFamily family, params ECSensor[] sensors)
-        {
-            Models = models;
-            Family = family;
-            Sensors = sensors;
-        }
-
-        public BoardInfo(Model model, BoardFamily family, params ECSensor[] sensors)
-        {
-            Models = new[] { model };
-            Family = family;
-            Sensors = sensors;
-        }
-
-        public Model[] Models { get; }
-
-        public BoardFamily Family { get; }
-
-        public ECSensor[] Sensors { get; }
+            1 => source.Type == SensorType.Temperature ? unchecked((sbyte)data[offset]) : (int)data[offset],
+            2 => unchecked((short)((data[offset + high] << 8) | data[offset + low])),
+            _ => 0
+        };
     }
 
     /// <summary>
-    /// The exception that is thrown when the embedded controller cannot be accessed.
+    /// The controller could not be read.
     /// </summary>
-    public class IOException : System.IO.IOException
-    {
-        /// <summary>
-        /// Initializes a new instance of the <see cref="IOException" /> class.
-        /// </summary>
-        /// <param name="message">A description of what went wrong.</param>
-        public IOException(string message) : base($"ACPI embedded controller I/O error: {message}")
-        { }
-    }
-
-    /// <summary>
-    /// The exception that is thrown when the board description of the embedded controller is inconsistent.
-    /// </summary>
-    public class BadConfigurationException : Exception
-    {
-        /// <summary>
-        /// Initializes a new instance of the <see cref="BadConfigurationException" /> class.
-        /// </summary>
-        /// <param name="message">A description of what is inconsistent.</param>
-        public BadConfigurationException(string message) : base(message)
-        { }
-    }
-
-    /// <summary>
-    /// The exception that is thrown when more than one board record refers to the same model.
-    /// </summary>
-    public class MultipleBoardRecordsFoundException : BadConfigurationException
-    {
-        /// <summary>
-        /// Initializes a new instance of the <see cref="MultipleBoardRecordsFoundException" /> class.
-        /// </summary>
-        /// <param name="model">The model the duplicate records refer to.</param>
-        public MultipleBoardRecordsFoundException(string model) : base($"Multiple board records refer to the same model '{model}'")
-        { }
-    }
+    internal class IOException(string message) : System.IO.IOException($"ACPI embedded controller I/O error: {message}");
 }

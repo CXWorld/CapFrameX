@@ -37,7 +37,8 @@ namespace CapFrameX.Data.Session.Classes
         [JsonIgnore]
         public int[] CpuPower { get => ToInt32Values(Values.FirstOrDefault(c => c.Name.Contains("CPU Package") && c.Type == "Power")); set => throw new NotImplementedException(); }
         [JsonIgnore]
-        public int[] CpuTemp { get => ToInt32Values(Values.FirstOrDefault(c => c.Name.Contains("CPU Package") && c.Type == "Temperature")); set => throw new NotImplementedException(); }
+        // Some boards measure a "Mainboard CPU Package" of their own.
+        public int[] CpuTemp { get => ToInt32Values(Values.FirstOrDefault(c => c.Name.Contains("CPU Package") && !c.Name.StartsWith("Mainboard ") && c.Type == "Temperature")); set => throw new NotImplementedException(); }
         [JsonIgnore]
         public int[] GpuUsage { get => ToInt32Values(Values.FirstOrDefault(c => c.Name.Contains("GPU Core") && c.Type == "Load")); set => throw new NotImplementedException(); }
         [JsonIgnore]
