@@ -64,8 +64,11 @@ namespace CapFrameX.Contracts.Overlay
         bool HasStatusMessage => false;
         event EventHandler Changed;
         void RefreshProfiles();
-        /// <summary>Uses a saved tile profile and makes the overlay visible through its shared activation lifecycle.</summary>
-        void Activate(string profileId);
+        /// <summary>
+        /// Uses a saved tile profile and makes the overlay visible through its shared activation lifecycle.
+        /// Without <paramref name="showOverlay"/> a hidden overlay stays hidden.
+        /// </summary>
+        void Activate(string profileId, bool showOverlay = true);
         /// <summary>Deletes a saved profile. A successfully deleted active design returns to Row overlay without changing visibility or renderer.</summary>
         void Delete(string profileId);
         void Deactivate();

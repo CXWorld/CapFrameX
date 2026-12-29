@@ -956,7 +956,7 @@ namespace CapFrameX.Test.Integration
                 remove { _changed -= value; Subscribers--; }
             }
             public void RefreshProfiles() => _changed?.Invoke(this, EventArgs.Empty);
-            public void Activate(string profileId) { ActiveProfileId = profileId; RefreshProfiles(); }
+            public void Activate(string profileId, bool showOverlay = true) { ActiveProfileId = profileId; RefreshProfiles(); }
             public void Deactivate() { ActiveProfileId = null; RefreshProfiles(); }
             public void Delete(string profileId) { if (ActiveProfileId == profileId) Deactivate(); }
         }

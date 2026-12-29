@@ -47,6 +47,7 @@ namespace CapFrameX.Test.Hotkey
         [DataRow(nameof(IAppConfiguration.OverlayHotKey), HotkeyAction.Overlay, "Alt+O")]
         [DataRow(nameof(IAppConfiguration.OverlayConfigHotKey), HotkeyAction.OverlayConfig, "Alt+C")]
         [DataRow(nameof(IAppConfiguration.OverlayPositionHotkey), HotkeyAction.OverlayPosition, "Alt+P")]
+        [DataRow(nameof(IAppConfiguration.OverlayModeHotkey), HotkeyAction.OverlayMode, "Alt+T")]
         [DataRow(nameof(IAppConfiguration.ResetHistoryHotkey), HotkeyAction.ResetHistory, "Alt+R")]
         [DataRow(nameof(IAppConfiguration.ThreadAffinityHotkey), HotkeyAction.ThreadAffinity, "Control+A")]
         [DataRow(nameof(IAppConfiguration.ResetMetricsHotkey), HotkeyAction.ResetMetrics, "Alt+M")]
@@ -119,14 +120,39 @@ namespace CapFrameX.Test.Hotkey
             config.Object.ResetHistoryHotkey = "Alt+R";
             config.Object.ThreadAffinityHotkey = "Control+A";
             config.Object.ResetMetricsHotkey = "Alt+M";
+            config.Object.OverlayModeHotkey = "Alt+T";
             HotkeyDictionaryBuilder.Refresh(config.Object);
 
-            foreach (var combination in new[] { "F11", "Alt+O", "Alt+C", "Alt+P", "Alt+R", "Control+A", "Alt+M" })
+            foreach (var combination in new[] { "F11", "Alt+O", "Alt+C", "Alt+P", "Alt+R", "Control+A", "Alt+M", "Alt+T" })
                 Trigger(combination);
-            Assert.AreEqual(7, triggered);
+            Assert.AreEqual(8, triggered);
         }
 
-        private static void Trigger(string combination)
+        [TestMethod]
+        [DataRow("", "Alt+O:Overlay Control+Alt+O:Overlay Shift+Alt+O:Overlay")]
+        [DataRow("Alt+T", "Alt+O:Overlay Control+Alt+O:Overlay Shift+Alt+O:Overlay")]
+        [DataRow("Control+O", "Alt+O:Overlay Control+O:OverlayMode Shift+Alt+O:Overlay")]
+        [DataRow("Alt+O", "Alt+O:Overlay,OverlayMode")]
+        public void TheOverlayModeHotkeyLeavesTheOverlayHotkeyAlone(string modeHotkey, string expected)
+        {
+            var config = new Mock<IAppConfiguration>();
+            config.SetupAllProperties();
+            config.Object.OverlayHotKey = "Alt+O";
+            config.Object.OverlayModeHotkey = modeHotkey;
+            var triggered = new List<HotkeyAction>();
+            foreach (var action in new[] { HotkeyAction.OverlayMode, HotkeyAction.Overlay })
+                HotkeyDictionaryBuilder.SetHotkey(config.Object, action, () => triggered.Add(action));
+
+            foreach (string press in expected.Split(' '))
+            {
+                var parts = press.Split(':');
+                triggered.Clear();
+                Trigger(parts[0]);
+                Assert.AreEqual(parts[1], string.Join(",", triggered), press);
+            }
+        }
+
+        internal static void Trigger(string combination)
         {
             // Exercise the live snapshot without injecting keyboard input into the desktop.
             foreach (var registration in (Array)SnapshotField.GetValue(null))

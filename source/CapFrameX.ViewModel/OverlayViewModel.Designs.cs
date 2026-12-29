@@ -6,6 +6,7 @@ using System.Windows.Threading;
 using CapFrameX.Contracts.Localization;
 using CapFrameX.Contracts.Overlay;
 using CapFrameX.EventAggregation.Messages;
+using Microsoft.Extensions.Logging;
 using Prism.Commands;
 using Prism.Events;
 
@@ -44,14 +45,7 @@ namespace CapFrameX.ViewModel
             set
             {
                 if (value != HasActiveDesign && CanToggleOverlayMode)
-                {
-                    if (value)
-                    {
-                        SelectedDesign = PreferredTileOverlayProfile;
-                        UseDesignCommand.Execute();
-                    }
-                    else UseClassicOverlayCommand.Execute();
-                }
+                    SetTileOverlay(value, showOverlay: true);
 
                 if (value != HasActiveDesign)
                 {
@@ -63,6 +57,29 @@ namespace CapFrameX.ViewModel
                 }
             }
         }
+
+        private void SetTileOverlay(bool isEnabled, bool showOverlay)
+        {
+            if (isEnabled)
+            {
+                SelectedDesign = PreferredTileOverlayProfile;
+                UseSelectedDesign(showOverlay);
+            }
+            else UseClassicOverlayCommand.Execute();
+        }
+
+        // A capture can hide the overlay on its own thread while the profile is being read,
+        // so the hotkey must never show it.
+        private void SwitchOverlayModeByHotkey()
+        {
+            if (!IsOverlayActive || _captureManager?.IsBusy == true || !CanToggleOverlayMode)
+                return;
+
+            SetTileOverlay(!HasActiveDesign, showOverlay: false);
+            if (_designActionError != null)
+                _logger?.LogWarning(_designActionError, "The hotkey could not switch the overlay mode.");
+        }
+
         public int SelectedOverlayTabIndex
         {
             get => _selectedOverlayTabIndex;
@@ -127,11 +144,8 @@ namespace CapFrameX.ViewModel
             OpenDesignerCommand = new DelegateCommand(() =>
                 events?.GetEvent<PubSubEvent<ViewMessages.OpenOverlayDesigner>>()
                     .Publish(new ViewMessages.OpenOverlayDesigner()), () => events != null);
-            UseDesignCommand = new DelegateCommand(() =>
-            {
-                if (CanUseDesign && SelectedDesign != null)
-                    RunDesignAction(() => _designService.Activate(SelectedDesign.Id));
-            }, () => CanUseDesign && SelectedDesign != null);
+            UseDesignCommand = new DelegateCommand(() => UseSelectedDesign(showOverlay: true),
+                () => CanUseDesign && SelectedDesign != null);
             UseClassicOverlayCommand = new DelegateCommand(() => RunDesignAction(() =>
                 _designService.Deactivate()), () => HasActiveDesign);
             RefreshDesignsCommand = new DelegateCommand(RefreshDesigns);
@@ -168,6 +182,12 @@ namespace CapFrameX.ViewModel
             if (service != null)
                 service.Changed += OnDesignServiceChanged;
             UpdateDesignSelection();
+        }
+
+        private void UseSelectedDesign(bool showOverlay)
+        {
+            if (CanUseDesign && SelectedDesign != null)
+                RunDesignAction(() => _designService.Activate(SelectedDesign.Id, showOverlay));
         }
 
         private void OnDesignServiceChanged(object sender, EventArgs e)

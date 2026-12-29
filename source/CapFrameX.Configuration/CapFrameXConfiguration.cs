@@ -678,6 +678,12 @@ namespace CapFrameX.Configuration
             set => Set(value);
         }
 
+        public string OverlayModeHotkey
+        {
+            get => Get<string>(string.Empty);
+            set => Set(value);
+        }
+
         public string ThreadAffinityHotkey
         {
             get => Get<string>("Control+A");

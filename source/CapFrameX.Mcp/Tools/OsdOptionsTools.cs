@@ -84,6 +84,7 @@ namespace CapFrameX.Mcp.Tools
             [Description("Global overlay toggle hotkey, for example Alt+O. Use an empty string to disable; omit to keep the current value.")] string overlayHotkey = null,
             [Description("Global overlay-configuration switch hotkey, for example Alt+C. Use an empty string to disable; omit to keep the current value.")] string overlayConfigHotkey = null,
             [Description("Global hotkey that cycles through all CapFrameX overlay anchor positions, for example Alt+P. Use an empty string to disable; omit to keep the current value.")] string overlayPositionHotkey = null,
+            [Description("Global hotkey that switches between the row overlay and the last used tile profile, for example Alt+T; not set by default. It needs the in-game or hook-free renderer and does nothing while the overlay is hidden or during a capture. Use an empty string to disable; omit to keep the current value.")] string overlayModeHotkey = null,
             [Description("Global real-time metrics reset hotkey, for example Alt+M. Use an empty string to disable; omit to keep the current value.")] string resetMetricsHotkey = null,
             [Description("OSD sensor refresh period in milliseconds; must be greater than zero.")] int? refreshPeriodMs = null,
             [Description("Real-time metric calculation interval in seconds; must be greater than zero.")] int? metricIntervalSeconds = null)
@@ -94,7 +95,7 @@ namespace CapFrameX.Mcp.Tools
                 osdPositionY, backgroundOpacity, anchor, marginX, marginY, zoom, scaleWithResolution, fontFamily,
                 boldText, textOutline, textOutlineColor, textOutlineWidth, framelessGraphs,
                 pixelOrbitEnabled, pixelOrbitIntervalSeconds, pixelOrbitRadius,
-                useValueSmoothing, overlayHotkey, overlayConfigHotkey, overlayPositionHotkey, resetMetricsHotkey,
+                useValueSmoothing, overlayHotkey, overlayConfigHotkey, overlayPositionHotkey, overlayModeHotkey, resetMetricsHotkey,
                 refreshPeriodMs, metricIntervalSeconds))
             {
                 throw new ArgumentException("Provide at least one OSD option to update.");
@@ -120,6 +121,7 @@ namespace CapFrameX.Mcp.Tools
             ValidateHotkey(overlayHotkey, nameof(overlayHotkey));
             ValidateHotkey(overlayConfigHotkey, nameof(overlayConfigHotkey));
             ValidateHotkey(overlayPositionHotkey, nameof(overlayPositionHotkey));
+            ValidateHotkey(overlayModeHotkey, nameof(overlayModeHotkey));
             ValidateHotkey(resetMetricsHotkey, nameof(resetMetricsHotkey));
 
             bool activeAfterUpdate = isOverlayActive ?? _config.IsOverlayActive;
@@ -218,6 +220,8 @@ namespace CapFrameX.Mcp.Tools
                 () => _config.OverlayConfigHotKey, value => _config.OverlayConfigHotKey = value, changed);
             hotkeyChanged |= ApplyIfChanged(nameof(IAppConfiguration.OverlayPositionHotkey), overlayPositionHotkey,
                 () => _config.OverlayPositionHotkey, value => _config.OverlayPositionHotkey = value, changed);
+            hotkeyChanged |= ApplyIfChanged(nameof(IAppConfiguration.OverlayModeHotkey), overlayModeHotkey,
+                () => _config.OverlayModeHotkey, value => _config.OverlayModeHotkey = value, changed);
             hotkeyChanged |= ApplyIfChanged(nameof(IAppConfiguration.ResetMetricsHotkey), resetMetricsHotkey,
                 () => _config.ResetMetricsHotkey, value => _config.ResetMetricsHotkey = value, changed);
             if (hotkeyChanged)
@@ -295,6 +299,7 @@ namespace CapFrameX.Mcp.Tools
                 OverlayHotkey = _config.OverlayHotKey,
                 OverlayConfigHotkey = _config.OverlayConfigHotKey,
                 OverlayPositionHotkey = _config.OverlayPositionHotkey,
+                OverlayModeHotkey = _config.OverlayModeHotkey,
                 ResetMetricsHotkey = _config.ResetMetricsHotkey,
                 RefreshPeriodMs = _config.OSDRefreshPeriod,
                 MetricIntervalSeconds = _config.MetricInterval,

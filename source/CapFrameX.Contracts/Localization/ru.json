@@ -144,6 +144,7 @@
     "OverlayDesignError_SceneVersion": "Сохранённый дизайн оверлея имеет неподдерживаемую версию или не содержит нативной сцены.",
     "OverlayDesignError_TelemetryCapacity": "Выбранные показания оверлея превышают ёмкость канала телеметрии.",
     "OverlayDesignError_StreamStart": "Не удалось запустить поток телеметрии.",
+    "OverlayView_ModeHotkey": "Клавиша строк/плиток",
     "OverlayView_OverlayMode": "Режим оверлея",
     "OverlayDesigns_Tab": "Плиточный оверлей",
     "OverlayDesigns_Title": "Плиточный оверлей",
