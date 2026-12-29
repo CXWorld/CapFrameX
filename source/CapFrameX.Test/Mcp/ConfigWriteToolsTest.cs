@@ -103,6 +103,6 @@ namespace CapFrameX.Test.Mcp
 
         private static IAppConfiguration Settings() => new Mock<IAppConfiguration>().SetupAllProperties().Object;
 
-        private static ConfigWriteTools Tools(IAppConfiguration settings) => new(settings, null, null, null, null, null);
+        private static ConfigWriteTools Tools(IAppConfiguration settings) => new(settings, null, null, null, null, null, null);
     }
 }

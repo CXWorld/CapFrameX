@@ -1,6 +1,7 @@
 using CapFrameX.Contracts.Sensor;
 using CapFrameX.Data.Session.Contracts;
 using CapFrameX.Mcp.Attributes;
+using CapFrameX.Monitoring.Contracts;
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;
@@ -21,11 +22,13 @@ namespace CapFrameX.Mcp.Tools
 
         private readonly RecordTools _recordTools;
         private readonly ISensorService _sensorService;
+        private readonly ISensorConfig _sensorConfig;
 
-        public SensorAnalysisTools(RecordTools recordTools, ISensorService sensorService)
+        public SensorAnalysisTools(RecordTools recordTools, ISensorService sensorService, ISensorConfig sensorConfig)
         {
             _recordTools = recordTools;
             _sensorService = sensorService;
+            _sensorConfig = sensorConfig;
         }
 
         // ─── cfx_get_sensor_time_series ──────────────────────────────────────
@@ -211,8 +214,10 @@ namespace CapFrameX.Mcp.Tools
             [Description("Optional case-insensitive substring filter on sensor name or hardware name.")] string filter = null,
             [Description("Maximum entries returned. 0 = unlimited.")] int maxEntries = 0)
         {
-            var entries = (await _sensorService.GetSensorEntries().ConfigureAwait(false))
-                ?? Enumerable.Empty<ISensorEntry>();
+            // Only evaluated sensors are read; the others would come with the value of their last read.
+            IEnumerable<ISensorEntry> entries;
+            using (_sensorConfig.AcquireAllSensors())
+                entries = await _sensorService.GetSensorEntries().ConfigureAwait(false) ?? Enumerable.Empty<ISensorEntry>();
 
             var result = new LiveSensorSnapshotResult { CapturedAt = DateTime.UtcNow };
             foreach (var e in entries)

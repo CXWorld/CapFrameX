@@ -1,6 +1,7 @@
 using CapFrameX.Contracts.Configuration;
 using CapFrameX.Contracts.Data;
 using CapFrameX.Contracts.Overlay;
+using CapFrameX.Contracts.Sensor;
 using CapFrameX.Mcp.Attributes;
 using CapFrameX.Monitoring.Contracts;
 using Newtonsoft.Json;
@@ -68,6 +69,7 @@ namespace CapFrameX.Mcp.Tools
         private readonly ISensorConfig _sensorConfig;
         private readonly IRecordManager _recordManager;
         private readonly IPathService _paths;
+        private readonly ISensorService _sensorService;
 
         public ConfigWriteTools(
             IAppConfiguration config,
@@ -75,7 +77,8 @@ namespace CapFrameX.Mcp.Tools
             IOverlayEntryProvider overlayEntryProvider,
             ISensorConfig sensorConfig,
             IRecordManager recordManager,
-            IPathService paths)
+            IPathService paths,
+            ISensorService sensorService)
         {
             _config = config;
             _overlayService = overlayService;
@@ -83,6 +86,7 @@ namespace CapFrameX.Mcp.Tools
             _sensorConfig = sensorConfig;
             _recordManager = recordManager;
             _paths = paths;
+            _sensorService = sensorService;
         }
 
         // ─── cfx_get_config ──────────────────────────────────────────────────
@@ -295,6 +299,10 @@ namespace CapFrameX.Mcp.Tools
 
             var existing = _sensorConfig.GetSensorConfigCopy() ?? new Dictionary<string, bool>();
             var result = new SetLoggedSensorsResult { Selected = selected };
+            // After an update a sensor is found again by its name.
+            var stableIds = (await _sensorService.GetSensorEntries().ConfigureAwait(false))
+                .GroupBy(entry => entry.Identifier)
+                .ToDictionary(entries => entries.Key, entries => SensorIdentifierHelper.BuildStableIdentifier(entries.First()));
 
             foreach (var id in identifiers)
             {
@@ -305,6 +313,7 @@ namespace CapFrameX.Mcp.Tools
                     continue;
                 }
                 _sensorConfig.SelectForLogging(id, selected);
+                _sensorConfig.SelectStableForLogging(stableIds.GetValueOrDefault(id), selected);
                 result.Applied.Add(id);
             }
 

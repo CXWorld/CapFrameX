@@ -50,7 +50,7 @@ namespace CapFrameX.Test.Mcp
             {
                 var paths = new Mock<IPathService>();
                 paths.SetupGet(p => p.ConfigFolder).Returns(folder);
-                var tool = new ConfigWriteTools(null, null, null, null, null, paths.Object);
+                var tool = new ConfigWriteTools(null, null, null, null, null, paths.Object, null);
 
                 Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => tool.SetOverlayConfig(slot, "{}"));
                 Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => tool.GetOverlayConfig(slot));
@@ -71,7 +71,7 @@ namespace CapFrameX.Test.Mcp
             const string token = "secret-token-0123456789";
             var config = new Mock<IAppConfiguration>();
             config.SetupGet(c => c.McpAccessToken).Returns(token);
-            var tool = new ConfigWriteTools(config.Object, null, null, null, null, null);
+            var tool = new ConfigWriteTools(config.Object, null, null, null, null, null, null);
 
             var all = tool.GetConfig();
             var entry = all.Properties.Single(p => p.Name == nameof(IAppConfiguration.McpAccessToken));
