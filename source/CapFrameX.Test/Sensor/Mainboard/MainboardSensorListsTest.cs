@@ -87,6 +87,7 @@ namespace CapFrameX.Test.Sensor.Mainboard
             service.Setup(x => x.GetSensorEntries()).ReturnsAsync(Others.Concat(sensors));
             var config = new Mock<ISensorConfig>();
             config.Setup(x => x.GetSensorConfigCopy()).Returns(new Dictionary<string, bool>());
+            config.Setup(x => x.GetStableSensorConfigCopy()).Returns(new Dictionary<string, bool>());
 
             var listed = (await new SensorEntryProvider(service.Object, config.Object).GetWrappedSensorEntries()).Skip(Others.Length).ToArray();
 
