@@ -30,6 +30,9 @@ namespace CapFrameX.Test.Integration
         private const string Rail = "Mainboard +12V/Voltage";
         private const string Vcore = "Mainboard Vcore/Voltage";
         private const string Fan = "Mainboard CPU Fan/Fan";
+        private const string Battery = "Mainboard CMOS Battery/Voltage";
+        private const string Standby = "Mainboard AVSB/Voltage";
+        private const string StandbyRail = "Mainboard +5VSB/Voltage";
 
         private string _uiLanguage;
 
@@ -82,6 +85,137 @@ namespace CapFrameX.Test.Integration
             host.Press(System.Windows.Input.Key.Escape);
             Assert.AreEqual(before, host.Editor.GetTemplateJson(), "Looking at a template does not tie it to this PC.");
             Assert.Contains("\"gpuTemp\"", before);
+        }
+
+        /// <summary>
+        /// Opened while the button of the double-click was still down, the list did not notice clicks beside it: it stayed open,
+        /// and Escape no longer closed it either. A click on the field opens it with the release, and that always worked.
+        /// </summary>
+        [TestMethod]
+        public void ADoubleClickOpensTheListWithTheReleaseOfTheButton()
+        {
+            using var host = new Host(Metric(GpuTemperature));
+            var item = FirstListedTile(host);
+
+            Press(item, 2);
+            Settle(50);
+            Assert.IsFalse(host.Picker.IsOpen, "The button is still down.");
+
+            Release(item);
+            Settle(50);
+            Assert.IsTrue(host.Picker.IsOpen);
+
+            host.Picker.IsOpen = false;
+            Press(item, 1);
+            Release(item);
+            Settle(50);
+            Assert.IsFalse(host.Picker.IsOpen, "A single click only selects the tile.");
+        }
+
+        /// <summary>
+        /// The release can miss the editor, on another window. The next click must not open the list then.
+        /// </summary>
+        [TestMethod]
+        public void ALostReleaseOpensNothingLater()
+        {
+            using var host = new Host(Metric(GpuTemperature));
+            var item = FirstListedTile(host);
+            var undo = (UIElement)host.Editor.FindName("UndoButton");
+
+            Press(item, 2);
+            Press(undo, 1);
+            Release(undo);
+            Settle(50);
+            Assert.IsFalse(host.Picker.IsOpen);
+        }
+
+        private static ListBoxItem FirstListedTile(Host host)
+        {
+            ((TabControl)host.Editor.FindName("PaletteTabs")).SelectedIndex = 1;
+            Settle(20);
+            return (ListBoxItem)((ListBox)host.Editor.FindName("TileList")).ItemContainerGenerator.ContainerFromIndex(0);
+        }
+
+        private static void Press(UIElement element, int clicks)
+        {
+            var e = new MouseButtonEventArgs(Mouse.PrimaryDevice, Environment.TickCount, MouseButton.Left) { RoutedEvent = Mouse.PreviewMouseDownEvent };
+            typeof(MouseButtonEventArgs).GetField("_count", BindingFlags.Instance | BindingFlags.NonPublic).SetValue(e, clicks);
+            element.RaiseEvent(e);
+        }
+
+        private static void Release(UIElement element)
+            => element.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, Environment.TickCount, MouseButton.Left) { RoutedEvent = Mouse.PreviewMouseUpEvent });
+
+        /// <summary>
+        /// Shipped designs show clocks in GHz with a general key. As a bar such a tile said "4500.00" without a unit, with a
+        /// range up to 100.
+        /// </summary>
+        [TestMethod]
+        [DataRow("gpuClock")]
+        [DataRow("sensor:test/" + GpuClock)]
+        public void AClockInGigahertzBecomesABarOfItsSensor(string key)
+        {
+            var tile = Metric(GpuClock);
+            tile.Key = key; tile.Unit = "GHz"; tile.ValueScale = 0.001; tile.Digits = 2;
+            using var host = new Host(tile);
+
+            host.Editor.SelectedElement.Kind = "bar";
+            Settle();
+
+            var bar = host.Editor.SelectedElement;
+            Assert.AreEqual(("MHz", 0, (double?)null), (bar.Unit, bar.Digits, bar.ValueScale));
+            Assert.AreEqual((0d, 6000d), (bar.Minimum, bar.Maximum));
+        }
+
+        [TestMethod]
+        public void ARangeOfAFormerSensorDoesNotComeBack()
+        {
+            using var host = new Host(Metric(GpuClock));
+            host.Editor.SelectedElement.Kind = "bar";
+            Settle();
+            host.Editor.SelectedElement.Kind = "metric";
+            Settle();
+            host.Pick(GpuTemperature);
+            host.Editor.SelectedElement.Kind = "bar";
+            Settle();
+            Assert.AreEqual(("°C", 0d, 100d), (host.Editor.SelectedElement.Unit, host.Editor.SelectedElement.Minimum, host.Editor.SelectedElement.Maximum));
+        }
+
+        [TestMethod]
+        public void ARangeOfTheUserSurvivesAnotherKindOfTile()
+        {
+            var tile = Metric(GpuTemperature);
+            tile.Minimum = 30; tile.Maximum = 95;
+            using var host = new Host(tile);
+
+            host.Editor.SelectedElement.Kind = "gauge";
+            Settle();
+            Assert.AreEqual((30d, 95d), (host.Editor.SelectedElement.Minimum, host.Editor.SelectedElement.Maximum));
+        }
+
+        /// <summary>
+        /// All voltages have the same unit, but 12 V in a range up to 2 V is a full bar.
+        /// </summary>
+        [TestMethod]
+        [DataRow(Rail, 15d)]
+        [DataRow(StandbyRail, 6d)]
+        [DataRow(Battery, 4d)]
+        [DataRow(Standby, 4d)]
+        [DataRow(Vcore, 2d)]
+        public void TheRangeOfABarFollowsTheVoltage(string sensor, double maximum)
+        {
+            var tile = Metric(Vcore);
+            tile.Kind = "bar"; tile.Minimum = 0; tile.Maximum = 2;
+            using var host = new Host(tile);
+
+            host.Pick(sensor);
+            Assert.AreEqual((0d, maximum), (host.Editor.SelectedElement.Minimum, host.Editor.SelectedElement.Maximum));
+
+            host.Editor.SelectedElement.Maximum = 7;
+            host.Pick(GpuTemperature);
+            host.Editor.SelectedElement.Maximum = 95;
+            host.Pick(Vrm);
+            Assert.AreEqual(95d, host.Editor.SelectedElement.Maximum, "A range of the user stays with sensors of the same unit.");
         }
 
         [TestMethod]
@@ -208,10 +342,10 @@ namespace CapFrameX.Test.Integration
             using var host = new Host(Metric(GpuTemperature));
             host.Open();
             host.Set("PickerCategory", "Mainboard");
-            CollectionAssert.AreEquivalent(new[] { Vrm, Rail, Vcore, Fan }.Select(Key).ToArray(), host.Listed);
+            CollectionAssert.AreEquivalent(new[] { Vrm, Rail, Vcore, Battery, Standby, StandbyRail, Fan }.Select(Key).ToArray(), host.Listed);
             Assert.AreEqual("All sources", host.State<string>("SourceCategory"), "The Sensors tab has filters of its own.");
             host.Search("volt");
-            CollectionAssert.AreEquivalent(new[] { Rail, Vcore }.Select(Key).ToArray(), host.Listed);
+            CollectionAssert.AreEquivalent(new[] { Rail, Vcore, Battery, Standby, StandbyRail }.Select(Key).ToArray(), host.Listed);
         }
 
         [TestMethod]
@@ -410,6 +544,9 @@ namespace CapFrameX.Test.Integration
             Create(Fan, "Nuvoton NCT6798D", "SuperIO", "Mainboard", "Cooling", "RPM"),
             Create(Rail, "Nuvoton NCT6798D", "SuperIO", "Mainboard", "Power & voltage", "V"),
             Create(Vcore, "Nuvoton NCT6798D", "SuperIO", "Mainboard", "Power & voltage", "V"),
+            Create(Battery, "Nuvoton NCT6798D", "SuperIO", "Mainboard", "Power & voltage", "V"),
+            Create(Standby, "Nuvoton NCT6798D", "SuperIO", "Mainboard", "Power & voltage", "V"),
+            Create(StandbyRail, "Nuvoton NCT6798D", "SuperIO", "Mainboard", "Power & voltage", "V"),
             new OverlayTelemetrySource { Id = "metric/CustomGPU", Identifier = "CustomGPU", Name = "GPU Name", HardwareName = "CapFrameX", Category = "Graphics", Subcategory = "Information", SensorType = "Text", Unit = "", IsText = true }
         };
 

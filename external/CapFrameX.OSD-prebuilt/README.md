@@ -12,6 +12,19 @@ only prebuilts even when OSD sources are available.
 
 ## Build provenance
 
+### Sensor list that closes, bars with the range of their sensor (2026-12-29)
+
+Controls was rebuilt from OSD commit `379feb15a2d336758a5e64844919c630f272f77a`
+(`fix/sensor-list`, a fresh clone) with .NET SDK 11.0.101
+(`dotnet build CapFrameX.OSD.sln -c Release --no-incremental`, the `x64` output), which names it as its product version.
+A double-click opens the sensor list with the release of the button, so a click beside it closes it again, and a tile
+that becomes a bar or a gauge takes unit, decimals and range from its sensor. Interop and the native DLLs are unchanged;
+the copies of the English, Korean and Chinese texts are updated. The editor demo's `--verify` passes all 1835 checks.
+
+| Updated component | SHA-256 |
+| --- | --- |
+| net11.0-windows\CapFrameX.OSD.Controls.dll | `2B2C868AAB1DF34545D90958B8223F23DDBAF2F327EBE0C26E732B163BBDA8A7` |
+
 ### One field for the sensor of a tile (2026-12-29)
 
 Controls was rebuilt from OSD commit `b8c5afc2c59e5b7b3986f5b0a958a1d586685b77` (`feature/sensor-picker`, a fresh

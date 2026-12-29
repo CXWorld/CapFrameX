@@ -19,13 +19,15 @@ Until 2026-12-29 the inspector had a search field, a list that stayed closed whi
 the source in small print; a second sensor was hidden under "Number formatting". The owner: "nicht sehr intuitiv".
 Now one field (`OsdReadingPicker`, OSD Controls) says what the tile shows, with the live value, and opens a list
 with search, categories and all sensors. The search has the focus; arrow keys, Enter and Escape work. A
-double-click on a tile opens it (`OsdEditorControl.OpenSensorPicker`). The second sensor is a field of the same
+double-click on a tile opens it (`OsdEditorControl.OpenSensorPicker`), with the release of the button: opened while it was
+down, the list did not notice clicks beside it, stayed open, and Escape no longer closed it. The second sensor is a field of the same
 kind right below. The word is "sensor" everywhere, for FPS and names too: "source", "reading" and "telemetry"
 stood side by side for the same thing.
 
 - **What follows the sensor** (`OsdReadingDefaults`): a sensor of the same unit keeps unit, factor, decimals and
   range, so a clock in GHz stays in GHz. Any other brings its own: the factor 0.001 of a clock showed 0.05 °C, and a
-  voltage without decimals "1 V". A sensor dropped onto a tile or added as one brings everything, label included.
+  voltage without decimals "1 V". A range nobody changed follows the voltage (+12 V, a 3 V supply, a core voltage), and
+  a tile that becomes a bar or a gauge gets the range of its sensor. A sensor dropped onto a tile or added as one brings everything, label included.
 - **General keys** ("gpuLoad", `OverlaySemanticKeys`) are what most tiles of the shipped designs have: 544 of 591 in
   the owner's library. The overlay looks the sensor up when it draws (`OverlayRuntimeSourceBinder`, the aliases of the
   publisher), and the editor does the same with `OsdEditorState.SourceOf`, without changing the design: the field
