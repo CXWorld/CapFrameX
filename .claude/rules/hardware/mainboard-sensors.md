@@ -63,7 +63,8 @@ Where a sensor can be searched or chosen (`MainboardSensorListsTest` checks each
 - Overlay tab, "Add values": category Mainboard, by sort key, found by the words of the interface language.
 - Sensor tab: last in the list, by sort key. It has no search and no column for the device, so the name says it.
 - Tile designer and `cfx_list_tile_sources`: category "Mainboard" (`OverlayTelemetryService.HardwareCategory`), the
-  chip as the device, by name as every source there. Its search knows English names only.
+  chip as the device, by name as every source there. The designer knows the translated names and "motherboard"
+  through `OverlayDesignSources`, and labels a tile as the row overlay does ("VRM").
 - A tile stores the sensor by `SensorIdentifierHelper.BuildStableIdentifier`, which drops " (est.)": a tile keeps
   its sensor when a table confirms the estimate.
 

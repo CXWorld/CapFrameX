@@ -1,7 +1,9 @@
 using System.Collections.Generic;
 using System.Linq;
+using CapFrameX.Contracts.Localization;
 using CapFrameX.OSD.Controls;
 using CapFrameX.OSD.Integration;
+using CapFrameX.Overlay;
 
 namespace CapFrameX.View.OverlayDesignAuthoring
 {
@@ -27,7 +29,15 @@ namespace CapFrameX.View.OverlayDesignAuthoring
                 ThreadIndex = source.ThreadIndex,
                 IsAvailable = source.IsAvailable,
                 IsText = source.IsText,
-                SuggestedValueLines = source.Identifier == "RunHistory" ? 8 : 1
+                SuggestedValueLines = source.Identifier == "RunHistory" ? 8 : 1,
+                ShortName = source.Category == "Mainboard" && source.IsHardwareSensor ? SensorOverlayEntryFactory.GetMainboardGroupName(source.Name) : null,
+                NameTranslator = CxLang.Instance.TranslateUiText,
+                SearchTerms = () => SearchTerms(source)
             }).ToArray();
+
+        // The editor finds a sensor by its device, name, unit and category. These are the words it does not know: what
+        // kind of sensor it is, in the interface language ("Lüfter"), and the other usual name of the mainboard.
+        private static string SearchTerms(OverlayTelemetrySource source)
+            => source.SensorType + " " + CxLang.Instance.TranslateUiText(source.SensorType) + (source.Category == "Mainboard" ? " Motherboard" : "");
     }
 }

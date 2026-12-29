@@ -12,6 +12,24 @@ only prebuilts even when OSD sources are available.
 
 ## Build provenance
 
+### One field for the sensor of a tile (2026-12-29)
+
+Controls was rebuilt from OSD commit `b8c5afc2c59e5b7b3986f5b0a958a1d586685b77` (`feature/sensor-picker`, a fresh
+clone) with .NET SDK 11.0.101 (`dotnet build CapFrameX.OSD.sln -c Release --no-incremental`, the `x64` output), which
+names `b8c5afc` as its product version. The designer has one field with a search for the sensor of a tile, resolves
+the general keys of templates ("gpuLoad") to the sensor of this PC, and takes unit, decimals and range from a sensor
+of another kind (`.claude/rules/designer/editing.md`, "The sensor of a tile"). `OsdTelemetrySource` has three new
+properties the app sets (`NameTranslator`, `SearchTerms`, `ShortName`), so CapFrameX no longer builds with an older
+Controls. Interop and the native DLLs are unchanged; the copies of the English, Korean and Chinese texts are updated.
+
+The editor demo's `--verify` passes all 1835 checks. A build with `/p:CfxOsdFromSource=false` staged exactly this
+Controls into the test output and passed the 409 tests of the designer, the tile documents and the mainboard sensors.
+No native speaker has read the new texts yet.
+
+| Updated component | SHA-256 |
+| --- | --- |
+| net11.0-windows\CapFrameX.OSD.Controls.dll | `2D34BE617D33B450EDD91AF76C435F0E6CE3AFE97E59F5FBB709070DE9FACCDD` |
+
 ### Brazilian Portuguese in the tile designer (2026-12-27)
 
 Controls was rebuilt from OSD commit `73e81df1011efeea55f94c76a1fc3be3c805ccf2` (`main`, the merge of

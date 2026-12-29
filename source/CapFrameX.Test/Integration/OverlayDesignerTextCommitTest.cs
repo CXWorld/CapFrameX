@@ -195,15 +195,16 @@ namespace CapFrameX.Test.Integration
         public void SourceSearchStillFiltersImmediatelyWithoutDirtyingTheDesign()
         {
             using var host = new EditorHost();
-            var sourcePicker = (ComboBox)host.Editor.FindName("InspectorSourcePicker");
+            // The Sensors tab; the picker of a tile is in OverlayDesignerSensorPickerTest.
+            var sensors = (ListBox)host.Editor.FindName("SourceList");
             string before = host.Editor.GetTemplateJson();
-            Assert.AreEqual(2, sourcePicker.Items.Count);
+            Assert.AreEqual(2, sensors.Items.Count);
 
-            Type(host.Field("Search"), "CPU");
+            Type((TextBox)host.Editor.FindName("SourceSearchField"), "CPU");
             Settle();
 
-            Assert.AreEqual(1, sourcePicker.Items.Count, "Source search must remain responsive without Enter or focus loss.");
-            Assert.AreEqual("cpuLoad", ((OsdTelemetrySource)sourcePicker.Items[0]).Key);
+            Assert.AreEqual(1, sensors.Items.Count, "Source search must remain responsive without Enter or focus loss.");
+            Assert.AreEqual("cpuLoad", ((OsdTelemetrySource)sensors.Items[0]).Key);
             Assert.IsFalse(host.Editor.HasPendingTextEdits);
             Assert.AreEqual(before, host.Editor.GetTemplateJson());
         }

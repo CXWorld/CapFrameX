@@ -268,7 +268,7 @@ namespace CapFrameX.Overlay
         /// with the same label share a row, so what the processor or the memory could have too keeps a
         /// short prefix: "MB CPU", "MB System".
         /// </summary>
-        private static string GetMainboardGroupName(string name)
+        public static string GetMainboardGroupName(string name)
         {
             const string prefix = "Mainboard ";
             const string estimate = " (est.)";
