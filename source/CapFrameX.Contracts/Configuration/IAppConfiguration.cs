@@ -69,6 +69,8 @@ namespace CapFrameX.Contracts.Configuration
 
 		string OverlayPositionHotkey { get; set; }
 
+		string OverlayModeHotkey { get; set; }
+
 		string ThreadAffinityHotkey { get; set; }
 
 		string ResetMetricsHotkey { get; set; }

@@ -151,6 +151,7 @@
     "OverlayDesignError_SceneVersion": "저장된 오버레이 디자인의 버전이 지원되지 않거나 네이티브 장면이 없습니다.",
     "OverlayDesignError_TelemetryCapacity": "선택한 오버레이 측정값이 원격 측정 채널의 용량을 초과합니다.",
     "OverlayDesignError_StreamStart": "원격 측정 스트림을 시작할 수 없습니다.",
+    "OverlayView_ModeHotkey": "행/타일 단축키",
     "OverlayView_OverlayMode": "오버레이 모드",
     "OverlayDesigns_Tab": "타일 오버레이",
     "OverlayDesigns_Title": "타일 오버레이",

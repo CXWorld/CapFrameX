@@ -209,6 +209,23 @@ namespace CapFrameX.Test.Mcp
         }
 
         [TestMethod]
+        public void SetOsdOptions_TheOverlayModeHotkeyCanBeSetAndClearedAlone()
+        {
+            var config = CreateConfiguration();
+            var tool = CreateOsdOptionsTool(config);
+
+            var assigned = tool.SetOsdOptions(overlayModeHotkey: "Alt+T");
+            CollectionAssert.AreEqual(new[] { nameof(IAppConfiguration.OverlayModeHotkey) }, assigned.ChangedProperties);
+            Assert.AreEqual("Alt+T", assigned.Options.OverlayModeHotkey);
+
+            Assert.ThrowsExactly<ArgumentException>(() => tool.SetOsdOptions(overlayModeHotkey: "Alt+NoKey"));
+            Assert.AreEqual("Alt+T", config.Object.OverlayModeHotkey);
+
+            var cleared = tool.SetOsdOptions(overlayModeHotkey: string.Empty);
+            Assert.AreEqual(string.Empty, cleared.Options.OverlayModeHotkey);
+        }
+
+        [TestMethod]
         public void SetOsdOptions_FontFamilySetsTheClassicFontAndAnEmptyNameRestoresTheDefault()
         {
             var config = CreateConfiguration();

@@ -61,6 +61,10 @@ namespace CapFrameX.View
 			DependencyProperty.Register(nameof(OverlayPositionHotkey), typeof(CXHotkey), typeof(OverlayView),
 			new FrameworkPropertyMetadata(default(CXHotkey), FrameworkPropertyMetadataOptions.BindsTwoWayByDefault));
 
+		public static readonly DependencyProperty OverlayModeHotkeyProperty =
+			DependencyProperty.Register(nameof(OverlayModeHotkey), typeof(CXHotkey), typeof(OverlayView),
+			new FrameworkPropertyMetadata(default(CXHotkey), FrameworkPropertyMetadataOptions.BindsTwoWayByDefault));
+
 		public static readonly DependencyProperty ResetMetricsHotkeyProperty =
 			DependencyProperty.Register(nameof(ResetMetricsHotkey), typeof(CXHotkey), typeof(OverlayView),
 			new FrameworkPropertyMetadata(default(CXHotkey), FrameworkPropertyMetadataOptions.BindsTwoWayByDefault));
@@ -82,6 +86,12 @@ namespace CapFrameX.View
 		{
 			get => (CXHotkey)GetValue(OverlayPositionHotkeyProperty);
 			set => SetValue(OverlayPositionHotkeyProperty, value);
+		}
+
+		public CXHotkey OverlayModeHotkey
+		{
+			get => (CXHotkey)GetValue(OverlayModeHotkeyProperty);
+			set => SetValue(OverlayModeHotkeyProperty, value);
 		}
 
 		public CXHotkey ResetMetricsHotkey
@@ -123,6 +133,11 @@ namespace CapFrameX.View
 				OverlayPositionHotkey = CXHotkey.Create(keyStrings, Key.P, ModifierKeys.Alt);
 			}
 			catch { OverlayPositionHotkey = new CXHotkey(Key.P, ModifierKeys.Alt); }
+
+			// Overlay mode hotkey: not set by default, so an unusable setting shows as not set
+			var overlayModeHotkeyString = (DataContext as OverlayViewModel)?.AppConfiguration.OverlayModeHotkey;
+			if (CXHotkey.IsValidHotkey(overlayModeHotkeyString))
+				OverlayModeHotkey = CXHotkey.Create(overlayModeHotkeyString.Split('+'), Key.None);
 
 			// Reset metrics hotkey
 			try
@@ -245,6 +260,44 @@ namespace CapFrameX.View
 			OverlayPositionHotkey = new CXHotkey(key, modifiers);
 			var dataContext = DataContext as OverlayViewModel;
 			dataContext.OverlayPositionHotkeyString = OverlayPositionHotkey.ToString();
+
+			Keyboard.ClearFocus();
+		}
+
+		private void OverlayModeHotkeyTextBox_PreviewKeyDown(object sender, KeyEventArgs e)
+		{
+			if (CXHotkey.MovesFocus(e.Key, Keyboard.Modifiers))
+				return;
+
+			e.Handled = true;
+
+			var modifiers = Keyboard.Modifiers;
+			var key = e.Key;
+
+			if (key == Key.System)
+			{
+				key = e.SystemKey;
+			}
+
+			if (modifiers == ModifierKeys.None && key.IsEither(Key.Delete, Key.Back, Key.Escape))
+			{
+				OverlayModeHotkey = null;
+				(DataContext as OverlayViewModel).OverlayModeHotkeyString = string.Empty;
+				Keyboard.ClearFocus();
+				return;
+			}
+
+			if (key.IsEither(
+				Key.LeftCtrl, Key.RightCtrl, Key.LeftAlt, Key.RightAlt,
+				Key.LeftShift, Key.RightShift, Key.LWin, Key.RWin,
+				Key.Clear, Key.OemClear, Key.Apps))
+			{
+				return;
+			}
+
+			OverlayModeHotkey = new CXHotkey(key, modifiers);
+			var dataContext = DataContext as OverlayViewModel;
+			dataContext.OverlayModeHotkeyString = OverlayModeHotkey.ToString();
 
 			Keyboard.ClearFocus();
 		}

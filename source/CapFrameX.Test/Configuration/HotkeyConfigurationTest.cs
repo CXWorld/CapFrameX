@@ -20,6 +20,7 @@ namespace CapFrameX.Test.Configuration
             (nameof(IAppConfiguration.OverlayHotKey), "Alt+O"),
             (nameof(IAppConfiguration.OverlayConfigHotKey), "Alt+C"),
             (nameof(IAppConfiguration.OverlayPositionHotkey), "Alt+P"),
+            (nameof(IAppConfiguration.OverlayModeHotkey), string.Empty),
             (nameof(IAppConfiguration.ResetHistoryHotkey), "Alt+R"),
             (nameof(IAppConfiguration.ThreadAffinityHotkey), "Control+A"),
             (nameof(IAppConfiguration.ResetMetricsHotkey), "Alt+M")

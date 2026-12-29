@@ -152,6 +152,7 @@
     "OverlayDesignError_SceneVersion": "The saved overlay design has an unsupported version or no native scene.",
     "OverlayDesignError_TelemetryCapacity": "The selected overlay readings exceed the telemetry channel capacity.",
     "OverlayDesignError_StreamStart": "The telemetry stream could not be started.",
+    "OverlayView_ModeHotkey": "Row/tile hotkey",
     "OverlayView_OverlayMode": "Overlay mode",
     "OverlayDesigns_Tab": "Tile overlay",
     "OverlayDesigns_Title": "Tile overlay",

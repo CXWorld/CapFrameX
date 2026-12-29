@@ -250,6 +250,20 @@ namespace CapFrameX.ViewModel
             }
         }
 
+        public string OverlayModeHotkeyString
+        {
+            get { return _appConfiguration.OverlayModeHotkey; }
+            set
+            {
+                if (!CXHotkey.IsValidSetting(value))
+                    return;
+
+                _appConfiguration.OverlayModeHotkey = value;
+                SetGlobalHookEventOverlayModeHotkey();
+                RaisePropertyChanged();
+            }
+        }
+
         public string ThreadAffinityHotkeyString
         {
             get { return _appConfiguration.ThreadAffinityHotkey; }
@@ -1247,6 +1261,7 @@ namespace CapFrameX.ViewModel
             SetGlobalHookEventOverlayHotkey();
             SetGlobalHookEventOverlayConfigHotkey();
             SetGlobalHookEventOverlayPositionHotkey();
+            SetGlobalHookEventOverlayModeHotkey();
             SetGlobalHookEventThreadAffinityHotkey();
             SetGlobalHookEventResetMetricsHotkey();
 
@@ -1535,6 +1550,11 @@ namespace CapFrameX.ViewModel
             {
                 OsdAnchor = OsdAnchorPositionCycle.GetNext(OsdAnchor);
             });
+        }
+
+        private void SetGlobalHookEventOverlayModeHotkey()
+        {
+            HotkeyDictionaryBuilder.SetHotkey(AppConfiguration, HotkeyAction.OverlayMode, SwitchOverlayModeByHotkey);
         }
 
         private void SetGlobalHookEventThreadAffinityHotkey()

@@ -150,6 +150,7 @@
     "OverlayDesignError_SceneVersion": "已保存的叠加层设计版本不受支持或没有原生场景。",
     "OverlayDesignError_TelemetryCapacity": "所选的叠加层读数超出遥测通道容量。",
     "OverlayDesignError_StreamStart": "无法启动遥测数据流。",
+    "OverlayView_ModeHotkey": "行/磁贴热键",
     "OverlayView_OverlayMode": "叠加层模式",
     "OverlayDesigns_Tab": "磁贴叠加层",
     "OverlayDesigns_Title": "磁贴叠加层",

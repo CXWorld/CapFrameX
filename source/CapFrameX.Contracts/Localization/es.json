@@ -152,6 +152,7 @@
     "OverlayDesignError_SceneVersion": "El diseño de overlay guardado tiene una versión no compatible o no contiene una escena nativa.",
     "OverlayDesignError_TelemetryCapacity": "Las lecturas del overlay seleccionadas superan la capacidad del canal de telemetría.",
     "OverlayDesignError_StreamStart": "No se pudo iniciar el flujo de telemetría.",
+    "OverlayView_ModeHotkey": "Atajo de filas/mosaicos",
     "OverlayView_OverlayMode": "Modo de overlay",
     "OverlayDesigns_Tab": "Overlay de mosaicos",
     "OverlayDesigns_Title": "Overlay de mosaicos",

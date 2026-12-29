@@ -135,7 +135,7 @@ namespace CapFrameX.OSD.Integration
             _loadedFileHash = store.LoadedFileHash;
         }
 
-        public void Activate(string profileId)
+        public void Activate(string profileId, bool showOverlay = true)
         {
             lock (_gate)
             {
@@ -157,7 +157,7 @@ namespace CapFrameX.OSD.Integration
             // Explicitly using a saved design also shows the overlay. Publish this setting
             // outside the service lock: its synchronous listeners acquire renderer locks.
             // Merely browsing, refreshing, or restoring a selection never changes visibility.
-            _showOverlay();
+            if (showOverlay) _showOverlay();
             Changed?.Invoke(this, EventArgs.Empty);
         }
 

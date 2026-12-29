@@ -152,6 +152,7 @@
     "OverlayDesignError_SceneVersion": "O design do overlay salvo tem uma versão incompatível ou não tem uma cena nativa.",
     "OverlayDesignError_TelemetryCapacity": "As leituras selecionadas excedem a capacidade do canal de telemetria.",
     "OverlayDesignError_StreamStart": "Não foi possível iniciar o fluxo de telemetria.",
+    "OverlayView_ModeHotkey": "Atalho de linhas/blocos",
     "OverlayView_OverlayMode": "Modo do overlay",
     "OverlayDesigns_Tab": "Overlay de blocos",
     "OverlayDesigns_Title": "Overlay de blocos",
