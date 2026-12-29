@@ -376,7 +376,7 @@ namespace CapFrameX.ViewModel
                     .Subscribe(change =>
                     {
                         UpdateGpuInfo();
-                        _ = UpdateLiveSensorsAsync();
+                        _ = Task.Run(UpdateLiveSensorsAsync);
                     });
             }
             catch (Exception ex)

@@ -143,6 +143,37 @@ namespace CapFrameX.Test.ViewModel
         }
 
         /// <summary>
+        /// The look at the sensors reads the hardware, and the setting changes on the thread of the interface.
+        /// </summary>
+        [TestMethod]
+        public void AnotherAdapterIsLookedUpBesideTheInterface()
+        {
+            using var changes = new System.Reactive.Subjects.Subject<(string key, object value)>();
+            var configuration = new Mock<IAppConfiguration>();
+            configuration.Setup(config => config.OnValueChanged).Returns(changes);
+            _appConfiguration = configuration.Object;
+
+            var threads = new System.Collections.Concurrent.ConcurrentQueue<int>();
+            var detected = new TaskCompletionSource<bool>();
+            detected.SetResult(true);
+            var service = new Mock<ISensorService>();
+            service.Setup(x => x.SensorSnapshotStream).Returns(Observable.Never<(DateTime, Dictionary<ISensorEntry, float>)>());
+            service.Setup(x => x.SensorServiceCompletionSource).Returns(detected);
+            service.Setup(x => x.GetSensorEntries()).Returns(() =>
+            {
+                threads.Enqueue(Environment.CurrentManagedThreadId);
+                return Task.FromResult<IEnumerable<ISensorEntry>>(new List<ISensorEntry>());
+            });
+            _viewModel = CreateViewModel(service.Object);
+            Assert.IsTrue(SpinWait.SpinUntil(() => threads.Count == 1 && changes.HasObservers, TimeSpan.FromSeconds(10)));
+
+            changes.OnNext((nameof(IAppConfiguration.GraphicsAdapter), "Auto"));
+
+            Assert.IsTrue(SpinWait.SpinUntil(() => threads.Count == 2, TimeSpan.FromSeconds(10)));
+            Assert.AreNotEqual(Environment.CurrentManagedThreadId, threads.Last());
+        }
+
+        /// <summary>
         /// Every value of the tab comes from its own sensor, whatever else is evaluated. Boards have a "CPU Package" too.
         /// </summary>
         [TestMethod]
