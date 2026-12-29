@@ -30,7 +30,9 @@ firmware uses it, and HWiNFO has it switched off on an ASUS board because of ins
 needs one of its sensors (`ISensorConfig.IsSensorNeeded`); the open tile designer and the live snapshot of the MCP server
 need all sensors and so read it, too. `ISuperIO.Update` and `EmbeddedController` tell the demand whether the read succeeded
 (`EndRead`): another program may hold the bus for a moment, which leaves the values; after 5 s without a read
-(`StaleAfter`) they go. Before, the overlay showed the same six numbers as long as the bus was held. A controller that
+(`StaleAfter`) they go. The row overlay keeps the last value of every other sensor through a gap; for the mainboard
+`OverlayService` clears it and `OverlayEntryAdapter` draws "-", as an empty number is drawn as 0. Before, the overlay
+showed the same six numbers as long as the bus was held. A controller that
 does not take a byte in time ends the read at once, and the second time in a row it rests for 30 s, as all other sensors
 wait for it: with the five retries of upstream one register took 19 s. A failed port is an error and not a zero (`TryReadPort`).
 

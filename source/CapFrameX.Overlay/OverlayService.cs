@@ -765,6 +765,22 @@ namespace CapFrameX.Overlay
                     }
                 }
             }
+
+            ClearUnreadMainboardEntries(sensorData);
+        }
+
+        // Another program can hold the bus of the chip for long, and an old value would look current.
+        private void ClearUnreadMainboardEntries(Dictionary<ISensorEntry, float> sensorData)
+        {
+            var read = sensorData.Keys.Select(sensor => sensor.Identifier).ToHashSet(StringComparer.Ordinal);
+            lock (_dictLock)
+            {
+                foreach (var entry in _overlayEntryCore.OverlayEntryDict.Values)
+                {
+                    if (entry.OverlayEntryType == EOverlayEntryType.Mainboard && !read.Contains(entry.Identifier))
+                        entry.Value = null;
+                }
+            }
         }
 
         public void ShutdownOverlayService()

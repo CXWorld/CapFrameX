@@ -72,7 +72,13 @@ namespace CapFrameX.OSD.Integration
                 // because we do NOT string-parse unflagged values.
                 double dv = 0;
                 bool numeric;
-                if (e.IsNumeric)
+                // Not read for a while. 0 would be a fan that stands still.
+                bool isUnread = e.OverlayEntryType == EOverlayEntryType.Mainboard && e.Value == null;
+                if (isUnread)
+                {
+                    numeric = false;
+                }
+                else if (e.IsNumeric)
                 {
                     // IsNumeric describes the entry's data type, not whether this particular
                     // snapshot already has a value. Transient values are not persisted, so a
@@ -104,6 +110,8 @@ namespace CapFrameX.OSD.Integration
                     // driver version) must stay literal.
                     if (e.Identifier == "CaptureServiceStatus" || e.Identifier == "HookOverlayStatus")
                         text = CxLang.Instance.TranslateOverlay(text);
+                    else if (isUnread)
+                        text = "-";
                     o.ValueText = text;
                 }
 
