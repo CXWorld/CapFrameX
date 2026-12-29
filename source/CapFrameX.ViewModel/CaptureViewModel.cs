@@ -1,3 +1,4 @@
+using CapFrameX.Configuration;
 using CapFrameX.Contracts.Configuration;
 using CapFrameX.Contracts.Localization;
 using CapFrameX.Contracts.Data;
@@ -53,6 +54,7 @@ namespace CapFrameX.ViewModel
         private readonly ISensorConfig _sensorConfig;
         private readonly IRTSSService _rTSSService;
         private readonly ILogEntryManager _logEntryManager;
+        private readonly FrameDeliveryMonitor _frameDeliveryMonitor;
 
         private IDisposable _disposableHeartBeat;
         private string _selectedProcessToCapture;
@@ -70,6 +72,7 @@ namespace CapFrameX.ViewModel
         private bool _isLoggerOutputEmpty = true;
         private bool _isUpdatingProcessList;
         private bool _areButtonsActive = true;
+        private bool _isFrameDeliveryBlocked;
         private Dictionary<string, string> _gameFileDescriptionCache = new Dictionary<string, string>();
         // Bumped by every change of the process list, from any thread; see RefreshProcessListCaches.
         private int _processListGeneration;
@@ -123,6 +126,15 @@ namespace CapFrameX.ViewModel
                 _isLoggerOutputEmpty = value;
                 RaisePropertyChanged();
             }
+        }
+
+        /// <summary>
+        /// Whether an orphaned trace session of Intel's service keeps the frames away from PresentMon.
+        /// </summary>
+        public bool IsFrameDeliveryBlocked
+        {
+            get => _isFrameDeliveryBlocked;
+            private set => SetProperty(ref _isFrameDeliveryBlocked, value);
         }
 
         public string CaptureStateInfo => _captureStateInfo();
@@ -453,6 +465,8 @@ namespace CapFrameX.ViewModel
 
         public ICommand ResetPresentMonCommand { get; }
 
+        public ICommand EndBlockingSessionCommand { get; }
+
         public ICommand UpdateLogCommand { get; }
 
         public ICommand ClearLogCommand { get; }
@@ -475,7 +489,8 @@ namespace CapFrameX.ViewModel
             CaptureManager captureManager,
             ISensorConfig sensorConfig,
             IRTSSService rTSSService,
-            ILogEntryManager logEntryManager)
+            ILogEntryManager logEntryManager,
+            FrameDeliveryMonitor frameDeliveryMonitor)
         {
             _appConfiguration = appConfiguration;
             _eventAggregator = eventAggregator;
@@ -492,12 +507,14 @@ namespace CapFrameX.ViewModel
             _sensorConfig = sensorConfig;
             _rTSSService = rTSSService;
             _logEntryManager = logEntryManager;
+            _frameDeliveryMonitor = frameDeliveryMonitor;
 
             AddToIgonreListCommand = new DelegateCommand(OnAddToIgonreList, () => !string.IsNullOrEmpty(SelectedProcessToCapture))
                 .ObservesProperty(() => SelectedProcessToCapture);
             AddToProcessListCommand = new DelegateCommand(OnAddToProcessList, () => !string.IsNullOrEmpty(SelectedProcessToIgnore))
                 .ObservesProperty(() => SelectedProcessToIgnore);
             ResetPresentMonCommand = new DelegateCommand(OnResetCaptureProcess);
+            EndBlockingSessionCommand = new DelegateCommand(async () => await EndBlockingSession());
             ShowProcessDetailsCommand = new DelegateCommand(ShowProcessDetails);
             UpdateLogCommand = new DelegateCommand(() => _logEntryManager?.UpdateFilter());
             ClearLogCommand = new DelegateCommand(() => _logEntryManager?.ClearLog());
@@ -674,6 +691,14 @@ namespace CapFrameX.ViewModel
 
         private void SetCaptureMode()
         {
+            // A game stays in the list while its frames stay away, and a capture of it would wait for the first one.
+            if (_frameDeliveryMonitor.IsBlocked && !_captureManager.IsCapturing && !_captureManager.DelayCountdownRunning)
+            {
+                _soundManager.PlaySound(Sound.NoProcess);
+                _logEntryManager.AddLogEntry("Capture triggered, but " + FramesBlockedLogText, ELogMessageType.Error, true);
+                return;
+            }
+
             if (!ProcessesToCapture.Any())
             {
                 _soundManager.PlaySound(Sound.NoProcess);
@@ -798,7 +823,42 @@ namespace CapFrameX.ViewModel
                 .Timer(DateTimeOffset.UtcNow, TimeSpan.FromSeconds(1))
                 .ObserveOnDispatcher()
                 .Where(x => AreButtonsActive && !_captureManager.IsCapturing && !_captureManager.DelayCountdownRunning)
-                .Subscribe(x => UpdateProcessToCaptureList());
+                .Subscribe(x =>
+                {
+                    UpdateFrameDelivery();
+                    UpdateProcessToCaptureList();
+                });
+        }
+
+        internal const string FramesBlockedLogText = "PresentMon gets no frames: the trace session " + EtwServiceChecker.IntelSessionName
+            + " of the stopped service \"" + EtwServiceChecker.IntelServiceDisplayName + "\" blocks it. End the session or restart the PC.";
+
+        /// <summary>
+        /// Takes over what <see cref="FrameDeliveryMonitor"/> found, with the update of the process list, so never
+        /// during a capture.
+        /// </summary>
+        private void UpdateFrameDelivery()
+        {
+            bool isBlocked = _frameDeliveryMonitor.IsBlocked;
+            if (isBlocked && !IsFrameDeliveryBlocked)
+            {
+                _logger.LogWarning("{message}", FramesBlockedLogText);
+                _logEntryManager.AddLogEntry(FramesBlockedLogText, ELogMessageType.Error, true);
+            }
+            else if (!isBlocked && IsFrameDeliveryBlocked)
+            {
+                _logEntryManager.AddLogEntry("PresentMon gets frames again", ELogMessageType.BasicInfo, true);
+            }
+
+            IsFrameDeliveryBlocked = isBlocked;
+        }
+
+        private async Task EndBlockingSession()
+        {
+            bool isGone = await Task.Run(_frameDeliveryMonitor.EndBlockingSession);
+            _logger.LogInformation("Ending the trace session {session}, success: {success}", EtwServiceChecker.IntelSessionName, isGone);
+            if (!isGone)
+                _logEntryManager.AddLogEntry($"The trace session {EtwServiceChecker.IntelSessionName} could not be ended. Restart the PC.", ELogMessageType.Error, false);
         }
 
         private void UpdateProcessToCaptureList()
@@ -1024,6 +1084,13 @@ namespace CapFrameX.ViewModel
 
         private void UpdateCaptureStateInfo()
         {
+            if (IsFrameDeliveryBlocked)
+            {
+                SetCaptureStateInfo(() => CxLang.Format("CaptureViewModel_FramesBlockedByServiceOf0", EtwServiceChecker.IntelServiceDisplayName));
+                _overlayService.SetCaptureServiceStatus("No frames from Windows");
+                return;
+            }
+
             if (string.IsNullOrWhiteSpace(SelectedProcessToCapture))
             {
                 if (!ProcessesToCapture.Any())

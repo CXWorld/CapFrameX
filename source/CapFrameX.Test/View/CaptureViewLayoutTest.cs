@@ -2,6 +2,7 @@ using System;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Threading;
 using System.Xml.Linq;
 using CapFrameX.Contracts.Localization;
 using CapFrameX.Overlay;
@@ -107,6 +108,47 @@ namespace CapFrameX.Test.View
                 var handling = (ComboBox)Field(page, CxLang.T("CaptureView_OutlierHandling"));
                 foreach (var value in Enum.GetValues<EOutlierHandling>().Select(value => CxLang.TranslateEnum(value)))
                     Assert.IsLessThanOrEqualTo(handling.ActualWidth - ArrowWidth, RenderedView.TextWidth(value, handling.FontSize), value);
+            }
+            finally
+            {
+                CxLang.Instance.SetUiLanguage(previous);
+            }
+        }
+
+        [TestMethod]
+        [DataRow("en")]
+        [DataRow("de")]
+        [DataRow("es")]
+        [DataRow("pt")]
+        [DataRow("ru")]
+        [DataRow("ko")]
+        [DataRow("zh")]
+        public void TheReasonForMissingFrames_StandsAboveTheButtonThatEndsIt(string language)
+        {
+            using var subscriptions = new CxLangSubscriptions();
+            string previous = CxLang.Instance.UiLanguage;
+            try
+            {
+                CxLang.Instance.SetUiLanguage(language);
+                var page = RenderedView.Load("CaptureView.xaml", 1070, 780);
+                var button = RenderedView.Descendants<Button>(page).Single(element => element.Name == "EndBlockingSessionButton");
+                double cards = Card(page, CxLang.T("CaptureView_ProcessIgnoreList")).TranslatePoint(new Point(), page).X;
+                Assert.IsFalse(button.IsVisible || button.ActualHeight > 0, "The button is there without a blockade.");
+
+                page.DataContext = new
+                {
+                    IsFrameDeliveryBlocked = true,
+                    CaptureStateInfo = CxLang.Format("CaptureViewModel_FramesBlockedByServiceOf0", "Energy Server Service queencreek")
+                };
+                page.Dispatcher.Invoke(() => { }, DispatcherPriority.ContextIdle);
+                page.UpdateLayout();
+
+                var reason = RenderedView.Descendants<TextBlock>(page).Single(text => text.Text.Contains("queencreek"));
+                Assert.IsGreaterThan(0, button.ActualHeight);
+                Assert.IsGreaterThanOrEqualTo(BottomOf(reason, page), button.TranslatePoint(new Point(), page).Y);
+                Assert.AreEqual(cards, Card(page, CxLang.T("CaptureView_ProcessIgnoreList")).TranslatePoint(new Point(), page).X, 0.5, "The reason moves the cards.");
+                Assert.IsLessThanOrEqualTo(4 * reason.FontSize * 1.5, reason.ActualHeight, "The reason takes more than four lines.");
+                Assert.AreEqual(0, RenderedView.Descendants<ScrollViewer>(page).First().ScrollableHeight, 0.5);
             }
             finally
             {

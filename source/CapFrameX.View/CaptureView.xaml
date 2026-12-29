@@ -213,9 +213,18 @@
 							</Grid>
 							<!--The layout around sizes to its content, so a longer status line would widen the column past
 							    the cards and get cut off. It wraps within the width of the process cards instead.-->
-							<TextBlock DockPanel.Dock="Bottom" Grid.Column="0" Grid.ColumnSpan="2" TextAlignment="Center" Foreground="{DynamicResource MaterialDesign.Brush.Foreground}"
-                                   Margin="0 12 0 0" Text="{Binding CaptureStateInfo}" HorizontalAlignment="Center" FontSize="16" TextWrapping="Wrap"
-                                   MaxWidth="{Binding ActualWidth, ElementName=ProcessCards}" Style="{StaticResource MaterialDesignCaptionTextBlock}" />
+							<StackPanel DockPanel.Dock="Bottom">
+								<TextBlock TextAlignment="Center" Foreground="{DynamicResource MaterialDesign.Brush.Foreground}"
+									Margin="0 12 0 0" Text="{Binding CaptureStateInfo}" HorizontalAlignment="Center" FontSize="16" TextWrapping="Wrap"
+									MaxWidth="{Binding ActualWidth, ElementName=ProcessCards}" Style="{StaticResource MaterialDesignCaptionTextBlock}" />
+								<!--Only while an orphaned trace session keeps the frames away, which the line above explains.-->
+								<Button x:Name="EndBlockingSessionButton" Margin="0 12 0 0" HorizontalAlignment="Center" BorderThickness="0" Height="34" Padding="16 0"
+									Command="{Binding EndBlockingSessionCommand}" ToolTip="{loc:Tr CaptureView_EndBlockingSessionToolTip}" Foreground="White"
+									Background="{DynamicResource MaterialDesign.Brush.ToolBar.Item.Background}"
+									Visibility="{Binding IsFrameDeliveryBlocked, Converter={StaticResource FalseToCollapsedConverter}, FallbackValue=Collapsed}">
+									<TextBlock Text="{loc:Tr CaptureView_EndBlockingSession}"/>
+								</Button>
+							</StackPanel>
 						</DockPanel>
 					</Grid>
 				</Grid>

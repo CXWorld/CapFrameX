@@ -170,6 +170,7 @@ Files under `.claude/rules/`:
 - `capture/process-list-and-target.md`: Listed processes, automatic target rules
 - `capture/capture-start.md`: Frames from before the start, handover from the archive to the capture, wait for the last frames
 - `capture/pmd-time-axis.md`: Powenetics and BENCHLAB samples on the QPC clock
+- `capture/blocked-frames.md`: No frames because the trace session of a crashed Intel service blocks PresentMon
 - `capture/rtss-interface.md`: RTSS frame times in captures, bounds of its shared memory
 - `capture/frameview-import.md`: Sensor columns of FrameView logs
 - `capture/record-list-folders.md`: Capture root, observed folder, folder tree

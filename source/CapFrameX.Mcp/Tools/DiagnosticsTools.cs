@@ -231,6 +231,11 @@ namespace CapFrameX.Mcp.Tools
                 "warning",
                 t => Has(t, "FrameViewService") || Has(t, "FrameView SDK")),
 
+            new LogPattern("etw-session-orphaned", FocusCapture,
+                "A crashed Intel service left its ETW session DCA_PMON behind, which keeps all frames from PresentMon. End it with the button on the Capture page or restart the PC.",
+                "error",
+                t => Has(t, "trace session DCA_PMON of the stopped service")),
+
             new LogPattern("presentmon-shutdown-hang", FocusCapture,
                 "PresentMon failed to shut down cleanly from a previous run. Usually harmless; if subsequent captures fail, restart CapFrameX as admin.",
                 "warning",

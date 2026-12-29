@@ -541,6 +541,7 @@ namespace CapFrameX
                     }
 
                     Container.Register<CaptureManager>(Reuse.Singleton);
+                    Container.Register<FrameDeliveryMonitor>(Reuse.Singleton);
                     Container.Register<OverlayPreviewApp>(Reuse.Singleton);
                     Container.Register<IPoweneticsService, PoweneticsService>(Reuse.Singleton);
                     Container.Register<IPoweneticsDriver, PoweneticsUSBDriver>(Reuse.Singleton);

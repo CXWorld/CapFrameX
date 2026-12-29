@@ -27,6 +27,12 @@ The run takes about a minute, opens vkcube windows and starts PresentMon. Frame-
 tolerate occasional stalls: vkcube shares the desktop, and a window losing the foreground or being
 occluded stalls its presents.
 
+When every PresentMon test fails with "not detected" or "got 0", look at the trace sessions of Windows
+before the code: a crashed service of Intel leaves its session `DCA_PMON` behind, which blocks every
+PresentMon (`.claude/rules/capture/blocked-frames.md`). `logman stop DCA_PMON -ets` from an elevated shell or a
+restart of the PC ends that. Do not kill PresentMon in a script of your own: its session stays behind the same
+way. End it with `--terminate_existing_session --session_name <name>`.
+
 The category also holds `HotkeyWitnessIntegrationTest`, which drives the real global hotkey hook and
 the hotkey witness with F24 presses injected through `SendInput` (see "Global hotkeys and the hotkey
 witness" in `.claude/rules/app/hotkeys.md`). It needs no administrator rights but an unlocked interactive desktop whose foreground
