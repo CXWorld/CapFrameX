@@ -68,7 +68,7 @@ internal abstract partial class EmbeddedController : Hardware
         _demand = new MainboardSensorDemand(_sensors,
                                             sensorConfig,
                                             new RefreshThrottle(RefreshInterval, clockMilliseconds: _clockMilliseconds),
-                                            skipFirstRead: true,
+                                            onlyChosen: true,
                                             clockMilliseconds: _clockMilliseconds);
     }
 

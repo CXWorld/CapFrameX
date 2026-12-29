@@ -48,7 +48,8 @@ namespace CapFrameX.Monitoring.Contracts
 
         /// <summary>
         /// Keeps every sensor available for an independent live consumer until the returned
-        /// lease is disposed. For a consumer that shows a few sensors only, take
+        /// lease is disposed, except those that are read only when chosen
+        /// (<see cref="IsSensorChosen"/>). For a consumer that shows a few sensors only, take
         /// <see cref="AcquireSensors"/>.
         /// </summary>
         IDisposable AcquireAllSensors();
@@ -76,10 +77,12 @@ namespace CapFrameX.Monitoring.Contracts
         bool GetSensorEvaluate(string identifier);
 
         /// <summary>
-        /// Whether somebody needs the sensor, without the one read that <see cref="GetSensorEvaluate"/>
-        /// gives every sensor after the start and after <see cref="ResetEvaluate"/>.
+        /// Whether somebody chose this very sensor: for the overlay, for a running capture or the active-sensors
+        /// websocket, or with a lease that names it, as a tile design has. Unlike
+        /// <see cref="GetSensorEvaluate"/> it leaves out the read of every sensor after the start and those who
+        /// want all sensors.
         /// </summary>
-        bool IsSensorNeeded(string identifier);
+        bool IsSensorChosen(string identifier);
 
         Task Save();
 

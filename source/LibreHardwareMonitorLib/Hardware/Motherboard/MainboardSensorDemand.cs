@@ -12,7 +12,7 @@ namespace LibreHardwareMonitor.Hardware.Motherboard;
 
 /// <summary>
 /// Decides which sensors of a mainboard device have to be read: only those that are evaluated
-/// (<see cref="ISensorConfig.GetSensorEvaluate" />), and the slow ones among them at most once per interval.
+/// (<see cref="ISensorConfig.GetSensorEvaluate" />, for an embedded controller <see cref="ISensorConfig.IsSensorChosen" />), and the slow ones among them at most once per interval.
 /// </summary>
 internal sealed class MainboardSensorDemand
 {
@@ -36,12 +36,12 @@ internal sealed class MainboardSensorDemand
     /// <param name="sensorConfig">Knows which sensors are evaluated; without it all are.</param>
     /// <param name="throttle">Limits how often the throttled sensors are read.</param>
     /// <param name="isThrottled">Whether the throttle applies to a sensor; the others are read on every poll. By default it applies to all.</param>
-    /// <param name="skipFirstRead">Leaves out the read every sensor gets after the start, needed or not.</param>
+    /// <param name="onlyChosen">Reads a sensor only while somebody chose it, not after the start or for those who want all sensors.</param>
     /// <param name="clockMilliseconds">Monotonic clock in milliseconds; the system's by default.</param>
-    public MainboardSensorDemand(IReadOnlyList<Sensor> sensors, ISensorConfig sensorConfig, RefreshThrottle throttle, Func<Sensor, bool> isThrottled = null, bool skipFirstRead = false, Func<long> clockMilliseconds = null)
+    public MainboardSensorDemand(IReadOnlyList<Sensor> sensors, ISensorConfig sensorConfig, RefreshThrottle throttle, Func<Sensor, bool> isThrottled = null, bool onlyChosen = false, Func<long> clockMilliseconds = null)
     {
         _clockMilliseconds = clockMilliseconds ?? (() => Environment.TickCount64);
-        _isEvaluated = sensorConfig == null ? _ => true : skipFirstRead ? sensorConfig.IsSensorNeeded : sensorConfig.GetSensorEvaluate;
+        _isEvaluated = sensorConfig == null ? _ => true : onlyChosen ? sensorConfig.IsSensorChosen : sensorConfig.GetSensorEvaluate;
         _lastRead = _clockMilliseconds();
         _wasEvaluated = new bool[sensors.Count];
         _sensors = sensors;

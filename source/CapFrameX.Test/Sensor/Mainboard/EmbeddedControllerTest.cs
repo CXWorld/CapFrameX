@@ -76,6 +76,65 @@ namespace CapFrameX.Test.Sensor.Mainboard
         }
 
         /// <summary>
+        /// The open tile designer, the live snapshot of the MCP server and the websocket want every sensor, but nobody chose
+        /// one of the controller.
+        /// </summary>
+        [TestMethod]
+        public void WhoeverWantsAllSensorsDoesNotGetTheController()
+        {
+            _config.WsSensorsEnabled = true;
+            using (_config.AcquireAllSensors())
+            using (_config.AcquireSensors(() => null))
+            {
+                Poll();
+                Assert.AreEqual(0, _chip.Accesses);
+
+                Choose(Vrm);
+                Poll();
+                Assert.AreEqual(55f, Value(Vrm));
+                CollectionAssert.AreEquivalent(new[] { 0x0031 }, _chip.Reads.ToArray());
+            }
+        }
+
+        /// <summary>
+        /// The selection for captures stays saved and must not wake the controller between them.
+        /// </summary>
+        [TestMethod]
+        public void ASensorChosenForCapturesIsReadDuringACapture()
+        {
+            _config.SelectForLogging(Find(Vrm).Identifier.ToString(), true);
+            Poll();
+            Assert.AreEqual(0, _chip.Accesses);
+
+            _config.IsSensorLoggingActive = true;
+            Poll();
+            Assert.AreEqual(55f, Value(Vrm));
+            CollectionAssert.AreEquivalent(new[] { 0x0031 }, _chip.Reads.ToArray());
+
+            _config.IsSensorLoggingActive = false;
+            _chip.ClearLog();
+            Poll();
+            Assert.IsNull(Value(Vrm));
+            Assert.AreEqual(0, _chip.Accesses);
+        }
+
+        [TestMethod]
+        public void WithoutTheTileDesignTheOpenDesignerDoesNotKeepTheControllerAwake()
+        {
+            using (_config.AcquireAllSensors())
+            {
+                using (ChooseAll())
+                    Poll();
+                Assert.AreEqual(55f, Value(Vrm));
+
+                _chip.ClearLog();
+                Poll();
+                Assert.IsNull(Value(Vrm));
+                Assert.AreEqual(0, _chip.Accesses);
+            }
+        }
+
+        /// <summary>
         /// Some boards of ASUS never report a full output buffer.
         /// </summary>
         [TestMethod]
@@ -191,7 +250,7 @@ namespace CapFrameX.Test.Sensor.Mainboard
         public void EveryKindOfRegisterIsConverted()
         {
             _chip[0x003D] = unchecked((byte)-5);
-            using (_config.AcquireAllSensors())
+            using (ChooseAll())
                 Poll();
 
             Assert.AreEqual(55f, Value(Vrm));
@@ -233,7 +292,7 @@ namespace CapFrameX.Test.Sensor.Mainboard
         {
             _controller = Create(false, new EmbeddedControllerSource("VRM", SensorType.Temperature, 0x0031));
             _chip.Bank = 0;
-            using (_config.AcquireAllSensors())
+            using (ChooseAll())
                 Poll();
 
             Assert.AreEqual(55f, Value(Vrm));
@@ -270,7 +329,7 @@ namespace CapFrameX.Test.Sensor.Mainboard
                 foreach (var source in sources)
                     for (int i = 0; i < source.Size; i++)
                         _chip[source.Register + i] = 20;
-                using (_config.AcquireAllSensors())
+                using (ChooseAll())
                     Poll();
 
                 foreach (var sensor in _controller.Sensors)
@@ -302,6 +361,13 @@ namespace CapFrameX.Test.Sensor.Mainboard
         {
             _now += milliseconds;
             _controller.Update();
+        }
+
+        // As a tile design that shows them.
+        private IDisposable ChooseAll()
+        {
+            var identifiers = _controller.Sensors.Select(sensor => sensor.Identifier.ToString()).ToHashSet();
+            return _config.AcquireSensors(() => identifiers);
         }
 
         private void Choose(string name) => _config.SelectForOverlay(Find(name).Identifier.ToString(), true);

@@ -18,20 +18,21 @@ uses a mainboard sensor, nothing is read unless a sensor is chosen, no fan contr
 
 ## Read only when chosen
 
-The mainboard follows `ISensorConfig.GetSensorEvaluate` as every other sensor, with no rule of its own (owner,
-2026-12-29). `MainboardSensorDemand` asks it for every sensor on every poll and returns before any port access when
+Except for the embedded controller (next paragraph), the mainboard follows `ISensorConfig.GetSensorEvaluate` as every
+other sensor, with no rule of its own (owner, 2026-12-29). `MainboardSensorDemand` asks it for every sensor on every poll and returns before any port access when
 none is evaluated. So the mainboard is read while one of its sensors is shown on the overlay, recorded by a running
 capture or read by a tile design, for all its sensors while the tile designer is open or a client is connected to
 `/ws/sensors` (which sends every sensor by design), and once after the start. A sensor that is not evaluated loses
 its value, so no old one looks current.
 
-The read after the start leaves out the embedded controller (`skipFirstRead`): selecting its bank is a write while the
-firmware uses it, and HWiNFO has it switched off on an ASUS board because of instabilities. It is touched once somebody
-needs one of its sensors (`ISensorConfig.IsSensorNeeded`); the open tile designer and the live snapshot of the MCP server
-need all sensors and so read it, too. `ISuperIO.Update` and `EmbeddedController` tell the demand whether the read succeeded
+The embedded controller is read only while somebody chose one of its sensors (owner, 2026-12-29;
+`ISensorConfig.IsSensorChosen`): selecting its bank is a write while the firmware uses it, and HWiNFO has it switched off
+on an ASUS board because of instabilities. On ChromeOS devices the start asks the controller which sensors it has. The read after the start leaves it out, and so does whoever wants all sensors:
+the open tile designer, the live snapshot and the tile preview of the MCP server and `/ws/sensors` have no values of it
+otherwise. `ISuperIO.Update` and `EmbeddedController` tell the demand whether the read succeeded
 (`EndRead`): another program may hold the bus for a moment, which leaves the values; after 5 s without a read
 (`StaleAfter`) they go. The row overlay keeps the last value of every other sensor through a gap; for the mainboard
-`OverlayService` clears it and `OverlayEntryAdapter` draws "-", as an empty number is drawn as 0. Before, the overlay
+`OverlayService` clears it, and `OverlayEntryAdapter` and `OSDController` (remote API) show "-", as an empty number becomes 0. Before, the overlay
 showed the same six numbers as long as the bus was held. A controller that
 does not take a byte in time ends the read at once, and the second time in a row it rests for 30 s, as all other sensors
 wait for it: with the five retries of upstream one register took 19 s. A failed port is an error and not a zero (`TryReadPort`).

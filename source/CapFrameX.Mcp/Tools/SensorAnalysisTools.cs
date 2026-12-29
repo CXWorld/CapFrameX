@@ -209,6 +209,7 @@ namespace CapFrameX.Mcp.Tools
 
         [McpServerTool(Name = "cfx_get_live_sensor_snapshot", ReadOnly = true,
             Description = "Returns the current value of every detected hardware sensor (CPU/GPU/RAM/HDD/mainboard channels) live. " +
+                "Sensors of a mainboard's embedded controller have no value unless the overlay, a running capture or the active tile profile uses them. " +
                 "Differs from cfx_get_sensor_summary which reads aggregates from saved records.")]
         public async Task<LiveSensorSnapshotResult> GetLiveSensorSnapshot(
             [Description("Optional case-insensitive substring filter on sensor name or hardware name.")] string filter = null,
