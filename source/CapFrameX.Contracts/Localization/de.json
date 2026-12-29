@@ -2034,6 +2034,22 @@
   // German compounds: a device prefix joins the noun with a hyphen ("GPU Core" -> "GPU-Kern").
   "phrases": [
     {
+      "pattern": "\\bCPU Fan\\b(?= #)",
+      "replacement": "CPU-Lüfter"
+    },
+    {
+      "pattern": "\\bPump Fan\\b",
+      "replacement": "Pumpenlüfter"
+    },
+    {
+      "pattern": "\\bMainboard Battery\\b",
+      "replacement": "Mainboard Batterie"
+    },
+    {
+      "pattern": "\\bPower Out\\b",
+      "replacement": "Ausgangsleistung"
+    },
+    {
       "pattern": "\\(est\\.\\)",
       "replacement": "(geschätzt)"
     },
