@@ -128,6 +128,9 @@ public sealed class OverlaySources(
         ("cpu-core-vid", "CPU core VID"),
     ];
 
+    // How the names of mainboard sensors begin that nothing else in the PC has.
+    private static readonly string[] DistinctMainboardNames = ["VRM", "Chipset", "T Sensor", "Water", "+"];
+
     /// <summary>What this service has no reading for, but a design of 1.x may name.</summary>
     private static readonly Dictionary<string, string> OtherNames = new(StringComparer.Ordinal)
     {
@@ -199,6 +202,29 @@ public sealed class OverlaySources(
         return !SavedOverlayKeys.TryReadSensor(key, out var names, out var id) ? key
             : names is not null && DesignHardware.TryRead(names, out _, out _, out var sensor) ? sensor
             : (names ?? id)!.Split('/')[^1];
+    }
+
+    /// <summary>
+    /// What a tile is labelled with for a sensor: its name, and for one of the mainboard the short one of 1.x's overlay
+    /// ("VRM", "CPU Fan"). What the processor or the memory could have too keeps a prefix ("MB CPU").
+    /// </summary>
+    /// <param name="sensorName">The sensor's name.</param>
+    public static string LabelOf(string sensorName)
+    {
+        const string prefix = "Mainboard ";
+
+        ArgumentNullException.ThrowIfNull(sensorName);
+
+        if (!sensorName.StartsWith(prefix, StringComparison.Ordinal))
+        {
+            return sensorName;
+        }
+
+        var name = SensorIdentity.WithoutNote(sensorName)[prefix.Length..];
+        var isDistinct = name.Contains("Fan", StringComparison.Ordinal) || name.Contains("Pump", StringComparison.Ordinal)
+            || DistinctMainboardNames.Any(start => name.StartsWith(start, StringComparison.Ordinal));
+
+        return isDistinct ? name : "MB " + name;
     }
 
     /// <summary>The unit of a reading, where it has one of its own on any PC.</summary>
@@ -289,7 +315,7 @@ public sealed class OverlaySources(
             .GroupBy(sensor => sensor.HardwareName, StringComparer.Ordinal)
             .ToDictionary(device => device.Key, device => device.Select(sensor => sensor.HardwareId).Distinct(StringComparer.Ordinal).ToList(), StringComparer.Ordinal);
 
-        foreach (var named in sensors.GroupBy(NamesOf, StringComparer.Ordinal))
+        foreach (var named in sensors.GroupBy(SensorIdentity.Names, StringComparer.Ordinal))
         {
             foreach (var sensor in named)
             {
@@ -313,8 +339,6 @@ public sealed class OverlaySources(
         string? MeaningOf(SensorDescriptor sensor) =>
             (sensor.HardwareKind != SensorHardwareKinds.Gpu || cards == 1) && meanings.TryGetValue(sensor.Id, out var meaning) && meaning.Unit == sensor.Unit ? meaning.Key : null;
     }
-
-    private static string NamesOf(SensorDescriptor sensor) => $"{sensor.HardwareName}/{sensor.Type.ToLowerInvariant()}/{sensor.Name}";
 
     private static string GroupName(string name, string type) => $"{name}, {CoresName(type)}";
 

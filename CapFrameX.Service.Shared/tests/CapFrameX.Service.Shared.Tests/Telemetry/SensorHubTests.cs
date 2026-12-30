@@ -111,6 +111,40 @@ public sealed class SensorHubTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Who_wants_every_sensor_does_not_wake_one_that_is_read_only_when_chosen()
+    {
+        var controller = new SensorDescriptor("/lpc/ec/temperature/0", "Mainboard T Sensor", "Embedded Controller", "°C")
+        {
+            HardwareId = "/lpc/ec",
+            HardwareKind = SensorHardwareKinds.Motherboard,
+            Type = "temperature",
+            OnlyWhenChosen = true,
+        };
+        var source = new FakeTelemetrySource(_time, GpuTemp, controller);
+        await using var hub = new SensorHub(source, _demand, _events, () => _settings, _time);
+
+        // The live view asks for all of them.
+        Assert.NotNull((await hub.Acquire(new SensorLeaseRequest())).Lease);
+        Run(TimeSpan.FromSeconds(1));
+        Assert.All(source.Reads, read => Assert.Equal([GpuTemp.Id], read));
+        Assert.DoesNotContain(Snapshots.Last().Values, value => value.Id == controller.Id);
+
+        // The overlay shows it: now it is read, and the view has its value too.
+        using (_demand.Acquire(DemandKeys.Sensor(controller.Id)))
+        {
+            Run(TimeSpan.FromSeconds(1));
+            Assert.Equal(2, source.Reads[^1].Count);
+            Assert.Contains(Snapshots.Last().Values, value => value.Id == controller.Id);
+        }
+
+        // Somebody asks for it by name.
+        Run(Grace + TimeSpan.FromSeconds(1));
+        Assert.DoesNotContain(controller.Id, hub.ActiveSensorIds);
+        Assert.NotNull((await hub.Acquire(new SensorLeaseRequest([controller.Id]))).Lease);
+        Assert.Contains(controller.Id, hub.ActiveSensorIds);
+    }
+
+    [Fact]
     public async Task Nothing_is_read_after_the_view_lets_go()
     {
         var lease = (await _hub.Acquire(new SensorLeaseRequest())).Lease!;

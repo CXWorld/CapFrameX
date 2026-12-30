@@ -1,5 +1,6 @@
 using CapFrameX.Data.Session.Contracts;
 using CapFrameX.Service.Contracts.Telemetry;
+using CapFrameX.Service.Core.Platform;
 
 namespace CapFrameX.Service.Application.Telemetry;
 
@@ -189,7 +190,8 @@ public static class CaptureSensorStatistics
         ArgumentNullException.ThrowIfNull(entry);
 
         var identifier = entry.StableIdentifier;
-        var suffix = $"/{(entry.Type ?? string.Empty).ToLowerInvariant()}/{entry.Name}";
+        // The identifier leaves out the note of an estimated name, the entry's own name has it.
+        var suffix = SensorIdentity.Names(string.Empty, entry.Type ?? string.Empty, entry.Name ?? string.Empty);
 
         return !string.IsNullOrEmpty(identifier)
             && identifier.Length > suffix.Length

@@ -43,6 +43,8 @@ public static partial class LhmSensorMapping
             HardwareKind = Kind(sensor.HardwareType),
             Type = sensor.SensorType.ToString().ToLowerInvariant(),
             LoggedByDefault = IsLoggedByDefault(sensor),
+            // Reaching a register of the mainboard's controller is a write while the firmware uses it.
+            OnlyWhenChosen = sensor.HardwareType == HardwareType.EmbeddedController,
             Topology = Topology(sensor),
         };
 

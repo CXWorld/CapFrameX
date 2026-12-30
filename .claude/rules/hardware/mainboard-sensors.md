@@ -8,6 +8,8 @@ paths:
   - "source/LibreHardwareMonitorLib/PawnIo/IntelPchThermal.cs"
   - "source/CapFrameX.Test/Sensor/Mainboard/**"
   - "scripts/Update-MainboardTables.ps1"
+  - "CapFrameX.Service.Windows/src/CapFrameX.Service.Windows.Telemetry/Hardware/Motherboard/**"
+  - "CapFrameX.Service.Windows/src/CapFrameX.Service.Windows.Telemetry/Telemetry/**"
 ---
 
 # Mainboard sensors
@@ -152,6 +154,14 @@ sensor behind it.
 Checked on 2026-12-30 on the development notebook (Core Ultra X7 358H, controller 8086:E402): route 2, 48 to 50 °C in the
 desktop, at most 0.1 ms per read. Not compared with HWiNFO, and the older route is only tested against the documented
 formula. Test: `IntelChipsetTest`.
+
+## In the 2.0 service
+
+The hardware code is the same (`sync-hardware-copy.py`), the switch is `LhmTelemetrySource.AreMainboardSensorsEnabled`. The
+service reads a chip only while one of its sensors is asked for, so it needs no rule of its own for that. The live view of the
+sensors page asks for every sensor; those with `SensorDescriptor.OnlyWhenChosen`, the embedded controller's, are left out
+of that (`SensorHub.Acquire`) and show a value there only while the overlay or a capture has them read. `SensorIdentity` drops
+"(est.)" from the names designs and captures find a sensor by, and `OverlaySources.LabelOf` is `GetMainboardGroupName`.
 
 ## Taking over new tables
 

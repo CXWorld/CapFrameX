@@ -113,6 +113,44 @@ public class LhmSensorMappingTests
     }
 
     [Fact]
+    public void Of_the_mainboard_nothing_is_logged_by_default_and_the_controller_is_read_only_when_chosen()
+    {
+        // The board has a "CPU Package" of its own.
+        var chip = LhmSensorMapping.Describe(Sensor(HardwareType.SuperIO, SensorType.Temperature, "Mainboard CPU Package (est.)"));
+        var controller = LhmSensorMapping.Describe(Sensor(HardwareType.EmbeddedController, SensorType.Temperature, "Mainboard T Sensor"));
+        var chipset = LhmSensorMapping.Describe(Sensor(HardwareType.Motherboard, SensorType.Temperature, "Mainboard Chipset"));
+
+        Assert.All([chip, controller, chipset], sensor =>
+        {
+            Assert.Equal("motherboard", sensor.HardwareKind);
+            Assert.False(sensor.LoggedByDefault);
+            Assert.Null(sensor.MetricKey);
+        });
+        Assert.Equal([false, true, false], new[] { chip, controller, chipset }.Select(sensor => sensor.OnlyWhenChosen));
+    }
+
+    [Fact]
+    public void A_sensor_counts_as_chosen_only_while_it_is_asked_for()
+    {
+        var config = new DemandSensorConfig();
+
+        // Every sensor is evaluated the first time, so it has a value; that is no choice.
+        Assert.False(config.IsSensorChosen("/lpc/ec/temperature/0"));
+        Assert.True(config.GetSensorEvaluate("/lpc/ec/temperature/0"));
+        Assert.False(config.IsSensorChosen("/lpc/ec/temperature/0"));
+
+        config.Requested = new HashSet<string> { "/lpc/ec/temperature/0" };
+        Assert.True(config.IsSensorChosen("/lpc/ec/temperature/0"));
+        Assert.False(config.IsSensorChosen("/lpc/ec/temperature/1"));
+    }
+
+    [Fact]
+    public void The_service_looks_for_the_mainboard()
+    {
+        Assert.True(LhmTelemetrySource.CreateDefaultComputer(new DemandSensorConfig()).IsMotherboardEnabled);
+    }
+
+    [Fact]
     public void Every_sensor_type_has_its_unit()
     {
         foreach (var type in Enum.GetValues<SensorType>().Where(type => type != SensorType.Factor))

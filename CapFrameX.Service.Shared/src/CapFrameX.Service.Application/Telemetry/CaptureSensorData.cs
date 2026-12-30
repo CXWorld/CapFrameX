@@ -132,7 +132,7 @@ public static class CaptureSensorData
 
         return string.IsNullOrEmpty(sensor.HardwareName)
             ? null
-            : $"{sensor.HardwareName}/{sensor.Type.ToLowerInvariant()}/{sensor.Name}";
+            : SensorIdentity.Names(sensor);
     }
 
     /// <summary>

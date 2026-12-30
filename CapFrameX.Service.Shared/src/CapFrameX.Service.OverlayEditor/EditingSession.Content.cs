@@ -37,6 +37,7 @@ internal sealed partial class EditingSession
         {
             Key = source.Key,
             Name = source.Name,
+            ShortName = source.Device is null ? null : OverlaySources.LabelOf(source.Name),
             Unit = source.Unit,
             Category = source.Device is null ? source.Category : "Sensors",
             Subcategory = source.Category,
@@ -360,7 +361,7 @@ internal sealed partial class EditingSession
         // Some shipped designs have the key where a label would stand, for a tile that shows none.
         if (tile.Label == before)
         {
-            tile.Label = source.Name;
+            tile.Label = source.ShortName ?? source.Name;
         }
     }
 

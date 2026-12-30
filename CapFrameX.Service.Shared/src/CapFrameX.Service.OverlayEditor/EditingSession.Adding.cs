@@ -319,23 +319,8 @@ internal sealed partial class EditingSession
             throw new EditRefusedException(OsdLocalization.T("Editor_271"));
         }
 
-        tile.Key = source.Key;
-        tile.Unit = source.Unit ?? string.Empty;
-        tile.Label = source.Name;
-        source.ApplyTextLayout(tile);
-
-        if (tile.Kind != "metric")
-        {
-            tile.Minimum = 0;
-            tile.Maximum = tile.Unit switch
-            {
-                "W" => 600,
-                "MHz" => 6000,
-                "GB" => 32,
-                "ms" => 50,
-                _ => 100,
-            };
-        }
+        // Label, unit, decimals and the range of a bar or a gauge, as 1.x's designer takes them from a sensor.
+        OsdReadingDefaults.ApplyNew(tile, source);
     }
 
     private OsdTelemetrySource FirstSource(bool numbers) =>

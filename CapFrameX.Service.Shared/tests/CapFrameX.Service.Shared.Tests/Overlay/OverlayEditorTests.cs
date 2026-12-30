@@ -952,6 +952,24 @@ public sealed partial class OverlayEditorTests : IDisposable
     }
 
     [WithEditorFact]
+    public async Task A_sensor_of_the_mainboard_brings_its_short_name_its_decimals_and_its_range()
+    {
+        static SensorDescriptor Board(string id, string name, string unit, string type) =>
+            new(id, name, "Nuvoton NCT6798D", unit) { HardwareId = "/lpc/nct6798d/0", HardwareKind = "motherboard", Type = type };
+
+        SensorDescriptor[] sensors = [.. OverlaySourcesTests.Sensors, Board("v", "Mainboard +12V (est.)", "V", "voltage"), Board("f", "Mainboard CPU Fan", "RPM", "fan")];
+        var sources = OverlaySources.List(sensors, FrameMetrics.None);
+        var (volts, fan) = (sources.Single(source => source.Unit == "V").Key, sources.Single(source => source.Name == "Mainboard CPU Fan").Key);
+        var session = await EditingSession.OpenAsync("board", Canvas(), renderer: null);
+        session.SetSources(new OverlaySourcesResponse(sources, []));
+
+        Assert.Null(await session.EditAsync([AddTo("", "metric", volts), AddTo("", "bar", fan)]));
+        var tiles = session.Describe().Tiles.TakeLast(2).Select(tile => tile.Fields).ToArray();
+        Assert.Equal(("+12V", "V", 2), (tiles[0].GetProperty("label").GetString(), tiles[0].GetProperty("unit").GetString(), tiles[0].GetProperty("digits").GetInt32()));
+        Assert.Equal(("CPU Fan", 3000d), (tiles[1].GetProperty("label").GetString(), tiles[1].GetProperty("maximum").GetDouble()));
+    }
+
+    [WithEditorFact]
     public async Task One_of_two_graphics_cards_stays_that_card()
     {
         const string gpu = "sensor:Arc%20B580%2Ftemperature%2FGPU%20Core", cpu = "sensor:Core%20i5%3A%2012600HX%2Fload%2FCPU%20Total";

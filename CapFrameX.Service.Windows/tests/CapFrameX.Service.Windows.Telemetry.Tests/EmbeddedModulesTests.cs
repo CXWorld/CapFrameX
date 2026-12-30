@@ -4,10 +4,10 @@ using CapFrameX.Service.Monitoring.PawnIo.Memory;
 namespace CapFrameX.Service.Monitoring.Tests;
 
 /// <summary>
-/// The PawnIO modules the memory is read through. The project file lists them by hand, and a module it
-/// leaves out is no error: the memory modules are missing then.
+/// The PawnIO modules the memory and the mainboard are read through. The project file lists them by hand, and a module it
+/// leaves out is no error: the sensors are missing then.
 /// </summary>
-public class EmbeddedMemoryModulesTests
+public class EmbeddedModulesTests
 {
     [Theory]
     [InlineData("SmbusI801.bin")]
@@ -15,6 +15,10 @@ public class EmbeddedMemoryModulesTests
     [InlineData("SmbusPIIX4.bin")]
     [InlineData("SmbusNCT6793.bin")]
     [InlineData("SmbusIntelSkylakeIMC.bin")]
+    [InlineData("LpcIO.bin")]
+    [InlineData("LpcACPIEC.bin")]
+    [InlineData("LpcCrOSEC.bin")]
+    [InlineData("IntelPCHThermal.bin")]
     public void Every_module_is_embedded(string fileName)
     {
         Assert.NotEmpty(Read(fileName));

@@ -282,9 +282,14 @@ public sealed class SensorHub : IAsyncDisposable
 
         // A sensor the catalogue does not know - one of a card that was taken out, say - would only
         // keep the timer running for a value that never comes.
-        var ids = request.SensorIds is { Count: > 0 } named
-            ? named.Where(known.Contains).Distinct(StringComparer.Ordinal).ToArray()
-            : [.. known];
+        var named = request.SensorIds is { Count: > 0 } wanted
+            ? wanted.Where(known.Contains).Distinct(StringComparer.Ordinal).ToArray()
+            : null;
+
+        // Who wants every sensor does not wake those that are read only when chosen. They are in the lease all the same:
+        // while somebody else has one read, its value is in the snapshots of this one too.
+        string[] ids = named ?? [.. known];
+        var demanded = named ?? [.. catalog.Where(sensor => !sensor.OnlyWhenChosen).Select(sensor => sensor.Id).Distinct(StringComparer.Ordinal)];
 
         var lease = new ViewLease(Guid.NewGuid().ToString("N"), ids, window);
 
@@ -302,7 +307,7 @@ public sealed class SensorHub : IAsyncDisposable
         }
 
         // Outside the lock: the registry reports each new key back to this hub, synchronously.
-        foreach (var id in ids)
+        foreach (var id in demanded)
         {
             lease.Demand.Add(_demand.Acquire(DemandKeys.Sensor(id)));
         }

@@ -15,7 +15,7 @@ namespace CapFrameX.Service.Monitoring.Telemetry;
 /// <remarks>
 /// <para>
 /// Creating it touches nothing. The hardware is detected by the first <see cref="GetSensorsAsync"/>
-/// - the groups CapFrameX 1.x enables: CPU, GPUs, memory and storage - and with it PawnIO is
+/// - the groups CapFrameX 1.x enables: CPU, GPUs, memory, storage and mainboard - and with it PawnIO is
 /// installed and started by the classes that need it. Every read updates only the hardware that
 /// holds a requested sensor, and the hardware classes evaluate their expensive readings only for
 /// requested sensors (<see cref="DemandSensorConfig"/>).
@@ -154,7 +154,13 @@ public sealed class LhmTelemetrySource : ITelemetrySource
         return ValueTask.CompletedTask;
     }
 
-    /// <summary>The hardware CapFrameX 1.x detects: CPU, GPUs, memory and storage, not the mainboard.</summary>
+    /// <summary>
+    /// Whether the monitoring chips of the mainboard and the Intel chipset are looked for. A trial as in CapFrameX 1.9.4
+    /// (<c>SensorService.AreMainboardSensorsEnabled</c>): <c>false</c> takes their sensors away everywhere.
+    /// </summary>
+    internal static readonly bool AreMainboardSensorsEnabled = true;
+
+    /// <summary>The hardware CapFrameX 1.x detects: CPU, GPUs, memory, storage and the mainboard.</summary>
     /// <param name="config">Which sensors are wanted.</param>
     public static Computer CreateDefaultComputer(ISensorConfig config) =>
         new(config)
@@ -163,6 +169,7 @@ public sealed class LhmTelemetrySource : ITelemetrySource
             IsGpuEnabled = true,
             IsMemoryEnabled = true,
             IsStorageEnabled = true,
+            IsMotherboardEnabled = AreMainboardSensorsEnabled,
         };
 
     private IReadOnlyList<SensorDescriptor> Detect()

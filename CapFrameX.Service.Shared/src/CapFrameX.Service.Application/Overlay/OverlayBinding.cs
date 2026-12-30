@@ -242,7 +242,7 @@ public sealed partial class OverlayBinding
         }
 
         var named = sensors
-            .Where(sensor => $"{sensor.HardwareName}/{sensor.Type.ToLowerInvariant()}/{sensor.Name}" == names)
+            .Where(sensor => SensorIdentity.Names(sensor) == names)
             .ToArray();
 
         return named.FirstOrDefault(sensor => sensor.Id == id)
