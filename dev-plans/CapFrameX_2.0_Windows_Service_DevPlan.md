@@ -265,7 +265,9 @@ as the service calls it, while window and service ran. Both ended in order, and 
 
 **For a release.** The server's part has to be deployed first: until then the list stays the one that came along, and a report is not taken, which the window says. The website's privacy page has to name both.
 
-**Not there.** An error of the window's own program (CEF) makes no report. 1.9 still speaks to the old web service.
+*An error of the window's own program* (CEF) makes one, too (2026-12-30, `WindowsDesktopCrashes`): the service asks the event log for it at its start and when a window opens. Only what says that it is version 2 or later is ours, since 1.x's program has the same name. The report says that it is the window's (`component` is `desktop`).
+
+**Not there.** 1.9 still speaks to the old web service.
 
 ### 2.4 Who owns the session token
 
@@ -295,7 +297,7 @@ pages*, which is what the privilege boundary of section 4 needs.
 | `Windows.Telemetry` | today's `Service.Monitoring` (LHM port, PawnIO modules as embedded resources, NVAPI/NVML, ADLX, IGCL) | implements `ITelemetrySource` incl. the well-known metric mapping; sensor configuration persisted through shared settings. PawnIO driver presence/version check at start -> capability `telemetry.lowlevel` with a precise reason (driver missing, blocked by HVCI policy, version too old). The three native DLLs (`CapFrameX.Hwinfo`, `.IGCL`, `.ADLX`) stay vcxproj and are staged next to the host. Honour the ADLX shutdown order that fixed the exit crash in 1.9.1. |
 | `Windows.Input` | today's `Service.Input` (complete, 37 tests) | implements `IHotkeyBackend`; stage 2 of the hotkey modernisation (`RegisterHotKey`) lands here, not in the legacy app |
 | `Windows.Overlay` | 1.9.1: `CapFrameX.OSD.Integration`, `HookOverlayManager`, compatibility probing, `OsdOverlayBridge`, Vulkan-layer registration checks; (today's `Service.Overlay`, the RTSS data provider, is `Windows.RtssDataProvider`) | implements `IOverlayBackend`. Moves as-is first; the learned-profile store, stage ladder and diagnostics keep their behaviour and log lines. Overlay plan O2-O3 builds on it. |
-| `Windows.Pmd` | `CapFrameX.PMD`, Benchlab artefacts under `misc/` | capability `pmd`; serial access needs no elevation but lives here for one process model |
+| `Windows.Pmd` (built 2026-12-30, section 3a) | `CapFrameX.PMD`, `benchlab-service\` | capability `pmd`; serial access needs no elevation but lives here for one process model |
 | `Windows.Platform` | new | `IAppPaths` (Known Folders, portable mode per `PORTABLE_MODE.md`), `ITrash`, `ISystemInfoProvider` (built 2026-12-23 in a project of its own, `Windows.SystemInfo`), `IPrivilegeInfo`, `IPlatformLifecycle` (mutex, tray, task registration) |
 
 Placement rule: if a piece of code would work unchanged on Linux, it does not belong in this folder
@@ -307,6 +309,21 @@ Reuse rule: legacy projects that target `netstandard2.0` or the services' framew
 referenced; where they have what the service needs, their files are compiled in from where they lie: the overlay's (5.1), and those of
 `CapFrameX.SystemInfo.NetStandard`, which hangs on `CapFrameX.Contracts` and with it on WPF and a second LibreHardwareMonitorLib. The services therefore follow the .NET version of the legacy tree:
 1.9.3 moved it to `net11.0`, and the services moved with the 1.9.3 merge.
+
+## 3a. Power measurement devices
+
+**Built 2026-12-30**, from 1.9's code for Powenetics v2 and BENCHLAB. Not tried with a real device: none is here.
+
+The shared service has everything but the devices (`PowerMeasurement`, port `IPowerMeter`), so a device of Linux needs an `IPowerMeter` and nothing else.
+
+- *One measures at a time, from its start to its stop, whoever looks.* It is not leased as the sensors are: a capture cannot wait until a serial port is open. It begins with the service only if the user wants that.
+- *Every reading has its time on the clock of the frames* (`PowerSample.Seconds`), since no device sends as many as it says. A capture puts them on the grid of 1.x's format (`PmdTimeSeriesResampler`, 1.9's file) and cuts them by time. The log of the capture says what of it was not covered.
+- *A device that falls silent for five seconds has failed*, and the page says so. One that was pulled out says nothing itself.
+- *Powenetics v2* is read by a thread of our own (`PoweneticsMeter`), with 1.9's clock for the packets. **1.9's `PoweneticsUSBDriver` is not used**: it throws an error of the port again in the thread of the port's event, which ends a service. A test holds both against each other on the same packets.
+- *BENCHLAB* is asked by 1.9's `BenchlabService`, which uses the maker's service where one runs and else starts the program that came with us. It runs without a window, in a job that ends it with the service. The web server it has (port 8585) is off in the settings we ship: it would answer everybody on the PC, without a token.
+- *A serial port* is opened only if Windows lists it at that moment (route review).
+- *Captures take it in* unless the user switches that off; 1.x logged only when told to. Then the report's "Power from PMD", the sensor statistics of a capture and 1.x have something to read.
+- *The overlay* has the three powers by 1.x's names (`pmdGpuPower`, `pmdCpuPower`, `pmdSystemPower`), where the host has devices.
 
 ## 4. The elevated service is a privilege boundary
 

@@ -7267,6 +7267,23 @@ On a notebook (Core Ultra X7 358H) the telemetry source found the chipset sensor
 
 **Known gaps.** No desktop board was read with 2.0. The blockade was only simulated. A value of the embedded controller shows on the sensors page only while something else has it read, and the page does not say why. A capture's sensor statistics call every chip of the mainboard by the name of the board.
 
+## 2026-12-30 - Power measurement devices, and what else 1.x had
+
+**Scope.** What was left of 1.x's features and could be built without a decision, and two things of 1.9.4 that 2.0 did not have.
+
+- *Power measurement devices* (Windows plan 3a, UI plan 4). Powenetics v2 and BENCHLAB, from 1.9's code: the project `Windows.Pmd`, the shared `PowerMeasurement`, five routes, the tab "Power (PMD)", the curves of a capture (`CapturePowerCurves`), three keys of the overlay. The setup brings BENCHLAB's program, 51 MB, with its web server off, and refuses to be built with it on.
+- *The comparison from display changes* instead of presents, as in 1.x. A capture has display times only if each of its runs has a valid one (`DisplayTimes`): 2.0's captures have had the column with zeros in it, and were taken for some that had them. The view of one capture has no such choice yet.
+- *Errors of the window's own program* are reported like those of the service (Windows plan 2.6).
+- *The setup removes `OAuthToken.dat`*, the sign-in of 1.x, which nobody reads any more.
+- *Common refresh rates in the distribution*, and *resizable BAR, hardware scheduling and game mode in the status bar*, both as in 1.9.4.
+- *The text of a disabled blue button* could not be read, on any page.
+
+**Decisions.** Captures take in what is measured unless the user switches it off; 1.x did it only when told to. A Powenetics is read by a thread of ours and not by 1.9's driver, which would end the service when the device is pulled out.
+
+**Verification.** From clean copies of the commit both solutions build. Service tests: Windows 3,109 passed (33 skipped), Linux 610 passed. The page: lint, 448 unit tests, build (387.16 KB of its 400), 448 browser tests and the 7 of the kit. One browser test failed, `every one of 5000 records is reachable, and the list scrolls at 60 fps`, with 57.8 of 58 frames a second: the state before this work reads the same on this PC, and an empty page only 55.
+
+**Known gaps.** No real power measurement device was here: a Powenetics was played by a stream with the packets of 1.9's format, and BENCHLAB's real program was asked without a device, which it says. It showed no window and opened no port. The payload of the setup was built with it (586 files, 583 MB), the setup itself not, and nothing was installed. The service as a whole was not started, which needs administrator rights. Linux has no such device yet.
+
 ## Documentation Rules For Future Steps
 
 For every meaningful backend/frontend migration step, update this log with:

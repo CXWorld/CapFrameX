@@ -363,7 +363,8 @@ daemon, the published service, the installed capture layer beside the overlay la
   | `pcLatency` | Linux | needs the input a frame answers; nothing here connects the two |
   | `upscalerVersion`, the four of the frame generation | Linux | need the renderer in the game to watch its upscaling libraries. Hook and layer of Windows do (`fg_telemetry_host`; read since W9.6), the Linux layer does not: they are Windows libraries inside Wine |
   | `batteryRemaining` | both | Linux has no such reading; Windows has one in seconds, the designs expect minutes |
-  | `appCpuLoad`, `ping`, the PMD values | both | 2.0 is several processes and it is open which count; 1.9 asks a server on the internet; no PMD in 2.0 yet |
+  | `appCpuLoad`, `ping` | both | 2.0 is several processes and it is open which count; 1.9 asks a server on the internet |
+  | the PMD values | Linux | no device of Linux yet; Windows has them since 2026-12-30 |
 - **Classic rows** have no message in the protocol; a JPEG in a design
   is left out, with a note in the state.
 - **A service that starts again while the overlay is hidden** names no target: to know one it would have to
