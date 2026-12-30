@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.IO;
 using CapFrameX.Setup.Actions;
 
 namespace CapFrameX.Setup.Actions.Tests;
@@ -78,6 +79,44 @@ public sealed class LeftoversTests
         Assert.True(Leftovers.RemoveRunEntry(machine, _log.Add));
         Assert.False(Leftovers.HasRunEntry(machine));
         Assert.Equal(new[] { "Steam" }, hives.Names("machine", Run));
+    }
+
+    [Fact]
+    public void The_sign_in_of_1x_goes_from_its_folders_and_nothing_else_does()
+    {
+        var root = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), "cfx-setup-" + System.Guid.NewGuid().ToString("N"))).FullName;
+
+        try
+        {
+            string Folder(string name, params string[] files)
+            {
+                var folder = Directory.CreateDirectory(Path.Combine(root, name)).FullName;
+
+                foreach (var file in files)
+                {
+                    File.WriteAllText(Path.Combine(folder, file), "");
+                }
+
+                return folder;
+            }
+
+            var own = Folder("own", Leftovers.SignIn, "portable.json");
+            var without = Folder("without", "CapFrameX.exe");
+            var others = Folder("others", Leftovers.SignIn);
+
+            Leftovers.RemoveSignIn([own, without, others, Path.Combine(root, "gone")], folder => folder != others, _log.Add);
+
+            Assert.Equal([Path.Combine(own, "portable.json")], Directory.GetFiles(own));
+            Assert.Single(Directory.GetFiles(without));
+            Assert.Single(Directory.GetFiles(others));
+            Assert.Equal(2, _log.Count);
+            Assert.StartsWith("Removed '", _log[0]);
+            Assert.EndsWith("stays.", _log[1]);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
     }
 
     private static string[] Sorted(string[] names)

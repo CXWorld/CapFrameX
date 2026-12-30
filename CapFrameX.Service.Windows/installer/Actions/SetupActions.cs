@@ -166,15 +166,19 @@ public static class SetupActions
     }, mayFail: true);
 
     /// <summary>
-    /// Takes away how 1.x started with Windows, once this version is in its place. Runs as the system.
+    /// Takes away how 1.x started with Windows, and its sign-in, once this version is in its place. Runs as the system.
     /// </summary>
     [CustomAction]
     public static ActionResult RemoveEarlierAutostart(Session session) => Do(session, nameof(RemoveEarlierAutostart), () =>
     {
         using var machine32 = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry32);
         Leftovers.RemoveRunEntry(machine32, session.Log);
-        Autostart.RemoveEarlier(
-            new WindowsScheduler(), FoldersOf(session.CustomActionData["folder"], session.CustomActionData["earlier"]), File.Exists, session.Log);
+        var installed = session.CustomActionData["folder"];
+        var folders = FoldersOf(installed, session.CustomActionData["earlier"]);
+        Autostart.RemoveEarlier(new WindowsScheduler(), folders, File.Exists, session.Log);
+
+        // The folder of this version has its permissions from Windows or from OwnFolder.
+        Leftovers.RemoveSignIn(folders, folder => Folders.IsAmongPrograms(folder) || Folders.IsWithin(folder, installed), session.Log);
 
         return ActionResult.Success;
     }, mayFail: true);

@@ -33,7 +33,7 @@ The version is in `version\Version-2.0.txt`; `CapFrameX.UI/host/app/windows/host
 | removal of the version before | in one transaction with the installation | system | if the installation fails, 1.x is there again |
 | `OwnFolder` | before the files | system | in a folder outside Program Files: only administrators may change it |
 | `RemoveLayers` | before the registry is written | system | every registration of our Vulkan layer. A second one can hide the right one |
-| `RemoveEarlierAutostart` | only when all went well | system | the task of 1.x. It would start 2.0's desktop program, which has the same name, as administrator |
+| `RemoveEarlierAutostart` | only when all went well | system | the task of 1.x. It would start 2.0's desktop program, which has the same name, as administrator. And the sign-in of 1.x, `OAuthToken.dat` beside its program: 2.0 has no account |
 | `RemoveEarlierOfUser` | after the end | user | our layers in the user's registry, and the four logging variables of 1.x |
 | `RegisterServiceTask` | last | user | `--register-task`, and `--autostart=on` where 1.x started with Windows. If it fails, the installation stands: the desktop program says so at its start and offers to repair it |
 | `RemoveServiceTask` | with the files | system | on removal, also for an update: the next version registers its own |

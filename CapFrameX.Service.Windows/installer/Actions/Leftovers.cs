@@ -46,6 +46,39 @@ internal static class Leftovers
     public static bool RemoveRunEntry(RegistryKey machine, Action<string> log) =>
         RemoveValues(machine, RunKey, name => name.Equals("CapFrameX", StringComparison.OrdinalIgnoreCase), log) > 0;
 
+    /// <summary>Where 1.x keeps who is signed in to its web service: beside the program, encrypted for the user.</summary>
+    public const string SignIn = "OAuthToken.dat";
+
+    /// <summary>Removes the sign-in of 1.x from the folders it was in. 2.0 has no account.</summary>
+    /// <remarks>
+    /// Only by its name, and only in folders nobody but an administrator can put into another's place: this runs as the system.
+    /// </remarks>
+    /// <param name="folders">Where 1.x was, and where this version is.</param>
+    /// <param name="isOwn">Whether a folder is such a one.</param>
+    /// <param name="log">Hears what was removed, and what stays.</param>
+    public static void RemoveSignIn(IEnumerable<string> folders, Func<string, bool> isOwn, Action<string> log)
+    {
+        foreach (var file in folders.Select(folder => Path.Combine(folder, SignIn)).Where(File.Exists))
+        {
+            if (!isOwn(Path.GetDirectoryName(file)!))
+            {
+                log($"'{file}' is not in a folder of the programs' and stays.");
+
+                continue;
+            }
+
+            try
+            {
+                File.Delete(file);
+                log($"Removed '{file}'.");
+            }
+            catch (Exception exception) when (exception is UnauthorizedAccessException or IOException)
+            {
+                log($"'{file}' could not be removed: {exception.Message}");
+            }
+        }
+    }
+
     /// <summary>Whether CapFrameX starts with Windows by that entry.</summary>
     /// <param name="machine">HKEY_LOCAL_MACHINE in the 32-bit view.</param>
     public static bool HasRunEntry(RegistryKey machine)
