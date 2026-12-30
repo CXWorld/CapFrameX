@@ -168,6 +168,60 @@ test.describe('comparison', () => {
     });
   }
 
+  test('the numbers and curves can be those of the display instead of the presents', async ({ page }, testInfo) => {
+    const service = await comparisonService(page, { desktop: { desktop: 'windows' }, displayTimes: true });
+    await page.setViewportSize(SIZE);
+    await open(page);
+    await choose(page, 'cmp-1', 'cmp-2');
+    await expect.poll(async () => (await lastDraw(page))?.series).toBe(2);
+
+    const numbers = () => rows(page).first().locator('.bar, .value, span').allTextContents();
+    const presented = await numbers();
+    const points = (await lastDraw(page))!.points;
+
+    await page.getByRole('button', { name: 'Source: presents' }).click();
+    await expect(page.getByText('The average frame rate is always that of the presents.')).toBeVisible();
+    await picture(page, testInfo, 'comparison-source-menu');
+    await page.getByRole('menuitemradio', { name: 'Display changes' }).click();
+
+    await expect(page.getByRole('button', { name: 'Source: display changes' })).toBeVisible();
+    await expect(page.locator('cx-comparison-chart h4')).toHaveText('Display times');
+    // Every other frame was never shown, and is no point of the curve.
+    await expect.poll(async () => (await lastDraw(page))?.points).toBe(Math.floor(points / 2));
+    await expect.poll(numbers).not.toEqual(presented);
+    await picture(page, testInfo, 'comparison-display-changes');
+
+    const asked = service.requests.filter((url) => url.searchParams.get('samples') === 'displaychange').map((url) => url.pathname);
+    expect(asked).toEqual(expect.arrayContaining(['/api/records/cmp-1/analysis', '/api/records/cmp-2/analysis']));
+
+    // It is a part of the comparison, and saved with it.
+    await page.getByRole('button', { name: 'Save set' }).click();
+    await page.getByRole('dialog').getByRole('textbox').fill('Shown');
+    await page.getByRole('dialog').getByRole('button', { name: 'Save' }).click();
+    await expect.poll(() => service.sets[0]?.options['samples']).toBe('displaychange');
+  });
+
+  test('without display times in one of them, presents count for all captures, and the button says why', async ({ page }, testInfo) => {
+    const service = await comparisonService(page, { desktop: { desktop: 'windows' }, displayTimes: true, withoutDisplayTimes: 'cmp-2' });
+    await page.setViewportSize(SIZE);
+    await open(page);
+    await choose(page, 'cmp-1', 'cmp-2');
+    await page.getByRole('button', { name: 'Source: presents' }).click();
+    await page.getByRole('menuitemradio', { name: 'Display changes' }).click();
+
+    const button = page.getByRole('button', { name: 'Source: presents' });
+    await expect(button).toHaveAttribute('title', '8P + 8E has no display times, so presents count for all.');
+    await expect(page.locator('cx-comparison-chart h4')).toHaveText('Frame times');
+    expect(service.requests.filter((url) => url.searchParams.has('samples'))).toEqual([]);
+    await button.click();
+    await picture(page, testInfo, 'comparison-source-missing');
+    await page.keyboard.press('Escape');
+
+    // Without that capture the choice is in effect.
+    await card(page, 'cmp-2').click({ modifiers: ['Control'] });
+    await expect(page.getByRole('button', { name: 'Source: display changes' })).toBeVisible();
+  });
+
   test('a capture can be named for the comparison, taken out, and every capture cleared', async ({ page }) => {
     await comparisonService(page, { desktop: { desktop: 'windows' } });
     await open(page);
@@ -849,7 +903,7 @@ test.describe('comparison export', () => {
 
     expect(download.suggestedFilename()).toMatch(/^comparison_Cyberpunk-2077_\d{4}-\d\d-\d\d_\d{4}\.csv$/);
     expect(lines[0]).toBe(
-      'Capture,Game,Captured,Baseline,Avg (fps),P1 (fps),P0.2 (fps),Avg vs. baseline (%),P1 vs. baseline (%),P0.2 vs. baseline (%),Stutter (%),Frames,' +
+      'Capture,Game,Captured,Baseline,Source,Avg (fps),P1 (fps),P0.2 (fps),Avg vs. baseline (%),P1 vs. baseline (%),P0.2 vs. baseline (%),Stutter (%),Frames,' +
         'Variance < 2 ms (%),Variance 2-4 ms (%),Variance 4-8 ms (%),Variance 8-12 ms (%),Variance > 12 ms (%)',
     );
     expect(lines).toHaveLength(4);
@@ -859,13 +913,13 @@ test.describe('comparison export', () => {
     expect(cells.map((line) => line[0])).toEqual(['8P + 16E', '8P + 8E', '6P + 0E']);
     expect(cells.map((line) => line[1])).toEqual(['Cyberpunk 2077', 'Cyberpunk 2077', 'Cyberpunk 2077']);
     expect(cells.map((line) => line[3])).toEqual(['', '', 'yes']);
-    expect(cells.map((line) => line[4])).toEqual(shown.map((row) => row.average));
+    expect(cells.map((line) => line[5])).toEqual(shown.map((row) => row.average));
 
     // "+35.8 %" in the table is 35.8 in the file; the baseline has none in either.
-    expect(cells.map((line) => line[7])).toEqual(shown.map((row) => row.delta.replace(/[+ %]/g, '').replace('−', '-').replace('±', '')));
-    expect(cells[2][7]).toBe('');
-    expect(Number(cells[0][11])).toBeGreaterThan(1000);
-    expect(cells[0].slice(12).reduce((sum, cell) => sum + Number(cell), 0)).toBeCloseTo(100, 1);
+    expect(cells.map((line) => line[8])).toEqual(shown.map((row) => row.delta.replace(/[+ %]/g, '').replace('−', '-').replace('±', '')));
+    expect(cells[2][8]).toBe('');
+    expect(Number(cells[0][12])).toBeGreaterThan(1000);
+    expect(cells[0].slice(13).reduce((sum, cell) => sum + Number(cell), 0)).toBeCloseTo(100, 1);
 
     await expect(page.locator('cx-comparison-export .status')).toContainText('Saved comparison_Cyberpunk-2077');
   });
@@ -933,7 +987,7 @@ test.describe('comparison export', () => {
     const lines = text.trimEnd().split('\n');
 
     expect(lines).toHaveLength(3);
-    expect(lines[0].split('\t').slice(0, 5)).toEqual(['Capture', 'Game', 'Captured', 'Baseline', 'Avg (fps)']);
+    expect(lines[0].split('\t').slice(0, 6)).toEqual(['Capture', 'Game', 'Captured', 'Baseline', 'Source', 'Avg (fps)']);
     expect(lines[1].split('\t')[0]).toBe('8P + 16E');
     expect(lines[1].split('\t')[3]).toBe('yes');
   });

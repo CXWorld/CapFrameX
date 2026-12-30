@@ -182,9 +182,13 @@ export class ComparisonChart {
   protected readonly overTime = computed(() => this.kind() === 'frametimes');
 
   /** What the chart is called: its card's heading, and the title of its picture. */
-  readonly heading = computed(() =>
-    this.kind() === 'frametimes' && this.state.curve() === 'fps' ? 'Frame rate' : HEADINGS[this.kind()],
-  );
+  readonly heading = computed(() => {
+    const kind = this.kind();
+    const heading = kind === 'frametimes' && this.state.curve() === 'fps' ? 'Frame rate' : HEADINGS[kind];
+
+    // A picture leaves the page without the source beside it.
+    return this.data.samples() === 'presents' ? heading : heading === HEADINGS.frametimes ? 'Display times' : `${heading}, display changes`;
+  });
 
   private readonly drawn = viewChild(MultiChart);
 

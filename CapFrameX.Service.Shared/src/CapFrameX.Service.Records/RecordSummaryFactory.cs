@@ -45,7 +45,7 @@ public static class RecordSummaryFactory
             duration += Span(data.TimeInSeconds);
 
             hasPcLatency |= data.PcLatency is { Length: > 0 };
-            hasDisplayChange |= data.MsBetweenDisplayChange is { Length: > 0 };
+            hasDisplayChange |= DisplayTimes.In(data);
         }
 
         return new RecordSummary(

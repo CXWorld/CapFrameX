@@ -189,6 +189,7 @@ public sealed class RecordsController(
     /// <param name="outliers">How to remove outliers first.</param>
     /// <param name="metrics">Comma-separated metric keys, in the order the tiles show them.</param>
     /// <param name="lshape">Whether the L-shape is drawn over frame times or frame rate.</param>
+    /// <param name="samples">Whether the frame times are those of the presents or those of the display (<c>displaychange</c>).</param>
     /// <param name="cancellationToken">Cancels the read.</param>
     [HttpGet("{id:guid}/analysis")]
     public async Task<ActionResult<AnalysisDto>> Analysis(
@@ -199,11 +200,13 @@ public sealed class RecordsController(
         [FromQuery] string? outliers,
         [FromQuery] string? metrics,
         [FromQuery] string? lshape,
+        [FromQuery] string? samples,
         CancellationToken cancellationToken)
     {
         if (!AnalysisQuery.TryMetrics(metrics, out var wanted, out var error) ||
             !AnalysisQuery.TryOutliers(outliers, out var method, out error) ||
-            !AnalysisQuery.TryLShape(lshape, out var lShapeMetric, out error))
+            !AnalysisQuery.TryLShape(lshape, out var lShapeMetric, out error) ||
+            !AnalysisQuery.TrySamples(samples, out var displayChanges, out error))
         {
             return BadRequest(error);
         }
@@ -220,6 +223,7 @@ public sealed class RecordsController(
             OutlierMethod = string.IsNullOrWhiteSpace(outliers) ? defaults.OutlierMethod : method,
             Metrics = wanted ?? defaults.Metrics,
             LShapeMetric = string.IsNullOrWhiteSpace(lshape) ? defaults.LShapeMetric : lShapeMetric,
+            DisplayChanges = displayChanges,
 
             // The view that calls this draws the percentile bars and the timings; the index,
             // which analyses every capture for three numbers, does not come through here.

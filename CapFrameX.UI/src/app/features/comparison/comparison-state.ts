@@ -25,6 +25,9 @@ export function isComparisonTab(value: string | null | undefined): value is Comp
 /** What the curves over time show: the frame times, or their reciprocal. */
 export type CurveKind = 'frametimes' | 'fps';
 
+/** What the numbers and curves are made of: the times between two presents, or between two changes of the picture on the display. */
+export type FrameSamples = 'presents' | 'displaychange';
+
 /** The saved set the comparison on screen was opened from, or last saved as. */
 export interface OpenSet {
   readonly id: string;
@@ -80,6 +83,12 @@ export class ComparisonState {
    * each. One range for all: a comparison is of the same benchmark scene, run several times.
    */
   readonly range = signal<ComparisonRange | null>(null);
+
+  /**
+   * Which frame times the comparison is of, as the user wants it. What it is of (`ComparisonData.samples`) can differ: where a
+   * capture has no display times, presents count for all, since numbers of two kinds compare nothing.
+   */
+  readonly samples = signal<FrameSamples>('presents');
 
   /** What the chart over time shows. */
   readonly curve = signal<CurveKind>('frametimes');

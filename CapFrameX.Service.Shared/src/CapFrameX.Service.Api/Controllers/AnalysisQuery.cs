@@ -99,6 +99,20 @@ internal static class AnalysisQuery
         return false;
     }
 
+    /// <summary>Reads which frame times count: those of the presents, or those of the display.</summary>
+    /// <param name="samples">"presents" or "displaychange", or nothing for the presents.</param>
+    /// <param name="displayChanges">Whether it names the display's.</param>
+    /// <param name="error">Why it could not be read.</param>
+    public static bool TrySamples(string? samples, out bool displayChanges, out string? error)
+    {
+        displayChanges = string.Equals(samples?.Trim(), SeriesKinds.DisplayChange, StringComparison.OrdinalIgnoreCase);
+        error = displayChanges || string.IsNullOrWhiteSpace(samples) || string.Equals(samples.Trim(), "presents", StringComparison.OrdinalIgnoreCase)
+            ? null
+            : $"'{samples}' names no frame times. Known ones: presents, {SeriesKinds.DisplayChange}.";
+
+        return error is null;
+    }
+
     /// <summary>Reads the list of curves.</summary>
     /// <param name="kinds">Comma-separated curve names, or nothing for the default.</param>
     /// <param name="parsed">What they name.</param>

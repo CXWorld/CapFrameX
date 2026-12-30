@@ -38,6 +38,8 @@ export interface ExportCapture {
 
 /** The comparison as the table of its own shows it. */
 export interface ExportTable {
+  /** What the numbers are made of ("Presents"). */
+  readonly source: string;
   readonly metrics: readonly ExportMetric[];
 
   /** What each of the variances covers ("< 2 ms"). */
@@ -58,6 +60,7 @@ function lines(table: ExportTable): Cell[][] {
     'Game',
     'Captured',
     'Baseline',
+    'Source',
     // Every metric of a comparison is a frame rate, as the view says beside its chips.
     ...table.metrics.map((metric) => `${metric.label} (fps)`),
     ...table.metrics.map((metric) => `${metric.label} vs. baseline (%)`),
@@ -72,6 +75,7 @@ function lines(table: ExportTable): Cell[][] {
     capture.game,
     stamp(capture.createdAt),
     capture.baseline ? 'yes' : '',
+    table.source,
     ...capture.values.map((value) => number(value, 1)),
     ...table.metrics.map((metric, at) => {
       // The baseline is the measure, not measured: its cells stay empty, as its row has no badge.

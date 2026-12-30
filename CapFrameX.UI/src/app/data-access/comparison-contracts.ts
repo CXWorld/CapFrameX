@@ -21,6 +21,7 @@ export interface ComparisonOptionsDto {
   rangeStart?: number | null;
   rangeEnd?: number | null;
   curve?: string | null;
+  samples?: string | null;
 }
 
 /** A set as the list of sets shows it. */

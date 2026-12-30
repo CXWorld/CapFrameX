@@ -10,7 +10,7 @@ import { ChartWindow } from '../../visualization/chart-window';
 import { contextValue, distinctNames, formatDate, formatFrames, labelOf } from './comparison-labels';
 import { analysisAddress, detailAddress, round, seriesAddress } from './comparison-requests';
 import { sortEntries } from './comparison-sort';
-import { ComparisonState } from './comparison-state';
+import { ComparisonState, FrameSamples } from './comparison-state';
 import { KeyedRequests } from './keyed-requests';
 
 /** How many series colours there are, and so how many captures a chart draws. */
@@ -23,7 +23,7 @@ export interface CaptureCurve {
   /** Seconds from the start of the capture, one per frame. */
   readonly time: Float64Array;
 
-  /** Milliseconds between presents. */
+  /** Milliseconds between two presents, or between two display changes where the comparison is of those. */
   readonly frametimes: Float64Array;
 
   /** Their reciprocal, frames per second. */
@@ -119,11 +119,31 @@ export class ComparisonData {
     (address) => this.client.detail(address),
   );
 
+  /** The chosen captures that do not know when the display showed their frames, as far as they are read. */
+  readonly withoutDisplayTimes = computed(() => {
+    const details = this.details.answers();
+
+    return this.records().filter((record) => {
+      const answer = details.get(detailAddress(record.id));
+
+      return answer?.state === 'ready' && !(answer.value.runs.length > 0 && answer.value.runs.every((run) => run.hasDisplayChange));
+    });
+  });
+
+  /**
+   * What the comparison is of. Display changes only where every run of every capture has them, as in 1.x: a capture measured by its
+   * presents beside one measured by the display would be a comparison of the two ways to measure.
+   */
+  readonly samples = computed<FrameSamples>(() =>
+    this.state.samples() === 'displaychange' && this.withoutDisplayTimes().length === 0 ? 'displaychange' : 'presents',
+  );
+
   private readonly analysisAddresses = computed(() => {
     const metrics = this.state.metrics();
     const range = this.state.range();
+    const samples = this.samples();
 
-    return new Map(this.records().map((record) => [record.id, analysisAddress(record.id, metrics, range)]));
+    return new Map(this.records().map((record) => [record.id, analysisAddress(record.id, metrics, range, samples)]));
   });
 
   private readonly analyses = new KeyedRequests<AnalysisDetailsDto>(
@@ -217,7 +237,7 @@ export class ComparisonData {
   private readonly framesWanted = signal(false);
 
   private readonly frames = new KeyedRequests<AnalysisSeriesDto>(
-    () => (this.framesWanted() ? this.charted().map((entry) => seriesAddress(entry.id)) : []),
+    () => (this.framesWanted() ? this.charted().map((entry) => seriesAddress(entry.id, this.samples())) : []),
     (address) => this.client.series(address),
   );
 
@@ -227,9 +247,10 @@ export class ComparisonData {
   /** The frames of every charted capture that has arrived, in the order chosen. */
   readonly curves = computed<readonly CaptureCurve[]>(() => {
     const answers = this.frames.answers();
+    const samples = this.samples();
 
     return this.charted().flatMap((entry) => {
-      const answer = answers.get(seriesAddress(entry.id));
+      const answer = answers.get(seriesAddress(entry.id, samples));
 
       return answer?.state === 'ready' ? [{ entry, ...this.arrays(answer.value) }] : [];
     });
@@ -239,7 +260,7 @@ export class ComparisonData {
   readonly curvesLoading = computed(() => {
     const answers = this.frames.answers();
 
-    return this.charted().some((entry) => answers.get(seriesAddress(entry.id))?.state === 'loading');
+    return this.charted().some((entry) => answers.get(seriesAddress(entry.id, this.samples()))?.state === 'loading');
   });
 
   /** The captures in the order of the bars and the table. */
@@ -367,7 +388,11 @@ export class ComparisonData {
     let arrays = this.typed.get(series);
 
     if (!arrays) {
-      const frametimes = Float64Array.from(series.frametimes ?? []);
+      // A frame the display never showed has no display change, and no point in the curve.
+      const shown = series.displayChange;
+      const at = shown ? shown.flatMap((value, index) => (value === null ? [] : [index])) : null;
+      const time = Float64Array.from(at ? at.map((index) => series.time[index]) : series.time);
+      const frametimes = Float64Array.from(at ? at.map((index) => shown![index]!) : (series.frametimes ?? []));
       const fps = new Float64Array(frametimes.length);
 
       // 1000 over each frame time, as the service's own frame rate curve is computed.
@@ -375,7 +400,7 @@ export class ComparisonData {
         fps[at] = 1000 / frametimes[at];
       }
 
-      arrays = { time: Float64Array.from(series.time), frametimes, fps };
+      arrays = { time, frametimes, fps };
       this.typed.set(series, arrays);
     }
 

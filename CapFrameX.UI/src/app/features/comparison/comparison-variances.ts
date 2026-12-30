@@ -36,7 +36,7 @@ interface VarianceRow {
  * not the captures' own colours, which say who a row is of.
  *
  * Every capture has a row, also beyond the eight a chart draws, in the comparison's order. The
- * shares are the service's, over the frames as presented and inside the comparison's range.
+ * shares are the service's, over the comparison's frame times and inside its range.
  */
 @Component({
   selector: 'cx-comparison-variances',
@@ -45,7 +45,7 @@ interface VarianceRow {
   template: `
     <header class="head">
       <h4 id="cx-comparison-variances">Variances</h4>
-      <span class="note">Share of the frames by how far their frame time lies from the one before</span>
+      <span class="note">Share of the frames by how far their {{ data.samples() === 'presents' ? 'frame time' : 'display time' }} lies from the one before</span>
     </header>
 
     <div class="scroll">

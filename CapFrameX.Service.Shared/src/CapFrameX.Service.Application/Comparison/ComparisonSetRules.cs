@@ -164,7 +164,7 @@ public static class ComparisonSetRules
             }
         }
 
-        foreach (var word in new[] { options.LabelFirst, options.LabelSecond, options.Sort, options.Tab, options.Curve })
+        foreach (var word in new[] { options.LabelFirst, options.LabelSecond, options.Sort, options.Tab, options.Curve, options.Samples })
         {
             if (word is { Length: > WordLength })
             {

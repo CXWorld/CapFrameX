@@ -20,6 +20,7 @@ namespace CapFrameX.Service.Contracts.Comparison;
 /// <param name="RangeStart">Where the range every capture is cut to starts, in seconds.</param>
 /// <param name="RangeEnd">Where it ends.</param>
 /// <param name="Curve">Whether the chart over time showed frame times or frame rates.</param>
+/// <param name="Samples">Whether the numbers were made of the presents or of the display changes.</param>
 public sealed record ComparisonOptionsDto(
     IReadOnlyList<string>? Metrics = null,
     string? LabelFirst = null,
@@ -31,7 +32,8 @@ public sealed record ComparisonOptionsDto(
     string? Tab = null,
     double? RangeStart = null,
     double? RangeEnd = null,
-    string? Curve = null);
+    string? Curve = null,
+    string? Samples = null);
 
 /// <summary>A saved set as the list of sets shows it.</summary>
 /// <param name="Id">Identity of the set.</param>

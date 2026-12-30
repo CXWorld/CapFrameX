@@ -365,6 +365,7 @@ export class SavedSets {
       rangeStart: range?.start ?? null,
       rangeEnd: range?.end ?? null,
       curve: this.state.curve(),
+      samples: this.state.samples(),
     };
   }
 
@@ -410,6 +411,7 @@ export class SavedSets {
         : null,
     );
     this.state.curve.set(options.curve === 'fps' ? 'fps' : 'frametimes');
+    this.state.samples.set(options.samples === 'displaychange' ? 'displaychange' : 'presents');
 
     const missing = items.filter((item) => !item.record);
 

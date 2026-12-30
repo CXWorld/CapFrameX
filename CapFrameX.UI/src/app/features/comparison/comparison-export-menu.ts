@@ -96,6 +96,7 @@ export class ComparisonExportMenu {
     const baseline = this.data.baseline();
 
     return {
+      source: this.data.samples() === 'presents' ? 'Presents' : 'Display changes',
       metrics: this.data.metrics().map((metric) => ({ key: metric.key, label: metric.label })),
       ranges: (this.data.entries().find((entry) => entry.analysis?.variances?.length)?.analysis?.variances ?? []).map(varianceRange),
       captures: this.data.sorted().map((entry) => ({

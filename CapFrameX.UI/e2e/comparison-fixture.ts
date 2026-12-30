@@ -60,6 +60,12 @@ export interface FixtureOptions extends StubOptions {
   /** A record the service answers without variances, as for a capture of a single frame. */
   readonly withoutVariances?: string;
 
+  /** Whether the captures know when the display showed their frames: every other one, for twice as long. */
+  readonly displayTimes?: boolean;
+
+  /** With those, the one record without them. */
+  readonly withoutDisplayTimes?: string;
+
   /** How many records, of the list below and then more of the same. */
   readonly count?: number;
 
@@ -277,6 +283,11 @@ export async function comparisonService(page: Page, options: FixtureOptions = {}
 
   const find = (id: string) => (fixture.gone.has(id) ? undefined : records.find((record) => record.id === id));
 
+  const hasDisplayTimes = (id: string) => options.displayTimes === true && id !== options.withoutDisplayTimes;
+
+  /** What the display showed of a record: null for a frame it never did. */
+  const shownOf = (frametimes: Float64Array) => Array.from(frametimes, (frametime, at) => (at % 2 === 0 ? null : frametime * 2));
+
   const summaryFor = (record: FixtureRecord) => summaryOf(record, framesFor(record), sparklineOf(record));
 
   const setDetail = (set: StoredSet) => ({
@@ -445,7 +456,7 @@ export async function comparisonService(page: Page, options: FixtureOptions = {}
             gpuDriverVersion: record.driver,
             apiInfo: record.api,
           },
-          runs: [{ index: 0, durationSeconds: record.seconds, frameCount: all.frametimes.length, hasPcLatency: false, hasDisplayChange: false, hasGpuActive: true }],
+          runs: [{ index: 0, durationSeconds: record.seconds, frameCount: all.frametimes.length, hasPcLatency: false, hasDisplayChange: hasDisplayTimes(record.id), hasGpuActive: true }],
           chips: [],
           source: { filePath: null, fileSize: null, modifiedUtc: null, indexVersion: 2 },
         });
@@ -460,7 +471,11 @@ export async function comparisonService(page: Page, options: FixtureOptions = {}
 
       to = to < 0 ? all.time.length : to;
 
-      const window = from < 0 ? new Float64Array(0) : all.frametimes.subarray(from, to);
+      const presented = from < 0 ? new Float64Array(0) : all.frametimes.subarray(from, to);
+      const window =
+        url.searchParams.get('samples') === 'displaychange'
+          ? Float64Array.from(hasDisplayTimes(record.id) ? shownOf(presented).filter((time) => time !== null) : [])
+          : presented;
 
       if (recordMatch[2] === '/series') {
         if (options.seriesDelayMs) {
@@ -469,15 +484,15 @@ export async function comparisonService(page: Page, options: FixtureOptions = {}
 
         return json(route, {
           time: Array.from(all.time),
-          frametimes: Array.from(all.frametimes),
+          frametimes: url.searchParams.get('kinds') === 'frametimes' ? Array.from(all.frametimes) : null,
           fps: null,
-          displayChange: null,
+          displayChange: url.searchParams.get('kinds') === 'displaychange' ? shownOf(all.frametimes) : null,
           pcLatency: null,
           window: { startSeconds: 0, endSeconds: last, frameCount: all.time.length, run: null },
         });
       }
 
-      const values = metricsOf(window);
+      const values = { ...metricsOf(window), average: metricsOf(presented)['average'] };
       const wanted = (url.searchParams.get('metrics') ?? 'average,p95,onePercentLowAverage,zerodotOnePercentLowAverage,adaptiveStd').split(',');
       const sorted = Float64Array.from(window).sort();
       const averageMs = mean(window);
@@ -510,7 +525,7 @@ export async function comparisonService(page: Page, options: FixtureOptions = {}
           return { x: centre, y: Math.max(0, 12 * Math.exp(-((at - 14) ** 2) / 18)) };
         }),
         variances: window.length < 2 || record.id === options.withoutVariances ? null : variancesOf(window),
-        window: { startSeconds: start, endSeconds: end, frameCount: window.length, run: null },
+        window: { startSeconds: start, endSeconds: end, frameCount: presented.length, run: null },
         thresholds: { stutteringFactor: 2.5, stutteringThreshold: 25, outlierMethod: 'None' },
       });
     }

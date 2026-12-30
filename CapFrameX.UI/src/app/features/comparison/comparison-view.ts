@@ -20,6 +20,7 @@ import { CurveTools } from './curve-tools';
 import { LabelMenu } from './label-menu';
 import { MetricChips } from './metric-chips';
 import { OrderTools } from './order-tools';
+import { SamplesMenu } from './samples-menu';
 import { SavedSets } from './saved-sets';
 import { SavedSetsList } from './saved-sets-list';
 
@@ -51,6 +52,7 @@ import { SavedSetsList } from './saved-sets-list';
     MetricChips,
     OrderTools,
     RecordLibrary,
+    SamplesMenu,
     SavedSetsList,
     TabRow,
     Tabs,
@@ -143,11 +145,9 @@ import { SavedSetsList } from './saved-sets-list';
           }
           <span class="grow"></span>
           <cx-label-menu />
+          <cx-samples-menu />
           @if (navigator.tab() === 'bars' || navigator.tab() === 'table') {
-            <span class="source" title="1.x computes a comparison's numbers over the frames as presented">FPS · source: presents</span>
-          }
-          @if (navigator.tab() === 'variances') {
-            <span class="source" title="Computed over the frames as presented, run by run">source: presents</span>
+            <span class="unit">FPS</span>
           }
         </div>
 
@@ -210,7 +210,7 @@ import { SavedSetsList } from './saved-sets-list';
       flex: 1;
     }
 
-    .source {
+    .unit {
       color: var(--cx-text-muted);
       font-size: 11.5px;
       white-space: nowrap;

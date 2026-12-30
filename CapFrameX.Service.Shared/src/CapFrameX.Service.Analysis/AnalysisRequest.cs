@@ -35,6 +35,16 @@ public sealed record AnalysisRequest
     public ELShapeMetrics LShapeMetric { get; init; } = ELShapeMetrics.Frametimes;
 
     /// <summary>
+    /// Whether the frame times are the ones the display showed (MsBetweenDisplayChange) instead of the ones the game
+    /// presented at: 1.x's "Use display change metrics".
+    /// </summary>
+    /// <remarks>
+    /// What is made of frame times follows it: the metrics, the pacing, the L-shape, the distribution, the percentiles and
+    /// the variances. The average frame rate does not, as in 1.x, and neither does what has a column of its own.
+    /// </remarks>
+    public bool DisplayChanges { get; init; }
+
+    /// <summary>
     /// Whether to add what only the views of single records draw: the percentile bars, the GPU-busy
     /// and animation error averages, the input lag estimate and the variances.
     /// </summary>

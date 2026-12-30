@@ -1,6 +1,7 @@
 using CapFrameX.Data.Session.Classes;
 using CapFrameX.Data.Session.Contracts;
 using CapFrameX.Service.Contracts.Analysis;
+using CapFrameX.Service.Records;
 using CapFrameX.Statistics.NetStandard;
 using CapFrameX.Statistics.NetStandard.Contracts;
 
@@ -41,17 +42,18 @@ public sealed class AnalysisService
         var scoped = Scope(session, request.Run);
         var (start, end) = Window(scoped, request.StartSeconds, request.EndSeconds);
 
-        var points = scoped.GetFrametimePointsTimeWindow(start, end, _settings, request.OutlierMethod);
+        var presents = scoped.GetFrametimePointsTimeWindow(start, end, _settings, request.OutlierMethod);
+        var points = request.DisplayChanges ? DisplayChangePoints(scoped, start, end, request.OutlierMethod) : presents;
         var frametimes = Values(points);
+        var presented = request.DisplayChanges ? Values(presents) : frametimes;
 
         return new AnalysisDto(
-            Metrics: Metrics(scoped, request, start, end, frametimes),
+            Metrics: Metrics(scoped, request, start, end, frametimes, presented),
             FramePacing: Pacing(points, frametimes),
             PcLatency: Latency(scoped, start, end),
             LShape: LShape(frametimes, request.LShapeMetric),
-            Distribution: Points(FrametimeDistributionLine.WithEmptyBins(
-                scoped.GetFrametimeDistributionPoints(start, end, _settings, request.OutlierMethod))),
-            Window: new AnalysisWindowDto(start, end, frametimes.Length, request.Run),
+            Distribution: Points(FrametimeDistributionLine.WithEmptyBins(Distribution(scoped, request, start, end))),
+            Window: new AnalysisWindowDto(start, end, presented.Length, request.Run),
             Thresholds: new AnalysisThresholdsDto(
                 _settings.StutteringFactor,
                 _settings.StutteringThreshold,
@@ -60,7 +62,7 @@ public sealed class AnalysisService
             Percentiles: request.IncludeDetails ? Percentiles(frametimes) : null,
             Timings: request.IncludeDetails ? Timings(scoped, start, end, request.OutlierMethod) : null,
             InputLag: request.IncludeDetails ? InputLag(scoped, start, end) : null,
-            Variances: request.IncludeDetails ? Variances(scoped, start, end) : null);
+            Variances: request.IncludeDetails ? Variances(scoped, start, end, request.DisplayChanges) : null);
     }
 
     /// <summary>Returns the curves behind the chart.</summary>
@@ -157,12 +159,22 @@ public sealed class AnalysisService
         return (first, Math.Max(end ?? last, first));
     }
 
+    /// <summary>The frame times the display showed; nothing where a run has none, whose frames would be missing without a word.</summary>
+    private IList<Point> DisplayChangePoints(ISession session, double start, double end, ERemoveOutlierMethod outliers) =>
+        DisplayTimes.In(session) ? session.GetDisplayChangeTimePointsTimeWindow(start, end, _settings, outliers) : [];
+
+    private IList<Point> Distribution(ISession session, AnalysisRequest request, double start, double end) =>
+        !request.DisplayChanges ? session.GetFrametimeDistributionPoints(start, end, _settings, request.OutlierMethod)
+        : DisplayTimes.In(session) ? session.GetDisplayTimeDistributionPoints(start, end, _settings, request.OutlierMethod)
+        : [];
+
     private IReadOnlyList<MetricDto> Metrics(
         ISession session,
         AnalysisRequest request,
         double start,
         double end,
-        IList<double> frametimes)
+        IList<double> frametimes,
+        IList<double> presented)
     {
         var wanted = request.Metrics ?? MetricCatalog.Default;
         var metrics = new List<MetricDto>(wanted.Count);
@@ -180,7 +192,8 @@ public sealed class AnalysisService
             }
             else
             {
-                sequence = frametimes;
+                // How many frames the game made in a second is a question of its presents, whatever the display showed: 1.x's rule.
+                sequence = metric == EMetric.Average ? presented : frametimes;
             }
 
             metrics.Add(Describe(metric, sequence));
@@ -363,10 +376,10 @@ public sealed class AnalysisService
     /// the next is no difference. Outliers are not removed, whatever the request says: taking a frame
     /// out would put its neighbours side by side and invent a difference nobody recorded.
     /// </remarks>
-    private IReadOnlyList<VarianceShareDto>? Variances(ISession session, double start, double end)
+    private IReadOnlyList<VarianceShareDto>? Variances(ISession session, double start, double end, bool displayChanges)
     {
         var runs = (session.Runs ?? new List<ISessionRun>())
-            .Select(run => FrametimesInside(run?.CaptureData, start, end))
+            .Select(run => FrametimesInside(run?.CaptureData, start, end, displayChanges))
             .ToList();
 
         if (runs.All(run => run.Count < 2))
@@ -382,10 +395,10 @@ public sealed class AnalysisService
     }
 
     /// <summary>A run's frame times inside the window, without the ones 1.x leaves out as no frame time.</summary>
-    private static IList<double> FrametimesInside(ISessionCaptureData? data, double start, double end)
+    private static IList<double> FrametimesInside(ISessionCaptureData? data, double start, double end, bool displayChanges)
     {
         var times = data?.TimeInSeconds ?? [];
-        var values = data?.MsBetweenPresents ?? [];
+        var values = (displayChanges ? data?.MsBetweenDisplayChange : data?.MsBetweenPresents) ?? [];
         var inside = new List<double>(Math.Min(times.Length, values.Length));
 
         for (var i = 0; i < times.Length && i < values.Length; i++)

@@ -65,7 +65,7 @@ public static class RecordDetailFactory
                 FrameCount: data?.MsBetweenPresents?.Length ?? 0,
                 PresentMonRuntime: Text(runs[index]?.PresentMonRuntime),
                 HasPcLatency: data?.PcLatency is { Length: > 0 },
-                HasDisplayChange: data?.MsBetweenDisplayChange is { Length: > 0 },
+                HasDisplayChange: DisplayTimes.In(data),
                 HasGpuActive: data?.GpuActive is { Length: > 0 }));
         }
 
