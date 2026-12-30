@@ -59,7 +59,6 @@ namespace CapFrameX.Test.Sensor.Mainboard
             var sensors = Create(new FakeSuperIO(Chip.NCT6799D), "ASRock", "B850 Test WiFi", out _)
                 .Where(sensor => sensor.Type == SensorType.Voltage).ToArray();
 
-            AssertHas(sensors, SensorType.Voltage, "Mainboard Vcore");
             AssertHas(sensors, SensorType.Voltage, "Mainboard +3.3V");
             AssertHas(sensors, SensorType.Voltage, "Mainboard CMOS Battery");
             Assert.IsFalse(sensors.Any(sensor => sensor.Name.Contains("12V") || sensor.Name.Contains("Voltage")));
@@ -97,19 +96,37 @@ namespace CapFrameX.Test.Sensor.Mainboard
         }
 
         /// <summary>
-        /// Boards put a divider in front of this input or not. An ASUS Z790-A showed 0.52 V, half of what it is.
+        /// Boards put a divider in front of these inputs or not. An ASUS Z790-A showed 0.52 V for the termination, half of
+        /// what it is, and a Z790 Apex Encore 1.248 V for the core instead of 1.385 V.
         /// </summary>
         [TestMethod]
-        public void AnUnknownBoardDoesNotShowTheTerminationVoltage()
+        public void AnUnknownBoardDoesNotShowTheTerminationAndTheCoreVoltage()
         {
             foreach (var chip in new[] { Chip.NCT6798D, Chip.NCT6799D, Chip.NCT6701D })
             {
                 var sensors = Create(new FakeSuperIO(chip), "ASUSTeK COMPUTER INC.", "ROG STRIX Z790-A GAMING WIFI D4", out bool isKnown);
                 Assert.IsFalse(isKnown);
-                Assert.IsFalse(sensors.Any(sensor => sensor.Name.Contains("Termination")), chip.ToString());
+                Assert.IsFalse(sensors.Any(sensor => sensor.Name.Contains("Termination") || sensor.Name.Contains("Vcore")), chip.ToString());
                 AssertHas(sensors, SensorType.Voltage, "Mainboard +3.3V");
             }
         }
+
+        // The tables have the divider of the board, or that there is none.
+        [TestMethod]
+        [DataRow("TUF GAMING B760M-PLUS WIFI D4", 1.11f)]
+        [DataRow("ROG MAXIMUS Z790 DARK HERO", 1f)]
+        public void AKnownBoardShowsItsCoreVoltage(string product, float factor)
+        {
+            var sensors = Create(new FakeSuperIO(Chip.NCT6798D), "ASUSTeK COMPUTER INC.", product, out bool isKnown);
+
+            Assert.IsTrue(isKnown);
+            Assert.AreEqual(factor, AssertHas(sensors, SensorType.Voltage, "Mainboard Vcore").ToVoltage(1), 0.001f);
+        }
+
+        // These chips measure behind dividers of their own firmware.
+        [TestMethod]
+        public void AnUnknownBoardWithTheFirmwareOfMsiKeepsItsCoreVoltage()
+            => AssertHas(Create(new FakeSuperIO(Chip.NCT6687D), "Micro-Star International Co., Ltd.", "MAG TEST (MS-0000)", out _), SensorType.Voltage, "Mainboard Vcore");
 
         [TestMethod]
         [DataRow("ASUSTeK COMPUTER INC.", "ROG STRIX Z790-A GAMING WIFI D4", Chip.NCT6798D, 8)]

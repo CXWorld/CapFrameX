@@ -103,8 +103,10 @@ Code that looks for a part of a sensor name must leave out "Mainboard …": boar
 Before the estimate comes what a user reported, see "Boards users reported".
 
 Unknown boards only list temperatures that read 1 to 110 °C at the start, and voltages with a divider inside the
-chip (3.3 V, standby, battery) plus the core voltage. "CPU Termination" is left out there: the tables have it with and
-without a divider. A voltage the chip is not set up to measure is no sensor (`ISuperIO.IsVoltageMeasured`; the battery
+chip (3.3 V, standby, battery). "CPU Termination" and, on the chips of Nuvoton except the NCT668X, "Vcore" are left out there:
+the tables have both with and without a divider. Of the 77 boards of the tables with such a chip and a Vcore 30 have one (factor
+1.11 or 2), and boards with the same chip and socket differ (TUF B760M-PLUS WIFI D4 and Z790 Dark Hero). Vcore was listed until
+2026-12-30 and was wrong on the first board somebody checked; the processor usually reports its core voltage itself. A voltage the chip is not set up to measure is no sensor (`ISuperIO.IsVoltageMeasured`; the battery
 monitor of an NCT6798D can be off). An input that only reads 0 at the start is one, as a fan or a graphics unit at rest:
 a sensor that is missing once drops out of the profile of the user. The NCT6683D counts as foreign
 firmware for MSI too: the tables have the NCT67xx layout for it, whose Vcore is the +12 V input of this chip. An unknown board's embedded controller is never read:
@@ -126,13 +128,17 @@ correct a name.
 ## Boards users reported
 
 `MainboardAdditions` holds boards the tables do not have, since the import replaces the tables. An entry names a board of the
-tables whose embedded controller has the same registers, which of its sensors this board has, too, and names of inputs
-the other boards do not agree on. Its sensors are marked "(est.)" until the user has compared them; then the mark has to
-go, for which there is no switch yet. `MainboardAdditionsTest` fails once the tables have the board.
+tables whose embedded controller has the same registers, which of its sensors this board has, too, and the inputs of the chip
+whose name or divider is known. Its sensors are marked "(est.)" until the user has compared them; then `IsConfirmed` goes to
+true. Inputs without an entry get their names as on any unknown board. `MainboardAdditionsTest` fails once the tables have
+the board.
 
 | Board | Basis | Open |
 |---|---|---|
-| ROG MAXIMUS Z790 APEX ENCORE (NCT6798D, issue 541) | Screenshot beside HWiNFO, 2026-12-29: controller with VRM 42 °C and T_Sensor 29 °C, W_PUMP+ 4873 RPM | The registers 0x33 and 0x109 (as on all Z790 boards of the tables) and input 5 of the pump (as on the Dark Hero) are not confirmed. Vcore showed 1.248 V, HWiNFO 1.376 V; his log lines decide |
+| ROG MAXIMUS Z790 APEX ENCORE (NCT6798D, issue 541) | Confirmed with three screenshots beside HWiNFO, 2026-12-30: VRM, T_Sensor, W_PUMP+ and System agree. The fans follow from his log and the ranges in HWiNFO | CPU Fan and AIO Pump stay estimates, nothing is connected there |
+
+To find a divider, compare the values of HWiNFO with the steps of the chip (8 mV): on this board 1.341, 1.350, 1.368, 1.376 and
+1.385 V are 151, 152, 154, 155 and 156 steps times 1.11, and no other factor fits all of them.
 
 ## Temperature of the Intel chipset
 
@@ -173,13 +179,14 @@ the second ITE chip of Gigabyte's AM5 boards from every program until the next b
 
 Compared with HWiNFO on one real board on 2026-12-29 (ASUS ROG STRIX Z790-A GAMING WIFI D4, NCT6798D, not in the
 tables): System, chipset, CPU fan, 3.3 V, AVCC and standby agree. "CPU #2 (est.)" is CPUTIN; HWiNFO lists neither AUXTIN1
-to 4 nor TSENSOR, probably open headers. On a second board (issue 541, see above) System
-and chipset agree. Everything else has only been simulated:
+to 4 nor TSENSOR, probably open headers. On a second board (issue 541, see above) System,
+chipset, the fans and two sensors of the embedded controller agree. Everything else has only been simulated:
 
 - `SimulatedNct6798D`: one chip down to the port accesses (`MainboardSensorDemandTest`).
 - `SimulatedSuperIoBoard`: chips by their registers behind 0x2E and 0x4E, with the bridge IT8883 and the banks of
   ITE (`MainboardChipsTest`: IT8689E, IT8792E, NCT6686D, NCT6687D, from the detection to the value).
 - `EmbeddedControllerTest`: the protocol of the ACPI controller, its banks and every board of the tables.
+- `MainboardAdditionsTest`: the board of issue 541 with the values of its log.
 
 Without a test: NCT6701D and the other register maps of `Nct677X`, Fintek, Winbond, the controller of Framework
 laptops, and the driver modules in `PawnIo/`, which only real hardware can check.

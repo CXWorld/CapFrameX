@@ -13,27 +13,46 @@ namespace LibreHardwareMonitor.Hardware.Motherboard;
 /// What users of CapFrameX reported about boards the tables of LibreHardwareMonitor do not have. It stands apart because
 /// scripts/Update-MainboardTables.ps1 replaces the tables; once they have a board, its entry here goes
 /// (MainboardAdditionsTest says so).
-/// <para>
-/// The sensors are marked as estimates: the entry follows from another board and from the values another program shows,
-/// nobody has compared them in CapFrameX yet.
-/// </para>
 /// </summary>
 /// <param name="ProductName">The board as it reports itself.</param>
+/// <param name="IsConfirmed">Whether somebody compared the sensors of the entry in CapFrameX with another program on this board. Until then they are marked as estimates.</param>
 /// <param name="ControllerOf">A board whose embedded controller has the same registers.</param>
 /// <param name="ControllerSensors">Those of its sensors that this board has, too, by their names in the tables.</param>
-/// <param name="Names">Meanings of inputs of the Super I/O chip that the other boards of the platform do not agree on.</param>
-internal sealed record MainboardAddition(string ProductName, Model ControllerOf, string[] ControllerSensors, IReadOnlyDictionary<(SensorType Type, int Index), string> Names);
+/// <param name="Inputs">Inputs of the Super I/O chip whose meaning or divider is known on this board.</param>
+internal sealed record MainboardAddition(string ProductName, bool IsConfirmed, Model ControllerOf, string[] ControllerSensors, IReadOnlyList<MainboardAddition.Input> Inputs)
+{
+    /// <summary>
+    /// One input of the Super I/O chip.
+    /// </summary>
+    /// <param name="Type">Temperature, fan or voltage.</param>
+    /// <param name="Index">The number of the input.</param>
+    /// <param name="Name">Its name, spelled as in the tables.</param>
+    /// <param name="Ri">Input resistance of a voltage divider.</param>
+    /// <param name="Rf">Reference resistance of a voltage divider.</param>
+    internal sealed record Input(SensorType Type, int Index, string Name, float Ri = 0, float Rf = 1);
+
+    public Input GetInput(SensorType type, int index) => Inputs.FirstOrDefault(input => input.Type == type && input.Index == index);
+}
 
 internal static class MainboardAdditions
 {
     public static IReadOnlyList<MainboardAddition> All { get; } =
     [
-        // Issue 541: HWiNFO shows a VRM temperature and T_Sensor of the controller, but no water sensors, and the pump at
-        // W_PUMP+. The controllers of the Z790 boards in the tables have both at the same registers.
+        // Issue 541, compared with HWiNFO on 2026-12-30. All values HWiNFO shows for Vcore are steps of 8 mV times 1.11,
+        // and so is the voltage its VRM reports. HWiNFO shows no water sensors of the controller. "AIO Pump" and "CPU Fan"
+        // stay estimates: nothing is connected there.
         new("ROG MAXIMUS Z790 APEX ENCORE",
+            true,
             Model.ROG_MAXIMUS_Z790_HERO,
             ["VRM", "T Sensor"],
-            new Dictionary<(SensorType, int), string> { [(SensorType.Fan, 5)] = "Water Pump" })
+            [
+                new(SensorType.Temperature, 2, "Motherboard"),
+                new(SensorType.Fan, 0, "Chassis Fan #1"),
+                new(SensorType.Fan, 2, "Chassis Fan #2"),
+                new(SensorType.Fan, 3, "Extra Flow Fan"),
+                new(SensorType.Fan, 5, "Water Pump"),
+                new(SensorType.Voltage, 0, "Vcore", 11, 100)
+            ])
     ];
 
     /// <summary>

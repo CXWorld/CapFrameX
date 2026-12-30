@@ -341,23 +341,25 @@ namespace CapFrameX.Test.Sensor.Mainboard
         }
 
         /// <summary>
-        /// The values HWiNFO shows on the board of issue 541. Its entry follows from another board, which the names tell.
+        /// The values HWiNFO shows on the board of issue 541. The names of an entry nobody has compared yet say so.
         /// </summary>
         [TestMethod]
-        public void AReportedBoardIsReadLikeItsRelativesAndMarked()
+        [DataRow(true, "")]
+        [DataRow(false, " (est.)")]
+        public void AReportedBoardIsReadLikeItsRelatives(bool isConfirmed, string mark)
         {
             _chip[0x0033] = 42;
             _chip[0x0109] = 29;
             var sources = EmbeddedController.GetSources(MainboardIdentity.Create("ASUSTeK COMPUTER INC.", "ROG MAXIMUS Z790 APEX ENCORE"));
-            _controller = new TestController(sources, _config, _chip, true, () => _now, true);
+            _controller = new TestController(sources, _config, _chip, true, () => _now, !isConfirmed);
             Poll();
             Assert.AreEqual(0, _chip.Accesses);
 
             using (ChooseAll())
                 Poll();
 
-            Assert.AreEqual(42f, Value("Mainboard VRM (est.)"));
-            Assert.AreEqual(29f, Value("Mainboard T Sensor (est.)"));
+            Assert.AreEqual(42f, Value(Vrm + mark));
+            Assert.AreEqual(29f, Value(TSensor + mark));
             CollectionAssert.AreEquivalent(new[] { 0x0033, 0x0109 }, _chip.Reads.ToArray());
         }
 

@@ -104,7 +104,7 @@ internal abstract partial class EmbeddedController : Hardware
                                              settings,
                                              sensorConfig,
                                              !_familiesWithoutBanks.Contains(board.Family),
-                                             addition != null);
+                                             addition is { IsConfirmed: false });
     }
 
     /// <summary>
