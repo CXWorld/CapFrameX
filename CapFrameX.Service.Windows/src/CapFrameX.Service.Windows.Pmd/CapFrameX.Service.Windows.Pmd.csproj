@@ -1,0 +1,43 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Power measurement devices as CapFrameX 1.9 speaks to them. 1.9's own files are compiled in from where they lie and not changed; its project cannot be
+       referenced, since it brings WPF. What is not taken over is in PoweneticsMeter.cs. -->
+  <PropertyGroup>
+    <TargetFramework>net11.0-windows</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <_Cfx1>$(MSBuildThisFileDirectory)..\..\..\source\</_Cfx1>
+    <_Benchlab>$(MSBuildThisFileDirectory)..\..\..\benchlab-service\</_Benchlab>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="$(_Cfx1)CapFrameX.PMD\Benchlab\*.cs" Exclude="$(_Cfx1)CapFrameX.PMD\Benchlab\BenchlabMetricsManager.cs" Link="CapFrameX1\%(Filename)%(Extension)" />
+    <Compile Include="$(_Cfx1)CapFrameX.PMD\Powenetics\PoweneticsPacketClock.cs;$(_Cfx1)CapFrameX.Contracts\PMD\EPmdDriverStatus.cs" Link="CapFrameX1\%(Filename)%(Extension)" />
+  </ItemGroup>
+
+  <!-- BENCHLAB's own service, which speaks to the device; it is started when somebody measures and ends with us. Its settings are ours: CapFrameX asks it by its pipe
+       alone, so its web server on a port of this PC stays off. -->
+  <ItemGroup>
+    <None Include="$(_Benchlab)BL_Service.exe;$(_Benchlab)LICENSE-BENCHLAB-Service.txt" Link="benchlab-service\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <None Remove="benchlab-service.json" />
+    <None Include="benchlab-service.json" Link="benchlab-service\appsettings.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- 1.9's versions (source/Directory.Packages.props). -->
+    <PackageReference Include="Newtonsoft.Json" Version="13.0.4" />
+    <PackageReference Include="SerialPortStream" Version="2.4.2" />
+    <PackageReference Include="System.Reactive" Version="7.0.0" />
+    <PackageReference Include="System.ServiceProcess.ServiceController" Version="11.0.1" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\CapFrameX.Service.Shared\src\CapFrameX.Service.Core\CapFrameX.Service.Core.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="CapFrameX.Service.Windows.Pmd.Tests" />
+  </ItemGroup>
+
+</Project>

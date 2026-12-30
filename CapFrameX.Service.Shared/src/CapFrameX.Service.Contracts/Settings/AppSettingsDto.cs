@@ -77,6 +77,7 @@ public sealed record ImportSettingsDto(bool Offered);
 /// <param name="Comparison">What is remembered about the comparison view: the saved set that was open last.</param>
 /// <param name="Welcome">What is remembered about the first start.</param>
 /// <param name="Updates">Whether the service looks for updates, and for which.</param>
+/// <param name="Power">The power measurement device; see <see cref="Contracts.Power.PowerSettingsDto"/>.</param>
 public sealed record AppSettingsDto(
     AnalysisSettingsDto Analysis,
     PathSettingsDto Paths,
@@ -90,4 +91,5 @@ public sealed record AppSettingsDto(
     Capture.CaptureSettingsDto? Capture = null,
     Comparison.ComparisonSettingsDto? Comparison = null,
     WelcomeSettingsDto? Welcome = null,
-    UpdateSettingsDto? Updates = null);
+    UpdateSettingsDto? Updates = null,
+    Power.PowerSettingsDto? Power = null);

@@ -103,6 +103,7 @@ it is asked for by its id. So a program of the user could have the service send 
 | `GET /api/records/{id:guid}/analysis` | the same, and computes | an id, names of metrics | 2, 6, 9 |
 | `GET /api/records/{id:guid}/series` | the same | an id, names of curves | 2, 6, 9 |
 | `GET /api/records/{id:guid}/sensors` | the same | an id | 2, 6, 9 |
+| `GET /api/records/{id:guid}/power` | the same | an id | 2, 6, 9 |
 | `PATCH /api/records/{id:guid}` | writes seven texts into the capture's file. The index says which file that is, and the index is a file the user can change: so it has to lie in the capture folder, and is written with the user's rights. Of a capture that is in the database it writes them there | an id, the texts | 2, 6, 9 |
 | `DELETE /api/records/{id:guid}` | moves the capture's file to the recycle bin. The same holds, and the user himself has to be allowed to delete it. A capture that is only in the database is written into the capture folder for that first, under the last part of the name it came with, or the one 1.x would have given it, and over no other file | an id | 2, 6, 9 |
 | `GET /api/records/{id:guid}/file` | gives out the capture as a file of 1.x: put together from the database, or the text of the file the index names, read with the user's rights. It writes nothing; the window saves it where the user says | an id | 2, 6, 9 |
@@ -153,6 +154,20 @@ They are lines of the database and no files.
 | `DELETE /api/sensors/leases/{id}` | ends it | the same | 4, 6 |
 | `GET /api/sensors/history` | says what was read in the last ten minutes at most | ids of sensors | 4, 6 |
 
+## Power measurement
+
+Two devices can be asked, by the readers the service has for them. A request names one of the two and, for the one at a serial port, that port. **What is sent to the port is
+fixed**: the start command of the device. So a program of the user can have it sent to another device at a serial port of this PC, which it can do itself: such a port is open to every
+user. For the other device the service starts BENCHLAB's own program with administrator rights. It lies in the program's folder (rule 1), is started without any argument of the caller,
+and its web server, which would answer without a token, is switched off in the settings that ship with it.
+
+| Route | What it has the service do | What it can name | Rules |
+|---|---|---|---|
+| `GET /api/power` | says whether one measures, which there could be, and lists the serial ports | - | 6 |
+| `GET /api/power/readings` | says what was measured in the last ten minutes at most | - | 6 |
+| `POST /api/power/start` | begins to measure | one of two names, a serial port | 1, 4, 6 |
+| `POST /api/power/stop` | ends it | - | 6 |
+
 ## Overlay
 
 A design is a document the caller writes. What becomes of it is under "What stays".
@@ -195,7 +210,7 @@ Three of them are paths, one is the number of a process, and none is the name of
 | `PathSettingsPatch.CaptureDirectory` | **a path**, of a folder | rules 2 and 3. Refused: relative ones, devices (`\\.\`, `\\?\`, `nul`, `com1`, with any extension), pipes, a second content of a file (`a:b`), names that end with a dot or a space, folders of Windows, programs and other users, also behind a link. `..` is resolved first. A share of another PC is taken |
 | `ImportRequest.Path`, `ImportRunRequest.Path` | **a path**, of a file or folder | rule 2, the same forms. It may lie anywhere the user can read |
 | `CaptureTargetRequest.ProcessId` | **the number of a process** | rule 5: only one of the list |
-| `Records.id`, `RecordSensors.id`, `Comparisons.id`, `AggregationRequest.RecordIds`, `ReportRequest.Ids`, `RecordExportRequest.Ids`, `ShareRequest.Ids`, `ComparisonSetItemRequest.RecordId`, `ComparisonOptionsDto.Baseline`, `ComparisonSettingsPatch.LastSetId` | an id of the database, a GUID | looked up. The path of the capture behind it comes out of the database and is held for the user's word, not for ours |
+| `Records.id`, `RecordSensors.id`, `RecordPower.id`, `Comparisons.id`, `AggregationRequest.RecordIds`, `ReportRequest.Ids`, `RecordExportRequest.Ids`, `ShareRequest.Ids`, `ComparisonSetItemRequest.RecordId`, `ComparisonOptionsDto.Baseline`, `ComparisonSettingsPatch.LastSetId` | an id of the database, a GUID | looked up. The path of the capture behind it comes out of the database and is held for the user's word, not for ours |
 | `Overlay.id`, `OverlayEditor.overlayId`, `OpenOverlayEditorRequest.ProfileId`, `OverlayActiveRequest.ProfileId`, `OverlayPreviewRequest.ProfileId`, `CreateOverlayProfileRequest.CopyOf` | the id of a design, which is the name of its file without `.json` | looked up in the list of the folder, letter by letter. Only a name that came out of the list is put into a path |
 | `CreateOverlayProfileRequest.Template`, `OverlayPreviewRequest.TemplateId` | the id of a template | looked up in a list of the program |
 | `OverlayEditor.id`, `OverlayPreviewRequest.EditorId`, `Sensors.id` | an id the service gave out | looked up in memory |
@@ -217,6 +232,8 @@ Three of them are paths, one is the number of a process, and none is the name of
 | `ComparisonOptionsDto.Curve`, `ComparisonOptionsDto.Samples`, `ComparisonOptionsDto.Sort`, `ComparisonOptionsDto.Tab`, `ComparisonOptionsDto.LabelFirst`, `ComparisonOptionsDto.LabelSecond` | words of the comparison view | kept for it, with a limit for their length; the service does nothing by them |
 | `AppearanceSettingsPatch.Theme`, `WindowSettingsPatch.Mode`, `OverlaySettingsPatch.Anchor`, `OverlaySettingsPatch.Delivery` | names out of fixed lists | the same |
 | `OverlaySettingsPatch.Display` | the id of a display | kept; one that is not there means the game's |
+| `StartPowerRequest.Meter`, `PowerSettingsPatch.Meter` | one of two names | looked up in a list of the program |
+| `StartPowerRequest.Port`, `PowerSettingsPatch.Port` | the name of a serial port | has to be one of those Windows lists at that moment; only then it is opened, by the name out of that list |
 | `SensorLeaseRequest.SensorIds`, `Sensors.ids`, `SensorSettingsPatch.Logged` | ids of sensors | compared with what the hardware has |
 | `Records.search`, `Records.game` | texts to look for | parameters of a query, never part of its text |
 | `RecordEdit.GameName`, `RecordEdit.Comment`, `RecordEdit.Processor`, `RecordEdit.Gpu`, `RecordEdit.SystemRam`, `RecordEdit.Motherboard`, `RecordEdit.ResolutionInfo` | texts | written into the capture as JSON. The name of the process, which gives an aggregate its file name, cannot be changed here; a file from elsewhere can have any |

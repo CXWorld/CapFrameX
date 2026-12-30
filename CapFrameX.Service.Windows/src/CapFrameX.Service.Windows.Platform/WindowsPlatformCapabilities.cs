@@ -4,23 +4,15 @@ using CapFrameX.Service.Core.Capabilities;
 namespace CapFrameX.Service.Windows.Platform;
 
 /// <summary>
-/// What exists on Windows only and is not part of this service yet: power measurement devices,
-/// HWiNFO and the RTSS overlay output. All three exist in CapFrameX 1.x; the views say that they
-/// are planned instead of leaving them out. The Linux host reports the same three as unavailable,
-/// so both services answer with the same list.
+/// What exists on Windows only: HWiNFO, which 1.x reads and this service does not yet - the views say that it is
+/// planned instead of leaving it out -, and the overlay output through RTSS. The Linux host reports the same two as
+/// unavailable, so both services answer with the same list.
 /// </summary>
 public sealed class WindowsPlatformCapabilities : ICapabilitySource
 {
     /// <inheritdoc />
     public IEnumerable<CapabilityDto> GetCapabilities()
     {
-        yield return new CapabilityDto(
-            CapabilityIds.Pmd,
-            "Power measurement devices",
-            CapabilityStates.Planned,
-            "telemetry",
-            "Power measurement devices are not supported by this service yet.");
-
         yield return new CapabilityDto(
             CapabilityIds.Hwinfo,
             "HWiNFO sensors",
@@ -31,8 +23,7 @@ public sealed class WindowsPlatformCapabilities : ICapabilitySource
         yield return new CapabilityDto(
             CapabilityIds.Rtss,
             "RTSS overlay output",
-            CapabilityStates.Planned,
-            "overlay",
-            "The output through RTSS is not part of this service yet.");
+            CapabilityStates.Available,
+            "overlay");
     }
 }

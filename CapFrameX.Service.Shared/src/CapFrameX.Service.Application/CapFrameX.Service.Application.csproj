@@ -17,6 +17,8 @@
   <ItemGroup>
     <!-- The way 1.x moves an overlay to spare an OLED screen: arithmetic alone. -->
     <Compile Include="..\..\..\source\CapFrameX.Contracts\Configuration\OsdPixelOrbit.cs" Link="CapFrameX1\OsdPixelOrbit.cs" />
+    <!-- How 1.x puts the readings of a power measurement device onto the grid of a record: arithmetic alone. -->
+    <Compile Include="..\..\..\source\CapFrameX.PMD\PmdTimeSeriesResampler.cs" Link="CapFrameX1\PmdTimeSeriesResampler.cs" />
   </ItemGroup>
 
   <ItemGroup>

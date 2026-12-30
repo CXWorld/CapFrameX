@@ -1,5 +1,7 @@
 using System.Globalization;
+using CapFrameX.Data.Session.Classes;
 using CapFrameX.Data.Session.Contracts;
+using CapFrameX.Service.Application.Power;
 using CapFrameX.Service.Application.SystemInfo;
 using CapFrameX.Service.Contracts.Bridge;
 using CapFrameX.Service.Contracts.Capture;
@@ -80,6 +82,7 @@ public sealed class CaptureOrchestrator : IAsyncDisposable
     private readonly ProcessCatalog _catalog;
     private readonly IBridgeEventPublisher _events;
     private readonly ICaptureSensorLog? _sensorLog;
+    private readonly PowerMeasurement? _power;
     private readonly CaptureSounds? _sounds;
     private readonly SystemInformation? _system;
     private readonly TimeProvider _time;
@@ -110,6 +113,7 @@ public sealed class CaptureOrchestrator : IAsyncDisposable
     private ITimer? _autoStop;
     private Task _work = Task.CompletedTask;
     private Task? _sensorLogStart;
+    private IDisposable? _powerLog;
     private long _framesReceived;
     private bool _disposed;
 
@@ -132,7 +136,8 @@ public sealed class CaptureOrchestrator : IAsyncDisposable
         ILogger<CaptureOrchestrator>? logger = null,
         ICaptureSensorLog? sensorLog = null,
         CaptureSounds? sounds = null,
-        SystemInformation? system = null)
+        SystemInformation? system = null,
+        PowerMeasurement? power = null)
     {
         _source = source ?? throw new ArgumentNullException(nameof(source));
         _processes = processes ?? throw new ArgumentNullException(nameof(processes));
@@ -144,6 +149,7 @@ public sealed class CaptureOrchestrator : IAsyncDisposable
         _sensorLog = sensorLog;
         _sounds = sounds;
         _system = system;
+        _power = power;
         _time = time ?? TimeProvider.System;
         _logger = logger ?? NullLogger<CaptureOrchestrator>.Instance;
 
@@ -349,6 +355,8 @@ public sealed class CaptureOrchestrator : IAsyncDisposable
             _subscription = null;
             sensorLog = _sensorLogStart;
             _sensorLogStart = null;
+            _powerLog?.Dispose();
+            _powerLog = null;
         }
 
         // A capture that is cut off by the shutdown: its sensors are not read on.
@@ -495,6 +503,8 @@ public sealed class CaptureOrchestrator : IAsyncDisposable
         // Not on this thread, which holds the lock the frames are read under: the log asks the
         // sensor hub, and the hub's first answer waits for the hardware to be found.
         _sensorLogStart = settings.LogSensors && _sensorLog is not null ? Task.Run(StartSensorLogAsync) : null;
+        _powerLog?.Dispose();
+        _powerLog = _power?.Record();
 
         var name = _captureTarget?.ProcessName ?? "?";
         AddLog(_definedSeconds > 0
@@ -618,6 +628,7 @@ public sealed class CaptureOrchestrator : IAsyncDisposable
         List<FrameSample> frames;
         CaptureTargetDto? target;
         Task? sensorLog;
+        IDisposable? powerLog;
 
         lock (_gate)
         {
@@ -626,6 +637,8 @@ public sealed class CaptureOrchestrator : IAsyncDisposable
             target = _captureTarget;
             sensorLog = _sensorLogStart;
             _sensorLogStart = null;
+            powerLog = _powerLog;
+            _powerLog = null;
         }
 
         string message;
@@ -633,7 +646,7 @@ public sealed class CaptureOrchestrator : IAsyncDisposable
 
         try
         {
-            (message, level) = await FinishAsync(frames, target, window, sensorLog);
+            (message, level) = await FinishAsync(frames, target, window, sensorLog, powerLog);
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
@@ -643,6 +656,10 @@ public sealed class CaptureOrchestrator : IAsyncDisposable
 
             // Wherever it failed: a log that is already stopped has nothing left to stop.
             await StopSensorLogAsync(sensorLog, null);
+        }
+        finally
+        {
+            powerLog?.Dispose();
         }
 
         if (framesEnded is not null)
@@ -698,7 +715,8 @@ public sealed class CaptureOrchestrator : IAsyncDisposable
         List<FrameSample> frames,
         CaptureTargetDto? target,
         CaptureWindowRequest request,
-        Task? sensorLog)
+        Task? sensorLog,
+        IDisposable? powerLog)
     {
         var cut = CaptureWindow.Cut(frames, request);
         var sensors = await StopSensorLogAsync(sensorLog, cut);
@@ -719,6 +737,8 @@ public sealed class CaptureOrchestrator : IAsyncDisposable
         run.SensorData2 = sensors;
 
         var duration = cut.Frames[^1].TimeInSeconds;
+        AddPower(run, powerLog, cut.FirstFrameSeconds, duration);
+
         var captured = new CapturedRun(_time.GetUtcNow(), target.ProcessName, run, duration);
         var outcome = AddToHistory(captured);
         var settings = _settings.Current;
@@ -783,6 +803,30 @@ public sealed class CaptureOrchestrator : IAsyncDisposable
         return stored is not null
             ? ($"{label} saved · {summary}", "info")
             : writeSingle ? ($"{label} recorded but not saved · {summary}", "warning") : ($"{label} recorded · {summary}", "info");
+    }
+
+    /// <summary>Takes in what a power measurement device measured meanwhile, in the fields 1.x has for it.</summary>
+    private void AddPower(SessionRun run, IDisposable? powerLog, double startSeconds, double duration)
+    {
+        if (powerLog is null || PowerMeasurement.Finish(powerLog, startSeconds, duration) is not { } power)
+        {
+            return;
+        }
+
+        if (power.Gpu.Length > 0)
+        {
+            (run.SampleTime, run.PmdGpuPower, run.PmdCpuPower, run.PmdSystemPower) = (power.SampleMs, power.Gpu, power.Cpu, power.System);
+        }
+
+        if (power.Problem is { } problem)
+        {
+            _logger.LogWarning("Capture power: {Problem}", problem);
+
+            lock (_gate)
+            {
+                AddLog(problem, power.Gpu.Length > 0 ? "info" : "warning");
+            }
+        }
     }
 
     /// <summary>Adds the run to the history, whose failure must not cost the capture.</summary>

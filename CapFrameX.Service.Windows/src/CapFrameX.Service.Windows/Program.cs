@@ -10,6 +10,7 @@ using CapFrameX.Service.Application.Crashes;
 using CapFrameX.Service.Application.Lifecycle;
 using CapFrameX.Service.Application.Records;
 using CapFrameX.Service.Application.Overlay;
+using CapFrameX.Service.Application.Power;
 using CapFrameX.Service.Application.Report;
 using CapFrameX.Service.Application.Settings;
 using CapFrameX.Service.Application.Telemetry;
@@ -21,6 +22,7 @@ using CapFrameX.Service.Data;
 using CapFrameX.Service.Core.Security;
 using CapFrameX.Service.Windows.Host;
 using CapFrameX.Service.Windows.Overlay;
+using CapFrameX.Service.Windows.Pmd;
 using CapFrameX.Service.Windows.Platform;
 using CapFrameX.Service.Windows.Platform.Files;
 using CapFrameX.Service.Windows.Platform.Lifecycle;
@@ -212,6 +214,9 @@ builder.Services.AddSingleton<IHotkeyBackend, Win32HotkeyBackend>();
 builder.Services.AddSingleton<ISoundPlayer, WindowsSoundPlayer>();
 // Asked in the background when a capture could start; a factory, so that its bindings load then.
 builder.Services.AddSingleton<ISystemInfoProvider>(provider => new WindowsSystemInfoProvider(provider.GetRequiredService<ILoggerFactory>()));
+builder.Services.AddSingleton<IPowerMeter, PoweneticsMeter>();
+builder.Services.AddSingleton<IPowerMeter, BenchlabMeter>();
+builder.Services.AddCapFrameXPower();
 builder.Services.AddCapFrameXCapture();
 // The ways of CapFrameX 1.9 into the game; nothing of them is set up before a design is shown.
 builder.Services.AddSingleton<IOverlayBackend>(provider => new WindowsOverlayBackend(

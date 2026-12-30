@@ -1,7 +1,9 @@
 using System.Threading.Channels;
 using CapFrameX.Service.Application.Capture;
 using CapFrameX.Service.Application.Overlay;
+using CapFrameX.Service.Application.Power;
 using CapFrameX.Service.Application.Records;
+using CapFrameX.Service.Application.Report;
 using CapFrameX.Service.Application.Telemetry;
 using CapFrameX.Service.Contracts.Frames;
 using CapFrameX.Service.Core.Platform;
@@ -57,6 +59,9 @@ public sealed class CaptureApiFactory : IAsyncLifetime
     /// <summary>The host's overlay; without one the registered overlay is the one that says why there is none.</summary>
     public IOverlayBackend? OverlayBackend { get; init; }
 
+    /// <summary>A power measurement device on the clock of this host; a host without one can speak to none.</summary>
+    public Func<FakeTimeProvider, IPowerMeter>? PowerMeter { get; init; }
+
     /// <summary>What draws previews; a host without it says that it has none.</summary>
     public IOverlayPreviewRenderer? PreviewRenderer { get; init; }
 
@@ -88,6 +93,7 @@ public sealed class CaptureApiFactory : IAsyncLifetime
         }
 
         builder.Services.AddCapFrameXRecordIndex(paths);
+        builder.Services.AddCapFrameXReport();
 
         // The record routes, for the tests that follow a capture into the library.
         builder.Services.AddSingleton<IFileTrash>(new RecordingTrash());
@@ -101,6 +107,12 @@ public sealed class CaptureApiFactory : IAsyncLifetime
             builder.Services.AddCapFrameXTelemetry();
         }
 
+        if (PowerMeter is not null)
+        {
+            builder.Services.AddSingleton(PowerMeter(Time));
+        }
+
+        builder.Services.AddCapFrameXPower();
         builder.Services.AddCapFrameXCapture();
 
         if (OverlayBackend is not null)

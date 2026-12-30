@@ -33,16 +33,13 @@ public sealed class WindowsPlatformTests
     }
 
     [Fact]
-    public void What_exists_on_windows_only_is_listed_as_planned_with_a_reason()
+    public void What_exists_on_windows_only_is_listed_with_a_reason_where_it_is_not_there_yet()
     {
         var capabilities = new WindowsPlatformCapabilities().GetCapabilities().ToList();
 
-        // The Linux host lists the same three, so both services answer with the same ids.
-        Assert.Equal([CapabilityIds.Pmd, CapabilityIds.Hwinfo, CapabilityIds.Rtss], capabilities.Select(capability => capability.Id));
-        Assert.All(capabilities, capability =>
-        {
-            Assert.Equal(CapabilityStates.Planned, capability.State);
-            Assert.False(string.IsNullOrWhiteSpace(capability.Reason));
-        });
+        // The Linux host lists the same two, so both services answer with the same ids.
+        Assert.Equal([CapabilityIds.Hwinfo, CapabilityIds.Rtss], capabilities.Select(capability => capability.Id));
+        Assert.Equal([CapabilityStates.Planned, CapabilityStates.Available], capabilities.Select(capability => capability.State));
+        Assert.False(string.IsNullOrWhiteSpace(capabilities[0].Reason));
     }
 }

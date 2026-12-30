@@ -1,0 +1,31 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net11.0-windows</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+    <_Cfx1>$(MSBuildThisFileDirectory)..\..\..\source\</_Cfx1>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- 1.9's driver, which the service does not use: what both make of the same bytes is compared. -->
+    <Compile Include="$(_Cfx1)CapFrameX.PMD\Powenetics\PoweneticsUSBDriver.cs;$(_Cfx1)CapFrameX.PMD\Powenetics\PoweneticsChannel.cs;$(_Cfx1)CapFrameX.PMD\Powenetics\PoweneticsChannelType.cs;$(_Cfx1)CapFrameX.PMD\Powenetics\IPoweneticsDriver.cs" Link="CapFrameX1\%(Filename)%(Extension)" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="coverlet.collector" Version="6.0.2" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.12.0" />
+    <PackageReference Include="xunit" Version="2.9.2" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="2.8.2" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\CapFrameX.Service.Windows.Pmd\CapFrameX.Service.Windows.Pmd.csproj" />
+  </ItemGroup>
+
+</Project>

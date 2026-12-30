@@ -6,6 +6,7 @@ using CapFrameX.Service.Application.Comparison;
 using CapFrameX.Service.Application.Crashes;
 using CapFrameX.Service.Application.Lifecycle;
 using CapFrameX.Service.Application.Overlay;
+using CapFrameX.Service.Application.Power;
 using CapFrameX.Service.Application.Records;
 using CapFrameX.Service.Application.Report;
 using CapFrameX.Service.Application.Settings;
@@ -147,6 +148,8 @@ builder.Services.AddSingleton<IHotkeyBackend>(provider => new LayerHotkeyBackend
     provider.GetRequiredService<DaemonLayerLink>(),
     provider.GetService<TimeProvider>(),
     provider.GetRequiredService<ILogger<LayerHotkeyBackend>>()));
+// No device of Linux yet, which the capability says.
+builder.Services.AddCapFrameXPower();
 builder.Services.AddCapFrameXCapture();
 
 // The overlay is drawn by CapFrameX's Vulkan overlay layer inside the game. It hangs on the same

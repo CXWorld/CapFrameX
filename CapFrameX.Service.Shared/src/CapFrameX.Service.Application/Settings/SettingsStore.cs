@@ -365,7 +365,8 @@ public sealed class SettingsStore(
             Capture: Capture.CaptureSettingsValidator.Describe(settings.Capture),
             Comparison: (settings.Comparison ?? new()).Describe(),
             Welcome: new WelcomeSettingsDto(settings.WelcomeAnswered ?? false),
-            Updates: (settings.Updates ?? new()).Describe());
+            Updates: (settings.Updates ?? new()).Describe(),
+            Power: (settings.Power ?? new()).Describe());
 
     /// <summary>
     /// Records that the user has been offered the first import, so they are not asked again.

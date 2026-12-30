@@ -254,7 +254,7 @@ internal sealed class OverlaySession : IDisposable
     }
 
     private OverlayReadings Bind(OverlayReadings? before) => new(
-        OverlayBinding.Create(Volatile.Read(ref _design).Keys, _sensors, _capture.Source.AvailableMetrics, _gpu, _backend.GameReadings),
+        OverlayBinding.Create(Volatile.Read(ref _design).Keys, _sensors, _capture.Source.AvailableMetrics, _gpu, _owner.MoreReadings),
         _time.TimestampFrequency,
         before);
 

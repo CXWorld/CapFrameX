@@ -1,3 +1,4 @@
+using CapFrameX.Service.Application.Power;
 using CapFrameX.Service.Contracts.Frames;
 using CapFrameX.Service.Contracts.Overlay;
 using CapFrameX.Service.Contracts.Telemetry;
@@ -110,6 +111,9 @@ public sealed class OverlaySources(
         new("ramLoad", "RAM load", "%", Memory),
         new("ramDescription", "Memory modules", "", Memory, IsText: true),
         new("batteryLevel", "Battery", "%", Pc),
+        new("pmdGpuPower", "GPU power, measured", "W", Pc),
+        new("pmdCpuPower", "CPU power, measured", "W", Pc),
+        new("pmdSystemPower", "System power, measured", "W", Pc),
         new("systemTime", "Time", "", Pc, IsText: true),
         new("osVersion", "Operating system", "", Pc, IsText: true),
         new("mainboardName", "Mainboard", "", Pc, IsText: true),
@@ -135,9 +139,6 @@ public sealed class OverlaySources(
     private static readonly Dictionary<string, string> OtherNames = new(StringComparer.Ordinal)
     {
         ["runHistoryTable"] = "Run history",
-        ["pmdGpuPower"] = "GPU power, measured",
-        ["pmdCpuPower"] = "CPU power, measured",
-        ["pmdSystemPower"] = "System power, measured",
         ["appCpuLoad"] = "CPU load of CapFrameX",
         ["batteryRemaining"] = "Battery time",
         ["ping"] = "Ping",
@@ -246,7 +247,7 @@ public sealed class OverlaySources(
     /// <param name="key">The key of a design.</param>
     /// <param name="game">The keys the overlay's backend reads in the game.</param>
     public static bool IsKnown(string key, IReadOnlyCollection<string>? game) => Canonical(key) is var meaning
-        && (!OverlayGameKeys.All.Contains(meaning) || game?.Contains(meaning) == true)
+        && ((!OverlayGameKeys.All.Contains(meaning) && !PowerMeasurement.OverlayKeys.Contains(meaning)) || game?.Contains(meaning) == true)
         && (!OtherNames.ContainsKey(meaning) || OverlayBinding.SessionKeys.Contains(meaning, StringComparer.Ordinal));
 
     /// <summary>Whether a key reads a text.</summary>

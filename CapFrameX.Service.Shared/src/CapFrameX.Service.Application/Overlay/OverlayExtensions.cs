@@ -1,6 +1,7 @@
 using CapFrameX.Service.Analysis;
 using CapFrameX.Service.Application.Capture;
 using CapFrameX.Service.Application.Demand;
+using CapFrameX.Service.Application.Power;
 using CapFrameX.Service.Application.SystemInfo;
 using CapFrameX.Service.Application.Telemetry;
 using CapFrameX.Service.Core.Bridge;
@@ -61,7 +62,8 @@ public static class OverlayExtensions
             provider.GetService<IPlatformInfo>(),
             provider.GetRequiredService<IOverlaySettings>(),
             provider.GetRequiredService<OverlayShownDesigns>(),
-            provider.GetService<SystemInformation>()));
+            provider.GetService<SystemInformation>(),
+            provider.GetService<PowerMeasurement>()));
 
         services.TryAddSingleton(provider => new OverlayShownDesigns(
             cancellationToken => SensorsOf(provider, cancellationToken),
@@ -70,7 +72,7 @@ public static class OverlayExtensions
         services.TryAddSingleton(provider => new OverlaySources(
             cancellationToken => SensorsOf(provider, cancellationToken),
             () => provider.GetRequiredService<CaptureOrchestrator>().Source.AvailableMetrics,
-            () => provider.GetRequiredService<IOverlayBackend>().GameReadings));
+            () => provider.GetRequiredService<OverlayCoordinator>().MoreReadings));
 
         services.TryAddSingleton(provider => new OverlayFonts(provider.GetService<IOverlayFonts>()));
 
@@ -94,7 +96,7 @@ public static class OverlayExtensions
             key => provider.GetRequiredService<OverlayCoordinator>().SessionValue(key),
             provider.GetRequiredService<TimeProvider>(),
             provider.GetRequiredService<ILogger<OverlayLiveReadings>>(),
-            () => provider.GetRequiredService<IOverlayBackend>().GameReadings));
+            () => provider.GetRequiredService<OverlayCoordinator>().MoreReadings));
 
         services.AddSingleton<ICapabilitySource, OverlayCapabilities>();
         services.AddSingleton<ICapabilitySource, OverlayPreviewCapability>();

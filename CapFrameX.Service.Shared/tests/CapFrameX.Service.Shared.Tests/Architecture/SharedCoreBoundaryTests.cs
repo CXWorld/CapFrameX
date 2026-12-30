@@ -233,6 +233,8 @@ public sealed class SharedCoreBoundaryTests
             "IOverlayPreviewRenderer",
             "IPlatformInfo",
             "IPlatformLifecycle",
+            "IPowerMeasurement",
+            "IPowerMeter",
             "IPrivilegeInfo",
             "ISoundPlayer",
             "ISystemInfoProvider",

@@ -119,6 +119,11 @@ public static class SettingsValidator
             result.Updates.Betas = updates.Betas ?? result.Updates.Betas;
         }
 
+        if (patch.Power is { } power)
+        {
+            Power.PersistedPowerSettings.Apply(power, result.Power, errors);
+        }
+
         return new SettingsValidation(errors, errors.Count == 0 ? result : null);
     }
 
@@ -152,6 +157,7 @@ public static class SettingsValidator
             Overlay = (settings.Overlay ?? new()).Copy(),
             Comparison = (settings.Comparison ?? new()).Copy(),
             Updates = (settings.Updates ?? new()).Copy(),
+            Power = (settings.Power ?? new()).Copy(),
         };
     }
 

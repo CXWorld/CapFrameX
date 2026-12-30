@@ -4,6 +4,9 @@ using CapFrameX.Service.Analysis;
 using CapFrameX.Service.Application.Capture;
 using CapFrameX.Service.Application.Demand;
 using CapFrameX.Service.Application.Overlay;
+using CapFrameX.Service.Application.Power;
+using CapFrameX.Service.Application.Records;
+using CapFrameX.Service.Application.Settings;
 using CapFrameX.Service.Application.SystemInfo;
 using CapFrameX.Service.Application.Telemetry;
 using CapFrameX.Service.Contracts.Bridge;
@@ -14,6 +17,8 @@ using CapFrameX.Service.Contracts.Settings;
 using CapFrameX.Service.Contracts.Telemetry;
 using CapFrameX.Service.Core.Platform;
 using CapFrameX.Service.Shared.Tests.Capture;
+using CapFrameX.Service.Shared.Tests.Power;
+using CapFrameX.Service.Shared.Tests.Server;
 using CapFrameX.Service.Shared.Tests.Telemetry;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -135,6 +140,29 @@ public sealed class OverlayCoordinatorTests : IAsyncLifetime
         Assert.Equal("32GB (8x4GB) 8533MT/s", overlay.SessionValue("ramDescription"));
         await Eventually.True(() => overlay.SessionValue("gpuDriver") is "595.71");
         Assert.Equal(1, provider.Readings);
+    }
+
+    [Fact]
+    public async Task What_a_power_measurement_device_says_can_be_shown_while_it_measures()
+    {
+        using var folder = new PlayedServer();
+        var settings = new SettingsStore(
+            folder, _analysis, new RecordIndexOptions { CaptureDirectory = folder.LogDirectory },
+            new ServiceCollection().BuildServiceProvider().GetRequiredService<IServiceScopeFactory>(), _events, NullLogger<SettingsStore>.Instance);
+        var meter = new PlayedMeter(_time);
+        await using var power = new PowerMeasurement([meter], settings, _events, _time, NullLogger<PowerMeasurement>.Instance);
+        await using var overlay = new OverlayCoordinator(_backend, Presets, _processes, _capture, () => _hub, _demand, _settings, _events, _analysis, _time, power: power);
+
+        Assert.Superset(PowerMeasurement.OverlayKeys.ToHashSet(), overlay.MoreReadings.ToHashSet());
+        Assert.DoesNotContain("pmdGpuPower", _overlay.MoreReadings);
+        Assert.Null(overlay.SessionValue("pmdSystemPower"));
+
+        await power.StartAsync("played", "COM7");
+        meter.Measure(TimeSpan.FromSeconds(1), _ => (300, 120));
+        Assert.Equal(420d, overlay.SessionValue("pmdSystemPower"));
+
+        await power.StopAsync();
+        Assert.Null(overlay.SessionValue("pmdSystemPower"));
     }
 
     private sealed class Pc : ISystemInfoProvider

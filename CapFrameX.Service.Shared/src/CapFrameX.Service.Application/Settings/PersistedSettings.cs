@@ -101,4 +101,7 @@ public sealed class PersistedSettings
 
     /// <summary>Whether the service looks for updates, and for which: a section of their own.</summary>
     public Updates.PersistedUpdateSettings Updates { get; set; } = new();
+
+    /// <summary>The power measurement device, a section of its own.</summary>
+    public Power.PersistedPowerSettings Power { get; set; } = new();
 }

@@ -35,8 +35,8 @@ public sealed class LinuxPlatformTests
     {
         var capabilities = new LinuxPlatformCapabilities().GetCapabilities().ToList();
 
-        // The Windows host lists the same three, so both services answer with the same ids.
-        Assert.Equal([CapabilityIds.Pmd, CapabilityIds.Hwinfo, CapabilityIds.Rtss], capabilities.Select(capability => capability.Id));
+        // The Windows host lists the same two, so both services answer with the same ids.
+        Assert.Equal([CapabilityIds.Hwinfo, CapabilityIds.Rtss], capabilities.Select(capability => capability.Id));
         Assert.All(capabilities, capability =>
         {
             Assert.Equal(CapabilityStates.Unavailable, capability.State);

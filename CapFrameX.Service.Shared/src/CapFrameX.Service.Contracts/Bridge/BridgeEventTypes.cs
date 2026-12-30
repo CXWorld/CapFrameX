@@ -37,4 +37,7 @@ public static class BridgeEventTypes
 
     /// <summary>There is an update, or the one being fetched got further. Carries an <c>UpdatesDto</c>.</summary>
     public const string UpdatesChanged = "updates.changed";
+
+    /// <summary>The power measurement began, ended or failed. Carries a <c>PowerStatusDto</c>.</summary>
+    public const string PowerChanged = "power.changed";
 }

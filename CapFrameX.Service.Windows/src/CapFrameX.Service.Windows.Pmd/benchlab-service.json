@@ -1,0 +1,23 @@
+{
+  "Logging": {
+    "LogLevel": {
+      "Default": "Information",
+      "Microsoft.Hosting.Lifetime": "Information"
+    },
+    "EventLog": {
+      "LogLevel": {
+        "Default": "None"
+      }
+    }
+  },
+  "AllowedHosts": "localhost;127.0.0.1;[::1]",
+  "ApiSettings": {
+    "Enabled": false,
+    "Host": "127.0.0.1",
+    "Port": 8585,
+    "Token": null,
+    "CorsOrigins": [],
+    "PollInterval": 1.0,
+    "HistoryLength": 600
+  }
+}

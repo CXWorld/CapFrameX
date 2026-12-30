@@ -91,10 +91,11 @@ public static class CaptureSensorStatistics
 
         var runs = session.Runs ?? [];
         var logged = runs.Select(run => run.SensorData2).ToArray();
+        IReadOnlyList<RecordSensorDeviceDto> measured = Measured(runs) is { } meter ? [meter] : [];
 
         if (logged.Length == 0 || logged.Any(data => data is null))
         {
-            return new RecordSensorsResponse(recordId, runs.Count, []);
+            return new RecordSensorsResponse(recordId, runs.Count, measured);
         }
 
         // Ids in the order the first run stores them, kept where every run has them.
@@ -140,7 +141,7 @@ public static class CaptureSensorStatistics
         return new RecordSensorsResponse(
             recordId,
             runs.Count,
-            [.. devices
+            [.. measured, .. devices
                 .Select((device, seen) => (device, seen))
                 .OrderBy(item => Rank(item.device.Kind))
                 .ThenBy(item => item.seen)
@@ -149,6 +150,32 @@ public static class CaptureSensorStatistics
                     NameOf(item.device.Id, item.device.Kind, item.device.Named, session.Info, ref gpuCount),
                     item.device.Kind,
                     item.device.Sensors))]);
+    }
+
+    /// <summary>What a power measurement device measured, where every run has it: as a device of its own, before all others.</summary>
+    private static RecordSensorDeviceDto? Measured(IList<ISessionRun> runs)
+    {
+        (string Id, string Name, Func<ISessionRun, float[]?> Values)[] powers =
+        [
+            ("/pmd/gpu", "GPU power, measured", run => run.PmdGpuPower),
+            ("/pmd/cpu", "CPU power, measured", run => run.PmdCpuPower),
+            ("/pmd/system", "System power, measured", run => run.PmdSystemPower),
+        ];
+
+        var sensors = powers
+            .Where(power => runs.Count > 0 && runs.All(run => power.Values(run) is { Length: > 0 }))
+            .Select(power =>
+            {
+                var values = runs.SelectMany(run => power.Values(run)!).Where(float.IsFinite).Select(value => (double)value).ToArray();
+
+                return new RecordSensorStatisticsDto(
+                    power.Id, power.Name, "power", "W",
+                    values.Length == 0 ? null : Round(values.Min(), 1), values.Length == 0 ? null : Round(values.Average(), 1), values.Length == 0 ? null : Round(values.Max(), 1),
+                    values.Length);
+            })
+            .ToArray();
+
+        return sensors.Length == 0 ? null : new RecordSensorDeviceDto("/pmd", "Power measurement device", SensorHardwareKinds.Psu, sensors);
     }
 
     /// <summary>The hardware a sensor id belongs to: the id without its last two parts.</summary>

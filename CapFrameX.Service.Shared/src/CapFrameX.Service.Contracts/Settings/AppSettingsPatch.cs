@@ -53,6 +53,7 @@ public sealed record ImportSettingsPatch(bool? Offered = null);
 /// <param name="Overlay">Changes to size and place of the overlay.</param>
 /// <param name="Welcome">Changes to what is remembered about the first start.</param>
 /// <param name="Updates">Changes to whether the service looks for updates, and for which.</param>
+/// <param name="Power">Changes to what is set about power measurement devices.</param>
 public sealed record AppSettingsPatch(
     AnalysisSettingsPatch? Analysis = null,
     PathSettingsPatch? Paths = null,
@@ -66,7 +67,8 @@ public sealed record AppSettingsPatch(
     Comparison.ComparisonSettingsPatch? Comparison = null,
     Overlay.OverlaySettingsPatch? Overlay = null,
     WelcomeSettingsPatch? Welcome = null,
-    UpdateSettingsPatch? Updates = null)
+    UpdateSettingsPatch? Updates = null,
+    Power.PowerSettingsPatch? Power = null)
 {
     /// <summary>Whether the patch asks for anything at all.</summary>
     public bool IsEmpty => Analysis is null && Paths is null && Appearance is null && Import is null
@@ -76,5 +78,6 @@ public sealed record AppSettingsPatch(
         && Comparison is null
         && Overlay is null
         && Welcome is null
-        && Updates is null;
+        && Updates is null
+        && Power is null;
 }

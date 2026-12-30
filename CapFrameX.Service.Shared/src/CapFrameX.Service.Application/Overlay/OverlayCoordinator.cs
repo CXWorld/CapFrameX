@@ -2,6 +2,7 @@ using System.Globalization;
 using CapFrameX.Service.Analysis;
 using CapFrameX.Service.Application.Capture;
 using CapFrameX.Service.Application.Demand;
+using CapFrameX.Service.Application.Power;
 using CapFrameX.Service.Application.SystemInfo;
 using CapFrameX.Service.Application.Telemetry;
 using CapFrameX.Service.Contracts.Bridge;
@@ -64,6 +65,7 @@ public sealed class OverlayCoordinator : IAsyncDisposable
     private readonly IOverlaySettings? _placement;
     private readonly OverlayShownDesigns? _designs;
     private readonly SystemInformation? _system;
+    private readonly PowerMeasurement? _power;
     private readonly IBridgeEventPublisher _events;
     private readonly AnalysisSettings _analysis;
     private readonly TimeProvider _time;
@@ -109,7 +111,8 @@ public sealed class OverlayCoordinator : IAsyncDisposable
         IPlatformInfo? platform = null,
         IOverlaySettings? placement = null,
         OverlayShownDesigns? designs = null,
-        SystemInformation? system = null)
+        SystemInformation? system = null,
+        PowerMeasurement? power = null)
     {
         _backend = backend ?? throw new ArgumentNullException(nameof(backend));
         _presets = presets ?? throw new ArgumentNullException(nameof(presets));
@@ -129,6 +132,7 @@ public sealed class OverlayCoordinator : IAsyncDisposable
         _placement = placement;
         _designs = designs;
         _system = system;
+        _power = power;
 
         if (_history is not null)
         {
@@ -425,9 +429,13 @@ public sealed class OverlayCoordinator : IAsyncDisposable
                     : 0d;
 
             default:
-                return _backend.GameReadings.Contains(key) ? _backend.ReadGame(key) : null;
+                return _backend.GameReadings.Contains(key) ? _backend.ReadGame(key) : _power?.Now(key);
         }
     }
+
+    /// <summary>The keys only some hosts can answer: what the backend reads in the game, and what a power measurement device says.</summary>
+    internal IReadOnlyCollection<string> MoreReadings =>
+        _power?.Availability.IsAvailable == true ? [.. _backend.GameReadings, .. PowerMeasurement.OverlayKeys] : _backend.GameReadings;
 
     /// <summary>The run history as it stands; <c>null</c> where the host has none.</summary>
     private CaptureHistoryDto? Runs => Volatile.Read(ref _runs)?.Value;
@@ -572,7 +580,7 @@ public sealed class OverlayCoordinator : IAsyncDisposable
                 _demand,
                 _capture.Source.AvailableMetrics,
                 TargetProcess?.GpuName ?? Gpu,
-                _backend.GameReadings,
+                MoreReadings,
                 _time.TimestampFrequency,
                 _session?.Readings);
         }
