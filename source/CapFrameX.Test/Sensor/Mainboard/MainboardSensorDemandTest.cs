@@ -293,6 +293,7 @@ namespace CapFrameX.Test.Sensor.Mainboard
         [DataRow("PawnIO.LpcIO.bin")]
         [DataRow("PawnIo.LpcACPIEC.bin")]
         [DataRow("PawnIO.LpcCrOSEC.bin")]
+        [DataRow("PawnIO.IntelPCHThermal.bin")]
         public void TheDriverModulesAreEmbeddedUnderTheNamesTheirClassesUse(string module)
         {
             // A wrong spelling loads nothing and every read returns 0, without an error.

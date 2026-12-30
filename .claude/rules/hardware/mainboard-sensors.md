@@ -5,6 +5,7 @@ paths:
   - "source/LibreHardwareMonitorLib/PawnIo/LpcIO.cs"
   - "source/LibreHardwareMonitorLib/PawnIo/LpcACPIEC.cs"
   - "source/LibreHardwareMonitorLib/PawnIo/LpcCrOSEC.cs"
+  - "source/LibreHardwareMonitorLib/PawnIo/IntelPchThermal.cs"
   - "source/CapFrameX.Test/Sensor/Mainboard/**"
   - "scripts/Update-MainboardTables.ps1"
 ---
@@ -132,6 +133,25 @@ go, for which there is no switch yet. `MainboardAdditionsTest` fails once the ta
 | Board | Basis | Open |
 |---|---|---|
 | ROG MAXIMUS Z790 APEX ENCORE (NCT6798D, issue 541) | Screenshot beside HWiNFO, 2026-12-29: controller with VRM 42 °C and T_Sensor 29 °C, W_PUMP+ 4873 RPM | The registers 0x33 and 0x109 (as on all Z790 boards of the tables) and input 5 of the pump (as on the Dark Hero) are not confirmed. Vcore showed 1.248 V, HWiNFO 1.376 V; his log lines decide |
+
+## Temperature of the Intel chipset
+
+`IntelChipsetHardware` is one sensor, "Mainboard Chipset", from the chipset's own thermal sensor (owner, 2026-12-30). It
+needs no monitoring chip and no table, so notebooks have it too, as their only mainboard sensor. `IntelPchThermal` reads it
+through the PawnIO module IntelPCHThermal, one register without a write, and follows the same rules as the chips:
+read only while evaluated, at most once per second. It is created last and takes the next free name, so a board
+whose Super I/O chip or controller has a "Mainboard Chipset" keeps it and the new one is "#2".
+
+The module knows the chipset by its PCI ID on bus 0. In 0.2.12: the 500, 600 and 700 series, several mobile ones and
+many older ones. Missing: HM670 and WM690 (its pull request 184) and every chipset on another bus, seen on an
+Arrow Lake-HX at 80:1f.0 (its issue 120), so probably Z890 and B860 as well. There the module does not load and no sensor is listed.
+There are two routes, which `TryDecode` tells apart: the thermal device (half degrees from -50 °C) and the power
+management registers (whole degrees, bit 9 is the valid bit). A register that reads all zeros or all ones at the start has no
+sensor behind it.
+
+Checked on 2026-12-30 on the development notebook (Core Ultra X7 358H, controller 8086:E402): route 2, 48 to 50 °C in the
+desktop, at most 0.1 ms per read. Not compared with HWiNFO, and the older route is only tested against the documented
+formula. Test: `IntelChipsetTest`.
 
 ## Taking over new tables
 

@@ -37,7 +37,7 @@ public class Motherboard : IHardware
     /// <param name="settings">Additional settings passed by <see cref="IComputer" />.</param>
     /// <param name="sensorConfig">Knows which sensors are evaluated; a chip is only read while one of its sensors is.</param>
     public Motherboard(SMBios smBios, ISettings settings, ISensorConfig sensorConfig = null)
-        : this(smBios, MainboardIdentity.From(smBios), settings, sensorConfig, () => new LpcIo(), true)
+        : this(smBios, MainboardIdentity.From(smBios), settings, sensorConfig, () => new LpcIo(), true, openChipset: IntelPchThermal.Open)
     { }
 
     /// <param name="smBios">The SMBIOS, for the report.</param>
@@ -47,7 +47,8 @@ public class Motherboard : IHardware
     /// <param name="createPort">Opens the driver module for the ports of the chips. Tests put a simulated chip behind it.</param>
     /// <param name="findControllers">Whether to look for embedded and management controllers.</param>
     /// <param name="clockMilliseconds">The clock behind the read intervals; the system's by default.</param>
-    internal Motherboard(SMBios smBios, MainboardIdentity identity, ISettings settings, ISensorConfig sensorConfig, Func<ILpcPort> createPort, bool findControllers, Func<long> clockMilliseconds = null)
+    /// <param name="openChipset">Opens the temperature sensor of an Intel chipset; null looks for none.</param>
+    internal Motherboard(SMBios smBios, MainboardIdentity identity, ISettings settings, ISensorConfig sensorConfig, Func<ILpcPort> createPort, bool findControllers, Func<long> clockMilliseconds = null, Func<IntelPchThermal> openChipset = null)
     {
         _settings = settings;
         SMBios = smBios;
@@ -100,7 +101,23 @@ public class Motherboard : IHardware
             subHardware.Add(embeddedController);
         }
 
-        if (subHardware.Count == 0)
+        bool hasMonitoringChip = subHardware.Count > 0;
+
+        // Last, so that it takes no name from a sensor the board has anyway.
+        IntelPchThermal chipset = OperatingSystem.IsUnix ? null : openChipset?.Invoke();
+        if (chipset?.IsPresent() == true)
+        {
+            var hardware = new IntelChipsetHardware(this, chipset, names, superIO.Count + 1, settings, sensorConfig, clockMilliseconds);
+            Log.Information("Mainboard: temperature sensor of the Intel chipset found: {Sensor}", hardware.Sensors[0].Name);
+            subHardware.Add(hardware);
+        }
+        else if (chipset != null)
+        {
+            Log.Information("Mainboard: the Intel chipset is known, but its temperature sensor does not answer");
+            chipset.Close();
+        }
+
+        if (!hasMonitoringChip)
             Log.Information("Mainboard: no hardware monitoring chip found on {Mainboard}. {Report}", _name, _lpcIO?.GetReport()?.Replace(Environment.NewLine, " "));
 
         SubHardware = subHardware.ToArray();
