@@ -4,6 +4,7 @@ import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/c
 import { RecordSensorDeviceDto, RecordSensorsResponse } from '../../data-access/sensor-contracts';
 import { NO_CAPTURES_YET } from '../../library/no-captures';
 import { RecordLibraryStore } from '../../library/record-library-store';
+import { PowerCurves } from './power-curves';
 import { SensorRow, SensorTable } from './sensor-table';
 
 /**
@@ -16,7 +17,7 @@ import { SensorRow, SensorTable } from './sensor-table';
 @Component({
   selector: 'cx-capture-statistics',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [SensorTable],
+  imports: [PowerCurves, SensorTable],
   template: `
     @if (library.empty()) {
       <p class="empty">{{ noCaptures }}</p>
@@ -32,6 +33,9 @@ import { SensorRow, SensorTable } from './sensor-table';
       <p class="lead">
         {{ title() }} · {{ runs() }} · over the whole capture
       </p>
+      @if (measuredId(); as id) {
+        <cx-power-curves [recordId]="id" />
+      }
       <div class="cards">
         @for (device of devices(); track device.id) {
           <section class="card">
@@ -103,6 +107,9 @@ export class CaptureStatistics {
   protected readonly devices = computed<readonly RecordSensorDeviceDto[]>(() =>
     this.statistics.hasValue() ? this.statistics.value().devices : [],
   );
+
+  /** The capture, where a power measurement device was connected during it: only then there are curves to ask for. */
+  protected readonly measuredId = computed(() => (this.devices().some((device) => device.id === '/pmd') ? this.library.selectedId() : null));
 
   protected readonly title = computed(() => {
     const record = this.library.selected();

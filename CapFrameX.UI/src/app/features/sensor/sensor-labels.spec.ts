@@ -39,6 +39,10 @@ describe('sensor labels', () => {
       ['PMD', false, 'No device connected'],
       ['HWiNFO', true, 'Connected'],
     ]);
+
+    // One that can be measured with is not one that is connected.
+    const all = { known: () => true, available: () => true, reason: () => null } as unknown as Capabilities;
+    expect(externalSources(all)[0].note).toBe('In the tab Power (PMD)');
   });
 
   it('says nothing it does not know before the service answered', () => {

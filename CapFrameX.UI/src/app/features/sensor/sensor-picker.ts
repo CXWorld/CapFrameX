@@ -75,8 +75,9 @@ import { SensorFilter, SensorStore } from './sensor-store';
 
         <hr class="cx-menu-separator" />
         <div class="cx-menu-label">External sources</div>
+        <!-- What there is, not a choice: this window has no tab to open for one. -->
         @for (source of sources(); track source.id) {
-          <button type="button" class="cx-menu-item" cdkMenuItem [cdkMenuItemDisabled]="!source.available">
+          <button type="button" class="cx-menu-item" cdkMenuItem [cdkMenuItemDisabled]="true">
             <span class="entry">
               <span>{{ source.name }}</span>
               <span class="meta">{{ source.note }}</span>

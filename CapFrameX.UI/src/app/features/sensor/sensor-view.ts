@@ -13,6 +13,7 @@ import { Segmented, SegmentedOption } from '../../ui/segmented/segmented';
 import { TabItem, Tabs } from '../../ui/tabs/tabs';
 import { Workspace } from '../../ui/workspace/workspace';
 import { CaptureStatistics } from './capture-statistics';
+import { PowerPanel } from './power-panel';
 import { POLLING_INTERVALS, WINDOWS } from './sensor-model';
 import { SensorList } from './sensor-list';
 import { SensorLive } from './sensor-live';
@@ -47,6 +48,7 @@ type SensorTab = 'live' | 'statistics' | 'selection' | 'pmd';
     CdkMenuTrigger,
     Icon,
     PageHeader,
+    PowerPanel,
     RecordLibrary,
     Segmented,
     SensorList,
@@ -182,6 +184,9 @@ type SensorTab = 'live' | 'statistics' | 'selection' | 'pmd';
         @case ('statistics') {
           <cx-capture-statistics />
         }
+        @case ('pmd') {
+          <cx-power-panel />
+        }
         @case ('selection') {
           <div class="selection">
             <div class="selection-head">
@@ -316,10 +321,7 @@ export class SensorView {
   protected readonly intervals = POLLING_INTERVALS;
   protected readonly windows: readonly SegmentedOption[] = WINDOWS.map((window) => ({ id: window.id, label: window.label }));
 
-  /**
-   * The tabs. Power from a measurement device is a later milestone; its tab is there, and says
-   * what the service says about it.
-   */
+  /** The tabs. Where the service can speak to no power measurement device, that tab is there and says why. */
   protected readonly tabs = computed<readonly TabItem[]>(() => [
     { id: 'live', label: 'Live' },
     { id: 'statistics', label: 'Capture statistics' },

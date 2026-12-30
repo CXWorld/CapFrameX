@@ -64,15 +64,16 @@ export interface ExternalSource {
  */
 export function externalSources(capabilities: Capabilities): ExternalSource[] {
   return [
-    externalSource(capabilities, 'pmd', 'PMD', 'bolt'),
-    externalSource(capabilities, 'telemetry.hwinfo', 'HWiNFO', 'plug'),
+    // Whether one is connected shows when it is started, which is done in its tab.
+    externalSource(capabilities, 'pmd', 'PMD', 'bolt', 'In the tab Power (PMD)'),
+    externalSource(capabilities, 'telemetry.hwinfo', 'HWiNFO', 'plug', 'Connected'),
   ];
 }
 
-function externalSource(capabilities: Capabilities, id: string, name: string, icon: string): ExternalSource {
+function externalSource(capabilities: Capabilities, id: string, name: string, icon: string, ready: string): ExternalSource {
   const available = capabilities.available(id);
   const note = available
-    ? 'Connected'
+    ? ready
     : capabilities.known()
       ? (capabilities.reason(id) ?? 'Not available')
       : 'Asking the service…';

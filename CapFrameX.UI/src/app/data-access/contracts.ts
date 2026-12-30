@@ -250,6 +250,9 @@ export interface AppSettingsDto {
   /** How often sensors are read, and the user's changes to what captures log. */
   sensors?: import('./sensor-contracts').SensorSettingsDto;
 
+  /** The power measurement device, and whether captures take in what it measures. */
+  power?: import('./power').PowerSettingsDto;
+
   /** How saved captures are aggregated. */
   aggregation?: import('./aggregation-contracts').AggregationOptions;
 
@@ -277,6 +280,7 @@ export interface AppSettingsPatch {
   window?: import('./window-settings').WindowSettingsPatch;
   report?: import('./report-contracts').ReportSettingsPatch;
   sensors?: import('./sensor-contracts').SensorSettingsPatch;
+  power?: Partial<import('./power').PowerSettingsDto>;
   aggregation?: Partial<import('./aggregation-contracts').AggregationOptions>;
   capture?: import('./capture-contracts').CaptureSettingsPatch;
   overlay?: import('./overlay-contracts').OverlaySettingsPatch;

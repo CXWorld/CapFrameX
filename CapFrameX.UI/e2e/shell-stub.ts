@@ -135,6 +135,7 @@ export const CAPTURE_DEFAULTS = {
 export const SECTION_DEFAULTS = {
   capture: CAPTURE_DEFAULTS,
   sensors: { pollingIntervalMs: 250, logged: {} as Record<string, boolean> },
+  power: { meter: null as string | null, port: null as string | null, sampleMs: null as number | null, logWithCaptures: true, automatic: false },
   report: { columns: ['date', 'time', 'comment', 'average', 'p1'], showAverageRow: false, usePmdValues: false },
   aggregation: { secondMetric: 'p1', thirdMetric: 'p0dot2', relatedMetric: 'second', outlierPercentage: 3 },
   updates: { automatic: true, betas: false },
