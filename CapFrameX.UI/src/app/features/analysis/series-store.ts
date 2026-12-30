@@ -6,6 +6,7 @@ import { AnalysisSeriesDto } from '../../data-access/analysis-contracts';
 import { RecordLibraryStore } from '../../library/record-library-store';
 import { ChartData, ChartSeries, ChartYAxis } from '../../visualization/chart';
 import { ChartWindow } from '../../visualization/chart-window';
+import { REFRESH_RATES } from '../../visualization/x-marks';
 import { roundSeconds } from './analysis-location';
 import { seriesUrl } from './analysis-requests';
 import { AnalysisStore } from './analysis-store';
@@ -151,7 +152,7 @@ export class SeriesStore {
       case 'lshape':
         return this.settings.lShapeOfFps() ? this.fromPoints('lShape', 'FPS', '%', 'fps') : this.fromPoints('lShape', 'Frame time', '%', 'ms');
       default:
-        return this.fromPoints('distribution', 'Share of the time', 'ms', '%');
+        return withRefreshRates(this.fromPoints('distribution', 'Share of the time', 'ms', '%'));
     }
   });
 
@@ -334,4 +335,9 @@ export class SeriesStore {
       yUnit,
     };
   }
+}
+
+/** Where a display of 60 Hz and the like would have its frames. */
+function withRefreshRates(chart: ChartData | null): ChartData | null {
+  return chart && { ...chart, marks: REFRESH_RATES };
 }

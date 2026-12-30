@@ -18,6 +18,7 @@ import { Skin } from '../core/host/skin';
 import { Theme } from '../core/theme/theme';
 import { readChartColors, readToken } from './chart-colors';
 import { ChartWindow, PlotBox, domainOf, normalizeWindow, sameWindow } from './chart-window';
+import { XMark, drawMarks } from './x-marks';
 
 /** One curve. */
 export interface ChartSeries {
@@ -70,6 +71,9 @@ export interface ChartData {
 
   /** The unit of the y axis, written above it ("ms") instead of a label beside it. */
   readonly yUnit?: string;
+
+  /** Places on the x axis to mark with a line behind the curves. */
+  readonly marks?: readonly XMark[];
 }
 
 /** A single point worth pointing at. */
@@ -473,6 +477,8 @@ export class Chart {
         // uPlot settles its geometry across the draw, not in the constructor, so the marker is
         // placed from its own hooks rather than from a measurement taken too early.
         hooks: {
+          drawAxes: data.marks ? [(u) => drawMarks(u, data.marks!, colors)] : [],
+
           // After uPlot has put pixels on the canvas, not after its constructor returned: the
           // constructor schedules work, and a mark taken there reports a draw that has not
           // happened yet.

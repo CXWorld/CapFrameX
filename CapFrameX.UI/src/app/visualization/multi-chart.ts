@@ -19,6 +19,7 @@ import { Theme } from '../core/theme/theme';
 import { readChartColors, readToken } from './chart-colors';
 import { ChartWindow, PlotBox, normalizeWindow, sameWindow } from './chart-window';
 import { domainOfAll, foldColumns, lastIndexAtOrBefore, wrapLegend } from './multi-chart-geometry';
+import { XMark, drawMarks } from './x-marks';
 
 /** The width of a curve, in CSS pixels, as cx-chart draws its lines. */
 const LINE_WIDTH = 1.2;
@@ -49,6 +50,9 @@ export interface MultiChartData {
 
   /** Digits of a value in the readout; by size where not given. */
   readonly digits?: number;
+
+  /** Places on the x axis to mark with a line behind the curves. */
+  readonly marks?: readonly XMark[];
 }
 
 /**
@@ -452,6 +456,7 @@ export class MultiChart {
         height,
         legend: { show: false },
         hooks: {
+          drawAxes: data.marks ? [(u) => drawMarks(u, data.marks!, colors)] : [],
           drawSeries: [(u, index) => renderer.draw(u, index, strokes[index - 1])],
           draw: [
             (u) => {

@@ -4,6 +4,7 @@ import { AppSettings } from '../../core/settings/app-settings';
 import { ChartBrush } from '../../visualization/brush';
 import { PlotBox } from '../../visualization/chart-window';
 import { MultiChart, MultiChartData, MultiChartSeries } from '../../visualization/multi-chart';
+import { REFRESH_RATES } from '../../visualization/x-marks';
 import { ComparisonData, ComparisonEntry } from './comparison-data';
 import { ComparisonState } from './comparison-state';
 
@@ -229,7 +230,7 @@ export class ComparisonChart {
         ? { series, xUnit: 's', yUnit: this.state.curve() === 'fps' ? 'fps' : 'ms' }
         : kind === 'lshape'
           ? { series, xUnit: '%', yUnit: this.settings.lShapeOfFps() ? 'fps' : 'ms', digits: 2 }
-          : { series, xUnit: 'ms', yUnit: '%', digits: 2 };
+          : { series, xUnit: 'ms', yUnit: '%', digits: 2, marks: REFRESH_RATES };
     },
     { equal: sameChart },
   );

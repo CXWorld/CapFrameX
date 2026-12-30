@@ -366,6 +366,7 @@ test.describe('comparison', () => {
     await tabs.getByRole('tab', { name: 'Distribution' }).click();
     await expect(page).toHaveURL(/tab=distribution/);
     await expect.poll(() => lastDraw(page).then((draw) => draw?.points)).toBe(4 * 30);
+    await picture(page, testInfo, 'comparison-distribution');
 
     // Back from another view through the rail, the comparison opens on the tab it was left on.
     await page.getByRole('link', { name: 'Analysis' }).click();
