@@ -52,13 +52,13 @@
     "OverlayEditor_MergeUnreadable": "Não é possível mesclar este perfil: {0}",
     "OverlayEditor_MergeConfirm": "Mesclar",
     "OverlayEditor_Loading": "Carregando perfis de blocos salvos…",
-    "OverlayEditor_SourceHelp": "Escolha uma predefinição e depois selecione um bloco para editar a fonte de dados e a aparência dele.",
-    "OverlayEditor_RefreshSources": "Atualizar fontes de dados",
+    "OverlayEditor_SourceHelp": "Escolha uma predefinição e depois selecione um bloco para editar o sensor e a aparência dele.",
+    "OverlayEditor_RefreshSources": "Atualizar sensores",
     "OverlayEditor_RefreshSourcesHint": "Procurar novamente todos os sensores de hardware disponíveis no CapFrameX.",
-    "OverlayEditor_DemoSources": "Prévia de demonstração. Conecte a telemetria do CapFrameX para selecionar fontes de hardware.",
-    "OverlayEditor_DiscoveringSources": "Procurando fontes de telemetria do CapFrameX…",
-    "OverlayEditor_SourcesReady": "{0} fontes de dados · Valores do overlay e telemetria de hardware · Leituras ausentes aparecem como —",
-    "OverlayEditor_SourcesFailed": "Não foi possível atualizar as fontes de dados: {0}",
+    "OverlayEditor_DemoSources": "Prévia de demonstração. Conecte a telemetria do CapFrameX para selecionar sensores de hardware.",
+    "OverlayEditor_DiscoveringSources": "Procurando sensores…",
+    "OverlayEditor_SourcesReady": "{0} sensores · Valores do overlay e telemetria de hardware · Leituras ausentes aparecem como —",
+    "OverlayEditor_SourcesFailed": "Não foi possível atualizar os sensores: {0}",
     "OverlayEditor_TelemetryStopped": "A telemetria ao vivo parou: {0}",
     "OverlayEditor_PreviewUnavailable": "A prévia ao vivo não está disponível: {0}",
     "OverlayEditor_RowsFailed": "Não foi possível atualizar as linhas clássicas: {0}",
@@ -152,6 +152,7 @@
     "OverlayDesignError_SceneVersion": "O design do overlay salvo tem uma versão incompatível ou não tem uma cena nativa.",
     "OverlayDesignError_TelemetryCapacity": "As leituras selecionadas excedem a capacidade do canal de telemetria.",
     "OverlayDesignError_StreamStart": "Não foi possível iniciar o fluxo de telemetria.",
+    "OverlayView_ModeHotkey": "Atalho de linhas/blocos",
     "OverlayView_OverlayMode": "Modo do overlay",
     "OverlayDesigns_Tab": "Overlay de blocos",
     "OverlayDesigns_Title": "Overlay de blocos",
@@ -264,6 +265,7 @@
     "CaptureViewModel_CapturingInProgressSetTime": "Captura em andamento (tempo definido: {0} segundos)...",
     "CaptureViewModel_ChangesApplyTo0Only": "As alterações valem apenas para {0}",
     "CaptureViewModel_CreatingCaptureFile": "Criando o arquivo de captura...",
+    "CaptureViewModel_FramesBlockedByServiceOf0": "O Windows não entrega quadros: o serviço da Intel \"{0}\" parou e deixou aberta uma sessão que bloqueia o PresentMon. Encerre-a ou reinicie o PC.",
     "CaptureViewModel_FrametimeMs": "Frametime [ms]",
     "CaptureViewModel_Global": "Global",
     "CaptureViewModel_GlobalCaptureDuration": "Duração global da captura",
@@ -294,6 +296,8 @@
     "CaptureView_CaptureSettings": "Configurações de captura",
     "CaptureView_CaptureTimeS": "Tempo de captura [s]",
     "CaptureView_ClearLoggerOutput": "Limpar a saída do log",
+    "CaptureView_EndBlockingSession": "Encerrar a sessão que bloqueia",
+    "CaptureView_EndBlockingSessionToolTip": "Encerra a sessão ETW DCA_PMON. O serviço da Intel não é alterado.",
     "CaptureView_EnterAValidDuration": "Digite uma duração válida de 0 segundos ou mais (0 = sem limite).",
     "CaptureView_Errors": "Erros",
     "CaptureView_HotkeyPressBackspaceDeleteOrEsc": "Tecla de atalho, combinável com até duas teclas modificadoras (Ctrl, Shift ou Alt). Pressione Backspace, Delete ou Esc para limpar.",
@@ -1966,6 +1970,7 @@
     "Mainboard Name": "Placa-mãe",
     "Multiple processes detected": "Vários processos detectados",
     "Network Ping": "Ping de rede",
+    "No frames from Windows": "Sem quadros do Windows",
     "OS": "SO",
     "OS Version": "Versão do SO",
     "Overlay hook status": "Status do hook do overlay",
@@ -2032,6 +2037,58 @@
   // label starts in lower case, like the units "ms" and "min".
   // Portuguese puts the device after the noun: "GPU Core" -> "Núcleo GPU".
   "phrases": [
+    {
+      "pattern": "\\bMainboard Battery\\b",
+      "replacement": "placa-mãe bateria"
+    },
+    {
+      "pattern": "\\bPower Out\\b",
+      "replacement": "potência de saída"
+    },
+    {
+      "pattern": "\\bCPU Optional Fan\\b",
+      "replacement": "ventoinha opcional da CPU"
+    },
+    {
+      "pattern": "\\bCPU Fan\\b",
+      "replacement": "ventoinha da CPU"
+    },
+    {
+      "pattern": "\\bChipset Fan\\b",
+      "replacement": "ventoinha do chipset"
+    },
+    {
+      "pattern": "\\bWater Pump\\b",
+      "replacement": "bomba de água"
+    },
+    {
+      "pattern": "\\bAIO Pump\\b",
+      "replacement": "bomba do AIO"
+    },
+    {
+      "pattern": "\\bWater In\\b",
+      "replacement": "entrada de água"
+    },
+    {
+      "pattern": "\\bWater Out\\b",
+      "replacement": "saída de água"
+    },
+    {
+      "pattern": "\\bWater Flow\\b",
+      "replacement": "fluxo de água"
+    },
+    {
+      "pattern": "\\bCMOS Battery\\b",
+      "replacement": "bateria CMOS"
+    },
+    {
+      "pattern": "\\bCPU Socket\\b",
+      "replacement": "soquete da CPU"
+    },
+    {
+      "pattern": "\\bMainboard\\b",
+      "replacement": "placa-mãe"
+    },
     {
       "pattern": "\\bGPU Memory Temperature Spread\\b",
       "replacement": "variação de temperatura memória GPU"

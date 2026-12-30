@@ -52,13 +52,13 @@
     "OverlayEditor_MergeUnreadable": "Dieses Profil lässt sich nicht zusammenführen: {0}",
     "OverlayEditor_MergeConfirm": "Zusammenführen",
     "OverlayEditor_Loading": "Gespeicherte Kachelprofile werden geladen…",
-    "OverlayEditor_SourceHelp": "Wähle eine Vorlage und anschließend eine Kachel aus, um Quelle und Aussehen zu bearbeiten.",
-    "OverlayEditor_RefreshSources": "Quellen aktualisieren",
+    "OverlayEditor_SourceHelp": "Wähle eine Vorlage und anschließend eine Kachel aus, um Sensor und Aussehen zu bearbeiten.",
+    "OverlayEditor_RefreshSources": "Sensoren aktualisieren",
     "OverlayEditor_RefreshSourcesHint": "Alle verfügbaren CapFrameX-Hardwaresensoren erneut suchen.",
-    "OverlayEditor_DemoSources": "Demovorschau. Verbinde die CapFrameX-Telemetrie, um Hardwarequellen auszuwählen.",
-    "OverlayEditor_DiscoveringSources": "CapFrameX-Telemetriequellen werden gesucht…",
-    "OverlayEditor_SourcesReady": "{0} Quellen · Overlay-Werte und Hardware-Telemetrie · Fehlende Messwerte erscheinen als —",
-    "OverlayEditor_SourcesFailed": "Quellen konnten nicht aktualisiert werden: {0}",
+    "OverlayEditor_DemoSources": "Demovorschau. Verbinde die CapFrameX-Telemetrie, um Hardwaresensoren auszuwählen.",
+    "OverlayEditor_DiscoveringSources": "Sensoren werden gesucht…",
+    "OverlayEditor_SourcesReady": "{0} Sensoren · Overlay-Werte und Hardware-Telemetrie · Fehlende Messwerte erscheinen als —",
+    "OverlayEditor_SourcesFailed": "Sensoren konnten nicht aktualisiert werden: {0}",
     "OverlayEditor_TelemetryStopped": "Live-Telemetrie wurde beendet: {0}",
     "OverlayEditor_PreviewUnavailable": "Live-Vorschau ist nicht verfügbar: {0}",
     "OverlayEditor_RowsFailed": "Klassische Zeilen konnten nicht aktualisiert werden: {0}",
@@ -152,6 +152,7 @@
     "OverlayDesignError_SceneVersion": "Das gespeicherte Overlay-Design hat eine nicht unterstützte Version oder keine native Szene.",
     "OverlayDesignError_TelemetryCapacity": "Die ausgewählten Overlay-Messwerte überschreiten die Kapazität des Telemetriekanals.",
     "OverlayDesignError_StreamStart": "Der Telemetriestream konnte nicht gestartet werden.",
+    "OverlayView_ModeHotkey": "Zeilen-/Tile-Hotkey",
     "OverlayView_OverlayMode": "Overlay-Modus",
     "OverlayDesigns_Tab": "Tile-Overlay",
     "OverlayDesigns_Title": "Tile-Overlay",
@@ -264,6 +265,7 @@
     "CaptureViewModel_CapturingInProgressSetTime": "Aufnahme läuft (festgelegte Dauer: {0} Sekunden)...",
     "CaptureViewModel_ChangesApplyTo0Only": "Änderungen gelten nur für {0}",
     "CaptureViewModel_CreatingCaptureFile": "Aufnahmedatei wird erstellt...",
+    "CaptureViewModel_FramesBlockedByServiceOf0": "Keine Frames von Windows: Der Intel-Dienst „{0}“ wurde beendet und hat eine Sitzung offen gelassen, die PresentMon blockiert. Beende sie oder starte den PC neu.",
     "CaptureViewModel_FrametimeMs": "Frametime [ms]",
     "CaptureViewModel_Global": "Global",
     "CaptureViewModel_GlobalCaptureDuration": "Globale Aufnahmedauer",
@@ -294,6 +296,8 @@
     "CaptureView_CaptureSettings": "Aufnahmeeinstellungen",
     "CaptureView_CaptureTimeS": "Dauer [s]",
     "CaptureView_ClearLoggerOutput": "Log-Ausgabe leeren",
+    "CaptureView_EndBlockingSession": "Blockierende Sitzung beenden",
+    "CaptureView_EndBlockingSessionToolTip": "Beendet die ETW-Sitzung DCA_PMON. Der Intel-Dienst selbst wird nicht verändert.",
     "CaptureView_EnterAValidDuration": "Gib eine gültige Dauer von 0 Sekunden oder mehr ein (0 = unbegrenzt).",
     "CaptureView_Errors": "Fehler",
     "CaptureView_HotkeyPressBackspaceDeleteOrEsc": "Hotkey, kombinierbar mit bis zu zwei Zusatztasten (Ctrl, Shift oder Alt). Drücke Backspace, Delete oder Esc, um ihn zu löschen.",
@@ -1966,6 +1970,7 @@
     "Mainboard Name": "Mainboard-Name",
     "Multiple processes detected": "Mehrere Prozesse erkannt",
     "Network Ping": "Netzwerk-Ping",
+    "No frames from Windows": "Keine Frames von Windows",
     "OS": "OS",
     "OS Version": "OS-Version",
     "Overlay hook status": "Overlay-Hook-Status",
@@ -2032,6 +2037,82 @@
   // label starts in lower case, like the units "ms" and "min".
   // German compounds: a device prefix joins the noun with a hyphen ("GPU Core" -> "GPU-Kern").
   "phrases": [
+    {
+      "pattern": "\\bCPU Fan\\b(?= #)",
+      "replacement": "CPU-Lüfter"
+    },
+    {
+      "pattern": "\\bPump Fan\\b",
+      "replacement": "Pumpenlüfter"
+    },
+    {
+      "pattern": "\\bMainboard Battery\\b",
+      "replacement": "Mainboard Batterie"
+    },
+    {
+      "pattern": "\\bPower Out\\b",
+      "replacement": "Ausgangsleistung"
+    },
+    {
+      "pattern": "\\(est\\.\\)",
+      "replacement": "(geschätzt)"
+    },
+    {
+      "pattern": "\\bCPU Optional Fan\\b",
+      "replacement": "CPU-Lüfter (optional)"
+    },
+    {
+      "pattern": "\\bCPU Fan\\b",
+      "replacement": "CPU-Lüfter"
+    },
+    {
+      "pattern": "\\bSystem Fan\\b",
+      "replacement": "Systemlüfter"
+    },
+    {
+      "pattern": "\\bChassis Fan\\b",
+      "replacement": "Gehäuselüfter"
+    },
+    {
+      "pattern": "\\bChipset Fan\\b",
+      "replacement": "Chipsatzlüfter"
+    },
+    {
+      "pattern": "\\bPower Fan\\b",
+      "replacement": "Netzteillüfter"
+    },
+    {
+      "pattern": "\\bWater Pump\\b",
+      "replacement": "Wasserpumpe"
+    },
+    {
+      "pattern": "\\bAIO Pump\\b",
+      "replacement": "AIO-Pumpe"
+    },
+    {
+      "pattern": "\\bWater In\\b",
+      "replacement": "Wasser ein"
+    },
+    {
+      "pattern": "\\bWater Out\\b",
+      "replacement": "Wasser aus"
+    },
+    {
+      "pattern": "\\bWater Flow\\b",
+      "replacement": "Wasserdurchfluss"
+    },
+    {
+      "pattern": "\\bCMOS Battery\\b",
+      "replacement": "CMOS-Batterie"
+    },
+    {
+      "pattern": "\\bCPU Socket\\b",
+      "replacement": "CPU-Sockel"
+    },
+    {
+      "pattern": "\\bChipset\\b",
+      "replacement": "Chipsatz"
+    },
     {
       "pattern": "\\bCPU PROCHOT Limit\\b",
       "replacement": "CPU-PROCHOT-Limit"

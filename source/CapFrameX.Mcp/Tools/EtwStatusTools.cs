@@ -15,10 +15,19 @@ namespace CapFrameX.Mcp.Tools
     public class EtwStatusTools
     {
         private readonly ICaptureService _captureService;
+        private readonly Func<bool> _isIntelSessionOrphaned;
+        private readonly Func<uint?> _getLostEvents;
 
         public EtwStatusTools(ICaptureService captureService)
+            : this(captureService, EtwServiceChecker.IsIntelSessionOrphaned, EtwServiceChecker.GetLostPresentMonEvents)
+        {
+        }
+
+        internal EtwStatusTools(ICaptureService captureService, Func<bool> isIntelSessionOrphaned, Func<uint?> getLostEvents)
         {
             _captureService = captureService;
+            _isIntelSessionOrphaned = isIntelSessionOrphaned;
+            _getLostEvents = getLostEvents;
         }
 
         [McpServerTool(Name = "cfx_get_etw_status", ReadOnly = true,
@@ -27,6 +36,7 @@ namespace CapFrameX.Mcp.Tools
                 "Subscribes to the live frame stream for `sampleSec` seconds, aggregates per-frame ETW counters " +
                 "(EtwBufferFillPct, EtwBuffersInUse/Total, EtwEventsLost, EtwBuffersLost), and also detects " +
                 "competing ETW sessions (NVIDIA FrameViewService is the most common culprit). " +
+                "Returns 'stream-blocked' if a crashed Intel service left a session behind that keeps the frames away. " +
                 "Returns 'stream-idle' if PresentMon isn't currently producing frames — a game or another 3D program has to be running; a capture is not needed.")]
         public async Task<EtwStatusResult> GetEtwStatus(
             [Description("Sample window length in seconds. Default 2. Use 5+ for noisier sessions.")] double sampleSec = 2.0,
@@ -38,12 +48,14 @@ namespace CapFrameX.Mcp.Tools
             var result = new EtwStatusResult
             {
                 SampleSec = sampleSec,
-                FrameViewServiceRunning = SafeCheckFrameView(),
+                FrameViewServiceRunning = SafeCheck(EtwServiceChecker.IsFrameViewServiceRunning, "FrameView"),
+                IntelSessionOrphaned = SafeCheck(_isIntelSessionOrphaned, "Intel session"),
             };
 
             // Buffer frames over the sample window. .Buffer(TimeSpan) emits one list per window;
             // combined with Take(1) we get exactly one list — possibly empty if no frames arrived.
             IList<string[]> frames = Array.Empty<string[]>();
+            uint? lostBefore = _getLostEvents();
             try
             {
                 frames = await _captureService.FrameDataStream
@@ -57,6 +69,17 @@ namespace CapFrameX.Mcp.Tools
             }
 
             result.FrameCount = frames?.Count ?? 0;
+            // A few frames can still get through a blockade.
+            if (result.IntelSessionOrphaned == true && (result.FrameCount == 0 || _getLostEvents() > lostBefore))
+            {
+                result.Verdict = "stream-blocked";
+                result.Reasoning = $"{result.FrameCount} frames received within the sample window. The Intel service \"{EtwServiceChecker.IntelServiceDisplayName}\" " +
+                    $"is not running, but its ETW session {EtwServiceChecker.IntelSessionName} is still there. Once its buffers are full, " +
+                    "Windows drops the events of every PresentMon. The user can end the session with the button on the Capture page " +
+                    "or restart the PC.";
+                return result;
+            }
+
             if (result.FrameCount == 0)
             {
                 result.Verdict = "stream-idle";
@@ -188,12 +211,12 @@ namespace CapFrameX.Mcp.Tools
 
         // ─── helpers ─────────────────────────────────────────────────────────
 
-        private static bool? SafeCheckFrameView()
+        private static bool? SafeCheck(Func<bool> check, string name)
         {
-            try { return EtwServiceChecker.IsFrameViewServiceRunning(); }
+            try { return check(); }
             catch (Exception ex)
             {
-                Log.Logger.Debug(ex, "MCP cfx_get_etw_status: FrameView check failed");
+                Log.Logger.Debug(ex, "MCP cfx_get_etw_status: {check} check failed", name);
                 return null;
             }
         }

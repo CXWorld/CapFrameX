@@ -105,7 +105,7 @@ namespace CapFrameX.Test.Localization
         }
 
         [TestMethod]
-        public void InspectorSourceSearchNamesItsPurposeUntilSomethingIsTyped()
+        public void SensorSearchNamesItsPurposeUntilSomethingIsTyped()
         {
             var editor = new OsdEditorControl();
             var surface = Surface(editor);
@@ -116,14 +116,13 @@ namespace CapFrameX.Test.Localization
                 editor.SetTemplateJson(document.ToJson());
                 Arrange(surface);
                 editor.RaiseEvent(new RoutedEventArgs(FrameworkElement.LoadedEvent));
-                var search = (TextBox)editor.FindName("InspectorSourceSearch");
-                var hint = (TextBlock)editor.FindName("InspectorSourceSearchHint");
+                var search = (TextBox)editor.FindName("SourceSearchField");
+                var hint = (TextBlock)editor.FindName("SourceSearchHint");
                 DrainBindings();
 
-                // The field filters the source picker; empty, it must not read as a missing tile source.
                 Assert.AreEqual(Visibility.Visible, hint.Visibility);
                 Assert.IsFalse(string.IsNullOrWhiteSpace(hint.Text));
-                Assert.AreEqual(search.ToolTip, hint.Text);
+                Assert.AreEqual(System.Windows.Automation.AutomationProperties.GetName(search), hint.Text);
                 search.SetCurrentValue(TextBox.TextProperty, "gpu");
                 DrainBindings();
                 Assert.AreEqual(Visibility.Collapsed, hint.Visibility, "Typed text replaces the hint.");

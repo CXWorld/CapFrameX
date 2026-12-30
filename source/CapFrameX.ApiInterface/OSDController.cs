@@ -45,6 +45,10 @@ namespace CapFrameX.ApiInterface
         {
             try
             {
+                // Not read for a while; the overlay draws the same. 0 would be a fan that stands still.
+                if (entry.OverlayEntryType == EOverlayEntryType.Mainboard && entry.Value == null)
+                    return "-";
+
                 double entryValue = 0;
 
                 if (entry.Value != null && entry.IsNumeric)

@@ -44,13 +44,13 @@
     "OverlayEditor_MergeUnreadable": "Этот профиль нельзя объединить: {0}",
     "OverlayEditor_MergeConfirm": "Объединить",
     "OverlayEditor_Loading": "Загрузка сохранённых плиточных профилей…",
-    "OverlayEditor_SourceHelp": "Выберите шаблон, затем плитку, чтобы изменить её источник и оформление.",
-    "OverlayEditor_RefreshSources": "Обновить источники",
+    "OverlayEditor_SourceHelp": "Выберите шаблон, затем плитку, чтобы изменить её датчик и оформление.",
+    "OverlayEditor_RefreshSources": "Обновить датчики",
     "OverlayEditor_RefreshSourcesHint": "Повторно найти все доступные аппаратные датчики CapFrameX.",
-    "OverlayEditor_DemoSources": "Демонстрационный просмотр. Подключите телеметрию CapFrameX для выбора аппаратных источников.",
-    "OverlayEditor_DiscoveringSources": "Поиск источников телеметрии CapFrameX…",
-    "OverlayEditor_SourcesReady": "Источников: {0} · Значения оверлея и аппаратная телеметрия · Отсутствующие показания отображаются как —",
-    "OverlayEditor_SourcesFailed": "Не удалось обновить источники: {0}",
+    "OverlayEditor_DemoSources": "Демонстрационный просмотр. Подключите телеметрию CapFrameX для выбора аппаратных датчиков.",
+    "OverlayEditor_DiscoveringSources": "Поиск датчиков…",
+    "OverlayEditor_SourcesReady": "Датчиков: {0} · Значения оверлея и аппаратная телеметрия · Отсутствующие показания отображаются как —",
+    "OverlayEditor_SourcesFailed": "Не удалось обновить датчики: {0}",
     "OverlayEditor_TelemetryStopped": "Телеметрия в реальном времени остановлена: {0}",
     "OverlayEditor_PreviewUnavailable": "Предпросмотр в реальном времени недоступен: {0}",
     "OverlayEditor_RowsFailed": "Не удалось обновить классические строки: {0}",
@@ -144,6 +144,7 @@
     "OverlayDesignError_SceneVersion": "Сохранённый дизайн оверлея имеет неподдерживаемую версию или не содержит нативной сцены.",
     "OverlayDesignError_TelemetryCapacity": "Выбранные показания оверлея превышают ёмкость канала телеметрии.",
     "OverlayDesignError_StreamStart": "Не удалось запустить поток телеметрии.",
+    "OverlayView_ModeHotkey": "Клавиша строк/плиток",
     "OverlayView_OverlayMode": "Режим оверлея",
     "OverlayDesigns_Tab": "Плиточный оверлей",
     "OverlayDesigns_Title": "Плиточный оверлей",
@@ -240,6 +241,7 @@
     "CaptureViewModel_CapturingInProgressSetTime": "Идёт захват (заданное время: {0} с)...",
     "CaptureViewModel_ChangesApplyTo0Only": "Изменения только для {0}",
     "CaptureViewModel_CreatingCaptureFile": "Создание файла захвата...",
+    "CaptureViewModel_FramesBlockedByServiceOf0": "Windows не передаёт кадры: служба Intel «{0}» остановилась и оставила открытым сеанс, который блокирует PresentMon. Завершите его или перезагрузите ПК.",
     "CaptureViewModel_FrametimeMs": "Время кадра [мс]",
     "CaptureViewModel_Global": "Общая",
     "CaptureViewModel_GlobalCaptureDuration": "Общая длительность захвата",
@@ -270,6 +272,8 @@
     "CaptureView_CaptureSettings": "Параметры захвата",
     "CaptureView_CaptureTimeS": "Время захвата [с]",
     "CaptureView_ClearLoggerOutput": "Очистить журнал",
+    "CaptureView_EndBlockingSession": "Завершить блокирующий сеанс",
+    "CaptureView_EndBlockingSessionToolTip": "Завершает ETW-сеанс DCA_PMON. Сама служба Intel не изменяется.",
     "CaptureView_EnterAValidDuration": "Введите допустимую длительность: 0 секунд или больше (0 = без ограничения).",
     "CaptureView_Errors": "Ошибки",
     "CaptureView_HotkeyPressBackspaceDeleteOrEsc": "Сочетание до двух модификаторов (Ctrl, Shift или Alt). Backspace, Delete или Esc очищают поле.",
@@ -1775,6 +1779,7 @@
     "MB Info": "Плата",
     "Multiple processes detected": "Обнаружено несколько процессов",
     "Network Ping": "Сетевой пинг",
+    "No frames from Windows": "Нет кадров от Windows",
     "OS": "ОС",
     "OS Version": "Версия ОС",
     "Overlay hook status": "Состояние внедрения оверлея",
@@ -1834,6 +1839,70 @@
     "Waiting": "Ожидание"
   },
   "phrases": [
+    {
+      "pattern": "\\(est\\.\\)",
+      "replacement": "(оценка)"
+    },
+    {
+      "pattern": "\\bCPU Optional Fan\\b",
+      "replacement": "доп. вентилятор CPU"
+    },
+    {
+      "pattern": "\\bCPU Fan\\b",
+      "replacement": "вентилятор CPU"
+    },
+    {
+      "pattern": "\\bSystem Fan\\b",
+      "replacement": "системный вентилятор"
+    },
+    {
+      "pattern": "\\bChassis Fan\\b",
+      "replacement": "корпусный вентилятор"
+    },
+    {
+      "pattern": "\\bChipset Fan\\b",
+      "replacement": "вентилятор чипсета"
+    },
+    {
+      "pattern": "\\bPower Fan\\b",
+      "replacement": "вентилятор БП"
+    },
+    {
+      "pattern": "\\bWater Pump\\b",
+      "replacement": "водяная помпа"
+    },
+    {
+      "pattern": "\\bAIO Pump\\b",
+      "replacement": "помпа AIO"
+    },
+    {
+      "pattern": "\\bWater In\\b",
+      "replacement": "вход воды"
+    },
+    {
+      "pattern": "\\bWater Out\\b",
+      "replacement": "выход воды"
+    },
+    {
+      "pattern": "\\bWater Flow\\b",
+      "replacement": "поток воды"
+    },
+    {
+      "pattern": "\\bCMOS Battery\\b",
+      "replacement": "батарейка CMOS"
+    },
+    {
+      "pattern": "\\bCPU Socket\\b",
+      "replacement": "сокет CPU"
+    },
+    {
+      "pattern": "\\bChipset\\b",
+      "replacement": "чипсет"
+    },
+    {
+      "pattern": "\\bMainboard\\b",
+      "replacement": "мат. плата"
+    },
     {
       "pattern": "\\bCPU PROCHOT Limit\\b",
       "replacement": "ЦП лимит PROCHOT"

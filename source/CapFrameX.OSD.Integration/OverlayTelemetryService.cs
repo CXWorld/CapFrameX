@@ -35,6 +35,7 @@ namespace CapFrameX.OSD.Integration
         private readonly IOverlayService _overlay;
         private readonly IHookOverlayStatusService _hookStatus;
         private readonly IAppConfiguration _appConfiguration;
+        private readonly TimeProvider _timeProvider;
         private readonly SemaphoreSlim _catalogLock = new SemaphoreSlim(1, 1);
         private readonly object _lifecycleLock = new object();
         // Each lease with the sources it needs; a null function needs all of them.
@@ -44,13 +45,25 @@ namespace CapFrameX.OSD.Integration
         private volatile OverlayTelemetrySource[] _sources = Array.Empty<OverlayTelemetrySource>();
         private volatile bool _disposed;
 
+        private DateTime UtcNow => _timeProvider.GetUtcNow().UtcDateTime;
+
         public IObservable<OverlayTelemetrySnapshot> Snapshots { get; }
 
         public OverlayTelemetryService(ISensorService sensors, ISensorConfig config,
             IOnlineMetricService metrics = null, IOverlayEntryProvider classic = null,
             IOverlayService overlay = null, IHookOverlayStatusService hookStatus = null,
             IAppConfiguration appConfiguration = null)
+            : this(TimeProvider.System, sensors, config, metrics, classic, overlay, hookStatus, appConfiguration)
         {
+        }
+
+        /// <summary>For tests: the clock the age of the frame and PMD readings is judged by.</summary>
+        internal OverlayTelemetryService(TimeProvider timeProvider, ISensorService sensors, ISensorConfig config,
+            IOnlineMetricService metrics = null, IOverlayEntryProvider classic = null,
+            IOverlayService overlay = null, IHookOverlayStatusService hookStatus = null,
+            IAppConfiguration appConfiguration = null)
+        {
+            _timeProvider = timeProvider ?? throw new ArgumentNullException(nameof(timeProvider));
             _sensors = sensors ?? throw new ArgumentNullException(nameof(sensors));
             _config = config ?? throw new ArgumentNullException(nameof(config));
             _metrics = metrics;
@@ -318,7 +331,8 @@ namespace CapFrameX.OSD.Integration
             => hardwareType?.StartsWith("Gpu", StringComparison.Ordinal) == true ? "Graphics"
                 : hardwareType == "Cpu" ? "Processor" : hardwareType == "Memory" ? "Memory"
                 : hardwareType == "Storage" ? "Storage" : hardwareType == "Network" ? "Network"
-                : hardwareType == "Battery" ? "Power" : "System";
+                : hardwareType == "Battery" ? "Power"
+                : hardwareType is "Motherboard" or "SuperIO" or "EmbeddedController" ? "Mainboard" : "System";
 
         private static string SensorCategory(string sensorType)
             => sensorType switch
@@ -545,8 +559,8 @@ namespace CapFrameX.OSD.Integration
             if (_metrics != null)
             {
                 var currentFrame = _metrics.GetFrameTelemetrySnapshot();
-                var currentAge = currentFrame == null ? TimeSpan.MaxValue : DateTime.UtcNow - currentFrame.TimestampUtc;
-                if (currentFrame != null && currentAge >= TimeSpan.Zero && currentAge <= TimeSpan.FromSeconds(2))
+                var currentAge = currentFrame == null ? TimeSpan.MaxValue : UtcNow - currentFrame.TimestampUtc;
+                if (currentFrame != null && currentAge >= TimeSpan.Zero && currentAge <= OnlineFrameTelemetrySnapshot.HoldTime)
                 {
                     Set("Framerate", currentFrame.Framerate);
                     Set("Frametime", currentFrame.Frametime);
@@ -557,8 +571,8 @@ namespace CapFrameX.OSD.Integration
                 // Online metrics retain history when a process stops. Do not present that history
                 // as a fresh measurement or substitute a fictitious 0 while a source is absent.
                 var lastFrameTimestamp = _metrics.LastFrameTimestampUtc;
-                var age = DateTime.UtcNow - lastFrameTimestamp;
-                if (age >= TimeSpan.Zero && age <= TimeSpan.FromSeconds(2))
+                var age = UtcNow - lastFrameTimestamp;
+                if (age >= TimeSpan.Zero && age <= OnlineFrameTelemetrySnapshot.HoldTime)
                 {
                     SetIfRequired("OnlineAverage", () => _metrics.GetOnlineFpsMetricValue(EMetric.Average));
                     SetIfRequired("OnlineP1", () => _metrics.GetOnlineFpsMetricValue(EMetric.P1));
@@ -576,7 +590,7 @@ namespace CapFrameX.OSD.Integration
                     SetIfRequired("OnlineAnimationError", () => _metrics.GetOnlineAnimationErrorValue());
                 }
                 var pmd = _metrics.GetPmdTelemetrySnapshot();
-                var pmdAge = pmd == null ? TimeSpan.MaxValue : DateTime.UtcNow - pmd.TimestampUtc;
+                var pmdAge = pmd == null ? TimeSpan.MaxValue : UtcNow - pmd.TimestampUtc;
                 if (pmd != null && pmdAge >= TimeSpan.Zero && pmdAge <= TimeSpan.FromSeconds(2))
                 {
                     Set("PmdGpuPowerCurrent", pmd.GpuPowerCurrent);

@@ -35,7 +35,7 @@ namespace CapFrameX.Test.Integration
                 host.Child = editor;
                 Arrange(host, 1280, 820);
                 var inspector = (TabControl)editor.FindName("InspectorTabs");
-                Descendants<Expander>(inspector).Single(expander => Equals(expander.Header, "Number formatting / second source")).IsExpanded = true;
+                Descendants<Expander>(inspector).Single(expander => Equals(expander.Header, "Number format")).IsExpanded = true;
                 Arrange(host, 1280, 820);
                 var multiplier = Field(inspector, "SelectedTile.ValueScale");
                 Assert.IsNull(editor.SelectedElement.ValueScale, "Initial numeric bindings must not create an override.");
@@ -73,7 +73,7 @@ namespace CapFrameX.Test.Integration
                 host.Child = editor;
                 Arrange(host, 1280, 820);
                 var inspector = (TabControl)editor.FindName("InspectorTabs");
-                Descendants<Expander>(inspector).Single(expander => Equals(expander.Header, "Number formatting / second source")).IsExpanded = true;
+                Descendants<Expander>(inspector).Single(expander => Equals(expander.Header, "Number format")).IsExpanded = true;
                 Arrange(host, 1280, 820);
                 var multiplier = Field(inspector, "SelectedTile.ValueScale");
                 SetText(multiplier, "0,5");

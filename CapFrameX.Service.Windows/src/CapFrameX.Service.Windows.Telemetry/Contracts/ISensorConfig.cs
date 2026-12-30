@@ -24,6 +24,12 @@ public interface ISensorConfig
 
     bool GetSensorEvaluate(string identifier);
 
+    /// <summary>
+    /// Whether somebody asks for this very sensor. Unlike <see cref="GetSensorEvaluate"/> it leaves out the
+    /// first evaluation of every sensor, which gives it a value in the catalogue.
+    /// </summary>
+    bool IsSensorChosen(string identifier);
+
     Task Save();
 
     void ResetConfig();

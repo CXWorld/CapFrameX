@@ -1,10 +1,11 @@
-// This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0.
+﻿// This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0.
 // If a copy of the MPL was not distributed with this file, You can obtain one at http://mozilla.org/MPL/2.0/.
 // Copyright (C) LibreHardwareMonitor and Contributors.
 // All Rights Reserved.
 
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Management;
 using System.Runtime.InteropServices;
 using System.Text;
@@ -14,68 +15,43 @@ namespace LibreHardwareMonitor.Hardware.Motherboard.Lpc;
 internal class Ipmi : ISuperIO
 {
     // ReSharper disable InconsistentNaming
-    private const byte COMMAND_FAN_LEVEL = 0x70;
-    private const byte COMMAND_FAN_MODE = 0x45;
     private const byte COMMAND_GET_SDR = 0x23;
     private const byte COMMAND_GET_SDR_REPOSITORY_INFO = 0x20;
     private const byte COMMAND_GET_SENSOR_READING = 0x2d;
 
-    private const byte FAN_MODE_FULL = 0x01;
-    private const byte FAN_MODE_OPTIMAL = 0x02;
-
     private const byte NETWORK_FUNCTION_SENSOR_EVENT = 0x04;
     private const byte NETWORK_FUNCTION_STORAGE = 0x0a;
-    private const byte NETWORK_FUNCTION_SUPERMICRO = 0x30;
     // ReSharper restore InconsistentNaming
 
-    private readonly List<string> _controlNames = new();
-    private readonly List<float> _controls = new();
     private readonly List<string> _fanNames = new();
-    private readonly List<float> _fans = new();
+    private readonly List<float?> _fans = new();
 
-    private readonly ManagementObject _ipmi;
-    private readonly Manufacturer _manufacturer;
+    private readonly Func<byte, byte, byte[], byte[]> _run;
 
     private readonly List<Interop.Ipmi.Sdr> _sdrs = new();
     private readonly List<string> _temperatureNames = new();
-    private readonly List<float> _temperatures = new();
+    private readonly List<float?> _temperatures = new();
     private readonly List<string> _voltageNames = new();
-    private readonly List<float> _voltages = new();
+    private readonly List<float?> _voltages = new();
 
-    private bool _touchedFans;
+    public Ipmi() : this(ConnectToController())
+    { }
 
-    public Ipmi(Manufacturer manufacturer)
+    /// <param name="run">Sends a command, network function and data to the controller. Tests put a simulated one behind it.</param>
+    internal Ipmi(Func<byte, byte, byte[], byte[]> run)
     {
+        _run = run;
         Chip = Chip.IPMI;
-        _manufacturer = manufacturer;
-
-        using ManagementClass ipmiClass = new("root\\WMI", "Microsoft_IPMI", null);
-
-        foreach (ManagementBaseObject ipmi in ipmiClass.GetInstances())
-        {
-            if (ipmi is ManagementObject managementObject)
-                _ipmi = managementObject;
-        }
-
-        // Fan control is exposed for Supermicro only as it differs between IPMI implementations
-        if (_manufacturer == Manufacturer.Supermicro)
-        {
-            _controlNames.Add("CPU Fan");
-            _controlNames.Add("System Fan");
-        }
 
         // Perform an early update to count the number of sensors and get their names
-        Update();
+        Update((StringBuilder)null);
 
-        Controls = new float?[_controls.Count];
         Fans = new float?[_fans.Count];
         Temperatures = new float?[_temperatures.Count];
         Voltages = new float?[_voltages.Count];
     }
 
     public Chip Chip { get; }
-
-    public float?[] Controls { get; }
 
     public float?[] Fans { get; }
 
@@ -90,39 +66,17 @@ internal class Ipmi : ISuperIO
         return sb.ToString();
     }
 
-    public void SetControl(int index, byte? value)
+    /// <summary>
+    /// Reads all sensors: the management controller is asked sensor by sensor, whatever the group.
+    /// </summary>
+    public bool Update(SuperIoReadings readings)
     {
-        if (_manufacturer == Manufacturer.Supermicro)
-        {
-            if (value != null || _touchedFans)
-            {
-                _touchedFans = true;
-
-                if (value == null)
-                {
-                    RunIPMICommand(COMMAND_FAN_MODE, NETWORK_FUNCTION_SUPERMICRO, new byte[] { 0x01 /* Set */, FAN_MODE_OPTIMAL });
-                }
-                else
-                {
-                    byte[] fanMode = RunIPMICommand(COMMAND_FAN_MODE, NETWORK_FUNCTION_SUPERMICRO, new byte[] { 0x00 });
-                    if (fanMode == null || fanMode.Length < 2 || fanMode[0] != 0 || fanMode[1] != FAN_MODE_FULL)
-                        RunIPMICommand(COMMAND_FAN_MODE, NETWORK_FUNCTION_SUPERMICRO, new byte[] { 0x01 /* Set */, FAN_MODE_FULL });
-
-                    float speed = (float)value / 255.0f * 100.0f;
-                    RunIPMICommand(COMMAND_FAN_LEVEL, NETWORK_FUNCTION_SUPERMICRO, new byte[] { 0x66, 0x01 /* Set */, (byte)index, (byte)speed });
-                }
-            }
-        }
-        else
-        {
-            throw new NotImplementedException();
-        }
+        Update((StringBuilder)null);
+        return _temperatures.Concat(_voltages).Concat(_fans).Any(value => value != null);
     }
 
-    public void Update()
-    {
-        Update(null);
-    }
+    /// <inheritdoc />
+    public SuperIoSource GetTemperatureSource(int index) => SuperIoSource.Unknown;
 
     /// <inheritdoc />
     public void Close()
@@ -133,11 +87,10 @@ internal class Ipmi : ISuperIO
         _fans.Clear();
         _temperatures.Clear();
         _voltages.Clear();
-        _controls.Clear();
 
         if (_sdrs.Count == 0 || stringBuilder != null)
         {
-            byte[] sdrInfo = RunIPMICommand(COMMAND_GET_SDR_REPOSITORY_INFO, NETWORK_FUNCTION_STORAGE, new byte[] { });
+            byte[] sdrInfo = _run(COMMAND_GET_SDR_REPOSITORY_INFO, NETWORK_FUNCTION_STORAGE, new byte[] { });
             if (sdrInfo?[0] == 0)
             {
                 int recordCount = (sdrInfo[3] * 256) + sdrInfo[2];
@@ -146,7 +99,7 @@ internal class Ipmi : ISuperIO
                 byte recordUpper = 0;
                 for (int i = 0; i < recordCount; ++i)
                 {
-                    byte[] sdrRaw = RunIPMICommand(COMMAND_GET_SDR, NETWORK_FUNCTION_STORAGE, new byte[] { 0, 0, recordLower, recordUpper, 0, 0xff });
+                    byte[] sdrRaw = _run(COMMAND_GET_SDR, NETWORK_FUNCTION_STORAGE, new byte[] { 0, 0, recordLower, recordUpper, 0, 0xff });
                     if (sdrRaw?.Length >= 3 && sdrRaw[0] == 0)
                     {
                         recordLower = sdrRaw[1];
@@ -154,7 +107,7 @@ internal class Ipmi : ISuperIO
 
                         fixed (byte* pSdr = sdrRaw)
                         {
-                            Interop.Ipmi.Sdr sdr = (Interop.Ipmi.Sdr)Marshal.PtrToStructure((IntPtr)pSdr + 3, typeof(Interop.Ipmi.Sdr));
+                            Interop.Ipmi.Sdr sdr = Marshal.PtrToStructure<Interop.Ipmi.Sdr>((IntPtr)pSdr + 3);
                             _sdrs.Add(sdr);
                             stringBuilder?.AppendLine("IPMI sensor " + i + " num: " + sdr.sens_num + " info: " + BitConverter.ToString(sdrRaw).Replace("-", ""));
                         }
@@ -167,54 +120,43 @@ internal class Ipmi : ISuperIO
             }
         }
 
-        foreach (Interop.Ipmi.Sdr sdr in _sdrs)
+        // The first round gives the names. A sensor that does not answer then is none; one that fails later keeps its
+        // place, or the values behind it would move to other names.
+        bool isFirstRound = Temperatures == null;
+        var readings = _sdrs.Select(sdr => (Sdr: sdr, Value: Read(sdr))).Where(reading => !isFirstRound || reading.Value != null).ToList();
+        if (isFirstRound)
         {
-            if (sdr.rectype == 1)
-            {
-                byte[] reading = RunIPMICommand(COMMAND_GET_SENSOR_READING, NETWORK_FUNCTION_SENSOR_EVENT, new[] { sdr.sens_num });
-                if (reading?.Length > 1 && reading[0] == 0)
-                {
-                    switch (sdr.sens_type)
-                    {
-                        case 1:
-                            _temperatures.Add(RawToFloat(reading[1], sdr));
-                            if (Temperatures == null || Temperatures.Length == 0)
-                                _temperatureNames.Add(sdr.id_string.Replace(" Temp", ""));
-
-                            break;
-
-                        case 2:
-                            _voltages.Add(RawToFloat(reading[1], sdr));
-                            if (Voltages == null || Voltages.Length == 0)
-                                _voltageNames.Add(sdr.id_string);
-
-                            break;
-
-                        case 4:
-                            _fans.Add(RawToFloat(reading[1], sdr));
-                            if (Fans == null || Fans.Length == 0)
-                                _fanNames.Add(sdr.id_string);
-
-                            break;
-                    }
-
-                    stringBuilder?.AppendLine("IPMI sensor num: " + sdr.sens_num + " reading: " + BitConverter.ToString(reading).Replace("-", ""));
-                }
-            }
+            _sdrs.Clear();
+            _sdrs.AddRange(readings.Select(reading => reading.Sdr));
         }
 
-        if (_manufacturer == Manufacturer.Supermicro)
+        foreach ((Interop.Ipmi.Sdr sdr, float? value) in readings)
         {
-            for (int i = 0; i < _controlNames.Count; ++i)
+            switch (sdr.sens_type)
             {
-                byte[] fanLevel = RunIPMICommand(COMMAND_FAN_LEVEL, NETWORK_FUNCTION_SUPERMICRO, new byte[] { 0x66, 0x00 /* Get */, (byte)i });
-                if (fanLevel?.Length >= 2 && fanLevel[0] == 0)
-                {
-                    _controls.Add(fanLevel[1]);
+                case 1:
+                    _temperatures.Add(value);
+                    if (isFirstRound)
+                        _temperatureNames.Add(sdr.id_string.Replace(" Temp", ""));
 
-                    stringBuilder?.AppendLine("IPMI fan " + i + ": " + BitConverter.ToString(fanLevel).Replace("-", ""));
-                }
+                    break;
+
+                case 2:
+                    _voltages.Add(value);
+                    if (isFirstRound)
+                        _voltageNames.Add(sdr.id_string);
+
+                    break;
+
+                case 4:
+                    _fans.Add(value);
+                    if (isFirstRound)
+                        _fanNames.Add(sdr.id_string);
+
+                    break;
             }
+
+            stringBuilder?.AppendLine("IPMI sensor num: " + sdr.sens_num + " reading: " + value);
         }
 
         if (Temperatures != null)
@@ -233,12 +175,6 @@ internal class Ipmi : ISuperIO
         {
             for (int i = 0; i < Math.Min(_fans.Count, Fans.Length); ++i)
                 Fans[i] = _fans[i];
-        }
-
-        if (Controls != null)
-        {
-            for (int i = 0; i < Math.Min(_controls.Count, Controls.Length); ++i)
-                Controls[i] = _controls[i];
         }
     }
 
@@ -260,12 +196,6 @@ internal class Ipmi : ISuperIO
             yield return new Voltage(_voltageNames[i], i);
     }
 
-    public IEnumerable<Control> GetControls()
-    {
-        for (int i = 0; i < _controlNames.Count; i++)
-            yield return new Control(_controlNames[i], i);
-    }
-
     public static bool IsBmcPresent()
     {
         try
@@ -279,32 +209,47 @@ internal class Ipmi : ISuperIO
         }
     }
 
-    public byte? ReadGpio(int index)
+    private static Func<byte, byte, byte[], byte[]> ConnectToController()
     {
-        return null;
+        using ManagementClass ipmiClass = new("root\\WMI", "Microsoft_IPMI", null);
+        ManagementObject controller = ipmiClass.GetInstances().OfType<ManagementObject>().LastOrDefault();
+
+        return (command, networkFunction, requestData) =>
+        {
+            using ManagementBaseObject inParams = controller.GetMethodParameters("RequestResponse");
+
+            inParams["NetworkFunction"] = networkFunction;
+            inParams["Lun"] = 0;
+            inParams["ResponderAddress"] = 0x20;
+            inParams["Command"] = command;
+            inParams["RequestDataSize"] = requestData.Length;
+            inParams["RequestData"] = requestData;
+
+            using ManagementBaseObject outParams = controller.InvokeMethod("RequestResponse", inParams, null);
+            return (byte[])outParams["ResponseData"];
+        };
     }
 
-    public void WriteGpio(int index, byte value)
-    { }
-
-    private byte[] RunIPMICommand(byte command, byte networkFunction, byte[] requestData)
+    private float? Read(Interop.Ipmi.Sdr sdr)
     {
-        using ManagementBaseObject inParams = _ipmi.GetMethodParameters("RequestResponse");
+        if (sdr.rectype != 1)
+            return null;
 
-        inParams["NetworkFunction"] = networkFunction;
-        inParams["Lun"] = 0;
-        inParams["ResponderAddress"] = 0x20;
-        inParams["Command"] = command;
-        inParams["RequestDataSize"] = requestData.Length;
-        inParams["RequestData"] = requestData;
-
-        using ManagementBaseObject outParams = _ipmi.InvokeMethod("RequestResponse", inParams, null);
-        return (byte[])outParams["ResponseData"];
+        try
+        {
+            byte[] reading = _run(COMMAND_GET_SENSOR_READING, NETWORK_FUNCTION_SENSOR_EVENT, new[] { sdr.sens_num });
+            return reading?.Length > 1 && reading[0] == 0 ? RawToFloat(reading[1], sdr) : null;
+        }
+        catch (Exception exception) when (exception is ManagementException or COMException)
+        {
+            return null;
+        }
     }
 
     // Ported from ipmiutil
     // Bare minimum to read Supermicro X13 IPMI sensors, may need expanding for other boards
-    private static float RawToFloat(byte sensorReading, Interop.Ipmi.Sdr sdr)
+    /// <returns>Null for a sensor with a formula of its own, which must not stop the others.</returns>
+    private static float? RawToFloat(byte sensorReading, Interop.Ipmi.Sdr sdr)
     {
         double reading = sensorReading;
 
@@ -331,9 +276,6 @@ internal class Ipmi : ISuperIO
         reading += b * Math.Pow(10, bExp);
         reading *= Math.Pow(10, rx);
 
-        if (sdr.linear != 0)
-            throw new NotImplementedException();
-
-        return (float)reading;
+        return sdr.linear == 0 ? (float)reading : null;
     }
 }

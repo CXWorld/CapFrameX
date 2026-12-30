@@ -368,6 +368,16 @@ namespace CapFrameX.Sensor.Reporting
             }
 
             var order = new string[] { "measuretime", "gpu", "cpu" }.ToList();
+
+            // "Mainboard CPU Fan" is no reading of the processor: the mainboard stays together behind all others.
+            int GetDeviceRank(string name)
+            {
+                if (name.StartsWith("Mainboard ", StringComparison.Ordinal))
+                    return order.Count + 1;
+                int index = order.FindIndex(x => name.IndexOf(x, StringComparison.OrdinalIgnoreCase) > -1);
+                return index == -1 ? order.Count : index;
+            }
+
             var sensorDictOrdered = sensorDict
                 .Where(x => sensorMetadata.ContainsKey(x.Key))
                 .Select(x =>
@@ -380,15 +390,7 @@ namespace CapFrameX.Sensor.Reporting
                     Values = x.Value.ToArray(),
                     DisplayName = $"{meta.Name} {GetSensorNameSuffix(meta.Type)}"
                 };
-            }).OrderBy(entry => entry.Name, Comparer<string>.Create((a, b) =>
-            {
-                var orderA = order.FindIndex(x => a.IndexOf(x, StringComparison.OrdinalIgnoreCase) > -1);
-                if (orderA == -1) orderA = order.Count;
-                var orderB = order.FindIndex(x => b.IndexOf(x, StringComparison.OrdinalIgnoreCase) > -1);
-                if (orderB == -1) orderB = order.Count;
-
-                return orderA.CompareTo(orderB);
-            })).ThenBy(entry => entry.Type.Replace("SmallData", "Z").Replace("Data", "Z")).ThenBy(x => x.DisplayName.Replace("Package", " ").Length).ThenBy(x => x.DisplayName);
+            }).OrderBy(entry => GetDeviceRank(entry.Name)).ThenBy(entry => entry.Type.Replace("SmallData", "Z").Replace("Data", "Z")).ThenBy(x => x.DisplayName.Replace("Package", " ").Length).ThenBy(x => x.DisplayName);
 
 
             return sensorDictOrdered;

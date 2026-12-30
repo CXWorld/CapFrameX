@@ -6,7 +6,9 @@
 
 using System;
 using System.Globalization;
+using System.IO;
 using System.Text;
+using CapFrameX.Service.Monitoring.KernelDriver;
 
 // ReSharper disable once InconsistentNaming
 
@@ -15,25 +17,22 @@ namespace CapFrameX.Service.Monitoring.Hardware.Motherboard.Lpc;
 internal class F718XX : ISuperIO
 {
     private readonly LpcPort _port;
+    private readonly ISuperIoRegister _superIo;
     private readonly ushort _address;
-    private readonly byte[] _initialFanPwmControl = new byte[4];
-    private readonly bool[] _restoreDefaultFanPwmControlRequired = new bool[4];
 
-    public F718XX(LpcPort port, Chip chip, ushort address)
+    public F718XX(LpcPort port, Chip chip, ushort address, ISuperIoRegister superIo)
     {
         _port = port;
+        _superIo = superIo;
         _address = address;
         Chip = chip;
 
         Voltages = new float?[chip == Chip.F71858 ? 3 : 9];
         Temperatures = new float?[chip == Chip.F71808E ? 2 : 3];
         Fans = new float?[chip is Chip.F71882 or Chip.F71858 ? 4 : 3];
-        Controls = new float?[chip == Chip.F71878AD || chip == Chip.F71889AD ? 3 : (chip == Chip.F71882 ? 4 : 0)];
     }
 
     public Chip Chip { get; }
-
-    public float?[] Controls { get; }
 
     public float?[] Fans { get; }
 
@@ -41,35 +40,8 @@ internal class F718XX : ISuperIO
 
     public float?[] Voltages { get; }
 
-    public byte? ReadGpio(int index)
-    {
-        return null;
-    }
-
-    public void WriteGpio(int index, byte value)
-    { }
-
-    public void SetControl(int index, byte? value)
-    {
-        if (index < 0 || index >= Controls.Length)
-            throw new ArgumentOutOfRangeException(nameof(index));
-
-        if (!Mutexes.WaitIsaBus(10))
-            return;
-
-        if (value.HasValue)
-        {
-            SaveDefaultFanPwmControl(index);
-
-            WriteByte(FAN_PWM_REG[index], value.Value);
-        }
-        else
-        {
-            RestoreDefaultFanPwmControl(index);
-        }
-
-        Mutexes.ReleaseIsaBus();
-    }
+    /// <inheritdoc />
+    public SuperIoSource GetTemperatureSource(int index) => SuperIoSource.Unknown;
 
     public string GetReport()
     {
@@ -96,8 +68,7 @@ internal class F718XX : ISuperIO
             for (int j = 0; j <= 0xF; j++)
             {
                 r.Append(" ");
-                r.Append(ReadByte((byte)((i << 4) | j)).ToString("X2",
-                                                                 CultureInfo.InvariantCulture));
+                r.Append(_superIo.ReadRegister((ushort)((i << 4) | j)).ToString("X2", CultureInfo.InvariantCulture));
             }
 
             r.AppendLine();
@@ -109,11 +80,42 @@ internal class F718XX : ISuperIO
         return r.ToString();
     }
 
-    public void Update()
+    /// <inheritdoc />
+    public bool Update(SuperIoReadings readings)
     {
         if (!Mutexes.WaitIsaBus(10))
-            return;
+            return false;
 
+        try
+        {
+            UpdateSensors(readings);
+            return true;
+        }
+        catch (IOException)
+        {
+            // Leave unread sensors at their last values.
+            return false;
+        }
+        finally
+        {
+            Mutexes.ReleaseIsaBus();
+        }
+    }
+
+    private void UpdateSensors(SuperIoReadings readings)
+    {
+        if (readings.HasFlag(SuperIoReadings.Voltages))
+            UpdateVoltages();
+
+        if (readings.HasFlag(SuperIoReadings.Temperatures))
+            UpdateTemperatures();
+
+        if (readings.HasFlag(SuperIoReadings.Fans))
+            UpdateFans();
+    }
+
+    private void UpdateVoltages()
+    {
         for (int i = 0; i < Voltages.Length; i++)
         {
             if (Chip == Chip.F71808E && i == 6)
@@ -127,7 +129,10 @@ internal class F718XX : ISuperIO
                 Voltages[i] = 0.008f * value;
             }
         }
+    }
 
+    private void UpdateTemperatures()
+    {
         for (int i = 0; i < Temperatures.Length; i++)
         {
             switch (Chip)
@@ -179,7 +184,10 @@ internal class F718XX : ISuperIO
                     break;
             }
         }
+    }
 
+    private void UpdateFans()
+    {
         for (int i = 0; i < Fans.Length; i++)
         {
             int value = ReadByte(FAN_TACHOMETER_REG[i]) << 8;
@@ -190,69 +198,30 @@ internal class F718XX : ISuperIO
             else
                 Fans[i] = null;
         }
-
-        for (int i = 0; i < Controls.Length; i++)
-        {
-            if (Chip == Chip.F71882 || Chip == Chip.F71889AD)
-            {
-                Controls[i] = ReadByte((byte)(FAN_PWM_REG[i])) * 100.0f / 0xFF;
-            }
-            else
-            {
-                Controls[i] = ReadByte((byte)(PWM_VALUES_OFFSET + i)) * 100.0f / 0xFF;
-            }
-        }
-
-        Mutexes.ReleaseIsaBus();
     }
 
     /// <inheritdoc />
     public void Close()
     {
+        _superIo.Close();
         _port.Close();
-    }
-
-    private void SaveDefaultFanPwmControl(int index)
-    {
-        if (!_restoreDefaultFanPwmControlRequired[index])
-        {
-            _initialFanPwmControl[index] = ReadByte(FAN_PWM_REG[index]);
-            _restoreDefaultFanPwmControlRequired[index] = true;
-        }
-    }
-
-    private void RestoreDefaultFanPwmControl(int index)
-    {
-        if (_restoreDefaultFanPwmControlRequired[index])
-        {
-            WriteByte(FAN_PWM_REG[index], _initialFanPwmControl[index]);
-            _restoreDefaultFanPwmControlRequired[index] = false;
-        }
     }
 
     private byte ReadByte(byte register)
     {
-        _port.WriteIoPort((ushort)(_address + ADDRESS_REGISTER_OFFSET), register);
-        return _port.ReadIoPort((ushort)(_address + DATA_REGISTER_OFFSET));
-    }
+        if (!_superIo.TryReadRegister(register, out byte value))
+            throw new IOException($"Could not read Fintek register 0x{register:X2}.");
 
-    private void WriteByte(byte register, byte value)
-    {
-        _port.WriteIoPort((ushort)(_address + ADDRESS_REGISTER_OFFSET), register);
-        _port.WriteIoPort((ushort)(_address + DATA_REGISTER_OFFSET), value);
+        return value;
     }
 
     // ReSharper disable InconsistentNaming
 #pragma warning disable IDE1006 // Naming Styles
 
-    private const byte ADDRESS_REGISTER_OFFSET = 0x05;
-    private const byte DATA_REGISTER_OFFSET = 0x06;
-    private const byte PWM_VALUES_OFFSET = 0x2D;
     private const byte TEMPERATURE_BASE_REG = 0x70;
     private const byte TEMPERATURE_CONFIG_REG = 0x69;
 
     private const byte VOLTAGE_BASE_REG = 0x20;
-    private readonly byte[] FAN_PWM_REG = { 0xA3, 0xB3, 0xC3, 0xD3 };
     private readonly byte[] FAN_TACHOMETER_REG = { 0xA0, 0xB0, 0xC0, 0xD0 };
 
     // ReSharper restore InconsistentNaming

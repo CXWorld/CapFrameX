@@ -15,6 +15,23 @@ only prebuilts even when OSD sources are available.
 The entries of the 2.0 line come first: its builds are the files of this folder on `release/2.0.0` and its branches. Those of 1.9.4 since
 the lines parted follow under a heading of their own, and below them the history both share.
 
+### One field with a search for the sensor of a tile (2026-12-30, unsigned)
+
+Controls and the design model are new, built from a clean clone of OSD commit `7334276041d4d2bb7f16d972032b983800d6c09c`, which merges `main`
+(`3da6f60`) into `release/2.0.0`, with .NET SDK 11.0.101: Controls with `dotnet build CapFrameX.OSD.Windows\CapFrameX.OSD.Windows.sln -c Release
+--no-incremental` (the `x64` output), the model with the command of its first entry below. **They are not signed**; a release has to sign them.
+They are the two changes of 1.9.4 of December 29: the designer has one field with a search for the sensor of a tile, finds the sensor behind the
+general keys of templates ("gpuLoad"), and a tile takes unit, decimals and range from a sensor of another kind. The model of the 2.0 service follows
+the same rules when a tile gets another sensor. Interop and the native DLLs stay as they are; the copies of the English, Korean and Chinese texts
+are updated.
+
+The editor demo passes `--verify` (1,835 checks). `DesignParity` edited the 34 shipped designs with both files: 2,040 edits, no difference.
+
+| Updated component | SHA-256 |
+| --- | --- |
+| net11.0-windows\CapFrameX.OSD.Controls.dll | `D386F2D3749C7CEFF145E7D95B40DA112D27A1B5C28EA707030BE699A6E1A8B0` |
+| net11.0\CapFrameX.OSD.Design.dll | `71283D22E89CCD73543BEEE2AC3D9B436ED60D90A7A3C4DBC756460811C73098` |
+
 ### Brazilian Portuguese in the tile designer (2026-12-28, unsigned)
 
 Controls and the design model are new, built from a clean clone of OSD commit `0f771783bac52bd9053bb74faad028459850c975`, which merges `main`
@@ -222,6 +239,37 @@ Learned compatibility profiles are bound to the hook build hash, so CapFrameX re
 
 These are the binaries of `release/1.9.4`. Its hooks do not know the 2.0 service and would sleep beside it for ever, and its core lacks the functions
 the service needs. What they mend is in the 2.0 builds above.
+
+#### Sensor list that closes, bars with the range of their sensor (2026-12-29)
+
+Controls was rebuilt from OSD commit `379feb15a2d336758a5e64844919c630f272f77a`
+(`fix/sensor-list`, a fresh clone) with .NET SDK 11.0.101
+(`dotnet build CapFrameX.OSD.sln -c Release --no-incremental`, the `x64` output), which names it as its product version.
+A double-click opens the sensor list with the release of the button, so a click beside it closes it again, and a tile
+that becomes a bar or a gauge takes unit, decimals and range from its sensor. Interop and the native DLLs are unchanged;
+the copies of the English, Korean and Chinese texts are updated. The editor demo's `--verify` passes all 1835 checks.
+
+| Updated component | SHA-256 |
+| --- | --- |
+| net11.0-windows\CapFrameX.OSD.Controls.dll | `2B2C868AAB1DF34545D90958B8223F23DDBAF2F327EBE0C26E732B163BBDA8A7` |
+
+#### One field for the sensor of a tile (2026-12-29)
+
+Controls was rebuilt from OSD commit `b8c5afc2c59e5b7b3986f5b0a958a1d586685b77` (`feature/sensor-picker`, a fresh
+clone) with .NET SDK 11.0.101 (`dotnet build CapFrameX.OSD.sln -c Release --no-incremental`, the `x64` output), which
+names `b8c5afc` as its product version. The designer has one field with a search for the sensor of a tile, resolves
+the general keys of templates ("gpuLoad") to the sensor of this PC, and takes unit, decimals and range from a sensor
+of another kind (`.claude/rules/designer/editing.md`, "The sensor of a tile"). `OsdTelemetrySource` has three new
+properties the app sets (`NameTranslator`, `SearchTerms`, `ShortName`), so CapFrameX no longer builds with an older
+Controls. Interop and the native DLLs are unchanged; the copies of the English, Korean and Chinese texts are updated.
+
+The editor demo's `--verify` passes all 1835 checks. A build with `/p:CfxOsdFromSource=false` staged exactly this
+Controls into the test output and passed the 409 tests of the designer, the tile documents and the mainboard sensors.
+No native speaker has read the new texts yet.
+
+| Updated component | SHA-256 |
+| --- | --- |
+| net11.0-windows\CapFrameX.OSD.Controls.dll | `2D34BE617D33B450EDD91AF76C435F0E6CE3AFE97E59F5FBB709070DE9FACCDD` |
 
 #### Brazilian Portuguese in the tile designer (2026-12-27)
 

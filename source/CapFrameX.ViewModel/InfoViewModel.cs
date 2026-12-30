@@ -18,6 +18,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
+using System.Linq;
 using System.Reactive.Linq;
 using System.Text;
 using System.Threading.Tasks;
@@ -29,9 +30,10 @@ namespace CapFrameX.ViewModel
     /// <summary>
     /// System information landing page: static hardware identification (CPU, GPU,
     /// mainboard, memory) with vendor badges plus live base telemetry (load, power,
-    /// temperature, clocks). While this view is visible it sets
-    /// <see cref="ISensorConfig.EvaluateAllSensors"/> so the sensor snapshot stream
-    /// keeps delivering values even when neither overlay nor logging is running.
+    /// temperature, clocks). While this view is visible it leases the sensors it shows
+    /// (<see cref="ISensorConfig.AcquireSensors"/>), so the sensor snapshot stream keeps
+    /// delivering them even when neither overlay nor logging is running. All other sensors
+    /// (drives, mainboard, performance counters) stay asleep.
     /// Visible means: the info tab is the active view and the shell is neither
     /// minimized nor hidden to the tray - otherwise the telemetry pauses so the
     /// tab causes no CPU load in the background. A software block lists the components the
@@ -60,6 +62,11 @@ namespace CapFrameX.ViewModel
         // the shell-visibility event and the navigation callbacks can arrive on different threads.
         private readonly object _liveMetricsLock = new object();
         private IDisposable _liveMetricsSubscription;
+        private IDisposable _liveSensorLease;
+
+        // The identifiers of the sensors behind the live values, replaced as a whole. Empty until
+        // the hardware detection has finished.
+        private volatile IReadOnlySet<string> _liveSensors = new HashSet<string>();
 
         // Repaint rate of the live telemetry on the Info tab.
         private const int LiveMetricsSampleMs = 1000;
@@ -201,14 +208,14 @@ namespace CapFrameX.ViewModel
             UnregisterVulkanLayerCommand = new DelegateCommand(() => eventAggregator
                 .GetEvent<PubSubEvent<AppMessages.UnregisterVulkanLayer>>().Publish(new AppMessages.UnregisterVulkanLayer()));
 
-            UpdateSensorEvaluationState();
+            UpdateLiveMetricsSubscription();
 
             // Pause the telemetry while the shell is minimized or hidden to the tray.
             eventAggregator.GetEvent<PubSubEvent<AppMessages.ShellVisibilityChanged>>()
                 .Subscribe(msg =>
                 {
                     _isShellVisible = msg.IsContentVisible;
-                    UpdateSensorEvaluationState();
+                    UpdateLiveMetricsSubscription();
                 });
 
             // The portable version registers the layers while this tab is already shown, so no
@@ -223,11 +230,11 @@ namespace CapFrameX.ViewModel
             _ = Task.Run(InitializeBaseSystemInfo);
             _ = Task.Run(InitializeSensorBoundInfoAsync);
 
-            UpdateLiveMetricsSubscription();
         }
 
         /// <summary>
-        /// Attaches the live-metrics stream only while its output can actually be seen.
+        /// Attaches the live-metrics stream and leases its sensors only while the output can
+        /// actually be seen.
         /// <para>
         /// The subscription used to be created once in the constructor and never released. That is
         /// not free while the tab is hidden: <c>Sample(TimeSpan)</c> is TIME driven, so its periodic
@@ -245,6 +252,7 @@ namespace CapFrameX.ViewModel
                 if (IsLiveViewVisible)
                 {
                     if (_liveMetricsSubscription != null) return;
+                    _liveSensorLease = _sensorConfig.AcquireSensors(() => _liveSensors);
                     _liveMetricsSubscription = _sensorService.SensorSnapshotStream
                         // Kept as a guard: visibility can flip between attach and delivery.
                         .Where(_ => IsLiveViewVisible)
@@ -256,6 +264,8 @@ namespace CapFrameX.ViewModel
                 {
                     _liveMetricsSubscription?.Dispose();
                     _liveMetricsSubscription = null;
+                    _liveSensorLease?.Dispose();
+                    _liveSensorLease = null;
                 }
             }
         }
@@ -266,12 +276,6 @@ namespace CapFrameX.ViewModel
         /// monitor while a game holds the focus on the first display.
         /// </summary>
         private bool IsLiveViewVisible => _isViewActive && _isShellVisible;
-
-        private void UpdateSensorEvaluationState()
-        {
-            _sensorConfig.EvaluateAllSensors = IsLiveViewVisible;
-            UpdateLiveMetricsSubscription();
-        }
 
         private void OnLanguageChanged(object sender, System.ComponentModel.PropertyChangedEventArgs e)
         {
@@ -359,6 +363,7 @@ namespace CapFrameX.ViewModel
 
                 UpdateGpuInfo();
                 UpdateRamManufacturer();
+                await UpdateLiveSensorsAsync();
 
                 // PawnIO is installed and started while the sensor service opens the hardware,
                 // so its state is only meaningful from here on.
@@ -368,11 +373,40 @@ namespace CapFrameX.ViewModel
                 // (auto mode: discrete GPU, otherwise the configured adapter).
                 _appConfiguration.OnValueChanged
                     .Where(change => change.key == nameof(IAppConfiguration.GraphicsAdapter))
-                    .Subscribe(_ => UpdateGpuInfo());
+                    .Subscribe(change =>
+                    {
+                        UpdateGpuInfo();
+                        _ = Task.Run(UpdateLiveSensorsAsync);
+                    });
             }
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Error while collecting processor and graphics card information.");
+            }
+        }
+
+        /// <summary>
+        /// Looks up the sensors behind the live values. The service lists the graphics card of the
+        /// selected adapter only, so another selection needs another look.
+        /// </summary>
+        private async Task UpdateLiveSensorsAsync()
+        {
+            try
+            {
+                var entries = await _sensorService.GetSensorEntries();
+                var sensors = entries.Where(entry => entry?.Identifier != null)
+                    .Select(entry => (entry.Identifier, Metric: GetLiveMetric(entry)))
+                    .Where(sensor => sensor.Metric != LiveMetric.None).ToList();
+
+                // The clocks of the cores only stand in for a missing maximum.
+                if (sensors.Any(sensor => sensor.Metric == LiveMetric.CpuMaxClock))
+                    sensors.RemoveAll(sensor => sensor.Metric == LiveMetric.CpuCoreClock);
+
+                _liveSensors = sensors.Select(sensor => sensor.Identifier).ToHashSet(StringComparer.Ordinal);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error while looking up the sensors of the live system metrics.");
             }
         }
 
@@ -462,81 +496,67 @@ namespace CapFrameX.ViewModel
 
                 foreach (var pair in snapshot)
                 {
-                    var entry = pair.Key;
                     var value = pair.Value;
-                    var name = entry.Name ?? string.Empty;
-
-                    bool isCpu = entry.HardwareType == "Cpu";
-                    bool isGpu = entry.HardwareType != null
-                        && entry.HardwareType.StartsWith("Gpu", StringComparison.Ordinal);
-                    bool isMemory = entry.HardwareType == "Memory";
-
-                    switch (entry.SensorType)
+                    switch (GetLiveMetric(pair.Key))
                     {
-                        case "Load":
-                            if (isCpu && name == "CPU Total")
-                                cpuLoad = value;
-                            else if (isGpu && name == "GPU Core")
-                                gpuLoad = value;
-                            else if (isMemory && name == "RAM Usage")
-                                ramLoad = value;
+                        case LiveMetric.None:
+                            continue;
+                        case LiveMetric.CpuLoad:
+                            cpuLoad = value;
                             break;
-
-                        case "Power":
-                            if (isCpu && name.StartsWith("CPU Package", StringComparison.Ordinal))
-                                cpuPower = value;
-                            else if (isGpu && IsGpuBoardPowerSensor(name))
-                                gpuPower = gpuPower.HasValue ? Math.Max(gpuPower.Value, value) : value;
+                        case LiveMetric.CpuPower:
+                            cpuPower = value;
                             break;
-
-                        case "Temperature":
-                            if (isCpu && name.StartsWith("CPU Package", StringComparison.Ordinal))
-                                cpuTemp = cpuTemp ?? value;
-                            else if (isGpu && name == "GPU Core")
-                                gpuTemp = value;
+                        case LiveMetric.CpuTemperature:
+                            cpuTemp ??= value;
                             break;
-
-                        case "Clock":
-                            if (isCpu)
-                            {
-                                // Max core clock is "CPU Max" (Intel and AMD alike);
-                                // "CPU Max Clock" covers plugin-provided sensors.
-                                if (name == "CPU Max" || name == "CPU Max Clock")
-                                    cpuMaxClock = value;
-                                // Per-core clocks are named "Core #1 P1" / "Core P1" - no
-                                // "CPU" prefix. Skip the effective/thread clock variants.
-                                else if (name.StartsWith("Core", StringComparison.Ordinal)
-                                    && name.IndexOf("Effective", StringComparison.Ordinal) < 0)
-                                    cpuCoreClockMax = cpuCoreClockMax.HasValue ? Math.Max(cpuCoreClockMax.Value, value) : value;
-                            }
-                            else if (isGpu && name == "GPU Core")
-                                gpuClock = value;
+                        case LiveMetric.CpuMaxClock:
+                            cpuMaxClock = value;
                             break;
-
-                        case "Data":
-                            if (isGpu && name == "GPU Memory Dedicated")
-                                vramUsedGb = value;
-                            else if (isGpu && name == "GPU Memory Total")
-                                vramTotalGb = value;
-                            // Intel D3D GPU naming (iGPUs and IGCL-less discrete cards)
-                            else if (isGpu && name == "D3D Dedicated Memory Used")
-                                d3dDedicatedUsed = value;
-                            else if (isGpu && name == "D3D Shared Memory Used")
-                                d3dSharedUsed = value;
-                            else if (isGpu && name == "D3D Shared Memory Total")
-                                d3dSharedTotal = value;
-                            else if (isMemory && name == "RAM Used")
-                                ramUsed = value;
-                            else if (isMemory && name == "RAM Available")
-                                ramAvailable = value;
+                        case LiveMetric.CpuCoreClock:
+                            cpuCoreClockMax = cpuCoreClockMax.HasValue ? Math.Max(cpuCoreClockMax.Value, value) : value;
                             break;
-
-                        case "SmallData":
-                            // Legacy MB-based variants, kept as fallback.
-                            if (isGpu && name == "GPU Memory Dedicated")
-                                vramUsedMb = value;
-                            else if (isGpu && name == "GPU Memory Total")
-                                vramTotalMb = value;
+                        case LiveMetric.GpuLoad:
+                            gpuLoad = value;
+                            break;
+                        case LiveMetric.GpuPower:
+                            gpuPower = gpuPower.HasValue ? Math.Max(gpuPower.Value, value) : value;
+                            break;
+                        case LiveMetric.GpuTemperature:
+                            gpuTemp = value;
+                            break;
+                        case LiveMetric.GpuClock:
+                            gpuClock = value;
+                            break;
+                        case LiveMetric.VramUsedGb:
+                            vramUsedGb = value;
+                            break;
+                        case LiveMetric.VramTotalGb:
+                            vramTotalGb = value;
+                            break;
+                        case LiveMetric.VramUsedMb:
+                            vramUsedMb = value;
+                            break;
+                        case LiveMetric.VramTotalMb:
+                            vramTotalMb = value;
+                            break;
+                        case LiveMetric.D3dDedicatedUsed:
+                            d3dDedicatedUsed = value;
+                            break;
+                        case LiveMetric.D3dSharedUsed:
+                            d3dSharedUsed = value;
+                            break;
+                        case LiveMetric.D3dSharedTotal:
+                            d3dSharedTotal = value;
+                            break;
+                        case LiveMetric.RamLoad:
+                            ramLoad = value;
+                            break;
+                        case LiveMetric.RamUsed:
+                            ramUsed = value;
+                            break;
+                        case LiveMetric.RamAvailable:
+                            ramAvailable = value;
                             break;
                     }
                 }
@@ -572,6 +592,71 @@ namespace CapFrameX.ViewModel
             {
                 _logger.LogError(ex, "Error while updating live system metrics.");
             }
+        }
+
+        /// <summary>
+        /// The live value a sensor stands for: the one place that decides what this tab reads and shows.
+        /// </summary>
+        private static LiveMetric GetLiveMetric(ISensorEntry entry)
+        {
+            var name = entry.Name ?? string.Empty;
+
+            if (entry.HardwareType == "Cpu")
+            {
+                return entry.SensorType switch
+                {
+                    "Load" when name == "CPU Total" => LiveMetric.CpuLoad,
+                    "Power" when name.StartsWith("CPU Package", StringComparison.Ordinal) => LiveMetric.CpuPower,
+                    "Temperature" when name.StartsWith("CPU Package", StringComparison.Ordinal) => LiveMetric.CpuTemperature,
+                    // Max core clock is "CPU Max" (Intel and AMD alike); "CPU Max Clock" covers
+                    // plugin-provided sensors.
+                    "Clock" when name == "CPU Max" || name == "CPU Max Clock" => LiveMetric.CpuMaxClock,
+                    // Per-core clocks are named "Core #1 P1" / "Core P1" - no "CPU" prefix. Skip the
+                    // effective/thread clock variants.
+                    "Clock" when name.StartsWith("Core", StringComparison.Ordinal)
+                        && name.IndexOf("Effective", StringComparison.Ordinal) < 0 => LiveMetric.CpuCoreClock,
+                    _ => LiveMetric.None
+                };
+            }
+
+            if (entry.HardwareType == "Memory")
+            {
+                return entry.SensorType switch
+                {
+                    "Load" when name == "RAM Usage" => LiveMetric.RamLoad,
+                    "Data" when name == "RAM Used" => LiveMetric.RamUsed,
+                    "Data" when name == "RAM Available" => LiveMetric.RamAvailable,
+                    _ => LiveMetric.None
+                };
+            }
+
+            if (entry.HardwareType?.StartsWith("Gpu", StringComparison.Ordinal) != true)
+                return LiveMetric.None;
+
+            return (entry.SensorType, name) switch
+            {
+                ("Load", "GPU Core") => LiveMetric.GpuLoad,
+                ("Power", _) when IsGpuBoardPowerSensor(name) => LiveMetric.GpuPower,
+                ("Temperature", "GPU Core") => LiveMetric.GpuTemperature,
+                ("Clock", "GPU Core") => LiveMetric.GpuClock,
+                ("Data", "GPU Memory Dedicated") => LiveMetric.VramUsedGb,
+                ("Data", "GPU Memory Total") => LiveMetric.VramTotalGb,
+                // Intel D3D GPU naming (iGPUs and IGCL-less discrete cards)
+                ("Data", "D3D Dedicated Memory Used") => LiveMetric.D3dDedicatedUsed,
+                ("Data", "D3D Shared Memory Used") => LiveMetric.D3dSharedUsed,
+                ("Data", "D3D Shared Memory Total") => LiveMetric.D3dSharedTotal,
+                // Legacy MB-based variants, kept as fallback.
+                ("SmallData", "GPU Memory Dedicated") => LiveMetric.VramUsedMb,
+                ("SmallData", "GPU Memory Total") => LiveMetric.VramTotalMb,
+                _ => LiveMetric.None
+            };
+        }
+
+        private enum LiveMetric
+        {
+            None, CpuLoad, CpuPower, CpuTemperature, CpuMaxClock, CpuCoreClock,
+            GpuLoad, GpuPower, GpuTemperature, GpuClock, VramUsedGb, VramTotalGb, VramUsedMb, VramTotalMb,
+            D3dDedicatedUsed, D3dSharedUsed, D3dSharedTotal, RamLoad, RamUsed, RamAvailable
         }
 
         private static bool IsGpuBoardPowerSensor(string name)
@@ -764,13 +849,13 @@ namespace CapFrameX.ViewModel
         public void OnNavigatedFrom(NavigationContext navigationContext)
         {
             _isViewActive = false;
-            UpdateSensorEvaluationState();
+            UpdateLiveMetricsSubscription();
         }
 
         public void OnNavigatedTo(NavigationContext navigationContext)
         {
             _isViewActive = true;
-            UpdateSensorEvaluationState();
+            UpdateLiveMetricsSubscription();
             RefreshSoftwareComponents();
         }
 

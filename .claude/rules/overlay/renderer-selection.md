@@ -106,8 +106,8 @@ state for about 20 ms: "custom design cleared -> classic entries", the design pa
 In the OSD options, what only RTSS reads ("Custom position") and what only the CapFrameX renderers read stand
 in groups of their own. A line above each group says so in every state, and the group is disabled with a
 renderer that does not use it; nothing is hidden, so nothing moves. The hook-free options stay enabled with
-the in-game renderer, since the hook-free window may stand in for it. The position hotkey only carries the
-line: a disabled box could not be cleared while its hotkey still acts. Test: `OverlayRendererOptionsTest`.
+the in-game renderer, since the hook-free window may stand in for it. The position hotkey and the row/tile
+hotkey only carry the line: a disabled box could not be cleared while its hotkey still acts. Test: `OverlayRendererOptionsTest`.
 
 ## Why the overlay is not visible
 

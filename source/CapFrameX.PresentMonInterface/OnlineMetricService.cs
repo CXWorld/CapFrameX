@@ -26,6 +26,8 @@ namespace CapFrameX.PresentMonInterface
         private const int PMD_BUFFER_CAPACITY = 3000;
         private const double FIVE_SECONDS_INTERVAL_LENGTH = 5.0;
         private const double ANIMATION_ERROR_INTERVAL_LENGTH = 0.5;
+        // A target that presented nothing for longer starts new metric windows.
+        private const double PAUSE_SECONDS = 2.0;
 
         private readonly object _currentProcessLock = new object();
 
@@ -36,6 +38,7 @@ namespace CapFrameX.PresentMonInterface
         private readonly IPoweneticsService _poweneticsService;
         private readonly IBenchlabService _benchlabService;
         private readonly IAppConfiguration _appConfiguration;
+        private readonly TimeProvider _timeProvider;
 
         private readonly object _lockRealtimeMetric = new object();
         private readonly object _lock5SecondsMetric = new object();
@@ -108,7 +111,7 @@ namespace CapFrameX.PresentMonInterface
         private IDisposable _benchlabSubscription;
         private IDisposable _poweneticsStatusSubscription;
         private IDisposable _benchlabStatusSubscription;
-        private EventLoopScheduler _frameDataScheduler;
+        private IScheduler _frameDataScheduler;
         private EventLoopScheduler _poweneticsScheduler;
         private EventLoopScheduler _benchlabScheduler;
         // Guards attach/detach of the PMD data subscriptions: the status streams deliver on the
@@ -118,6 +121,11 @@ namespace CapFrameX.PresentMonInterface
         private int _telemetryConsumers;
         private long _lastFrameTimestampTicks;
         private OnlinePmdMetrics _latestPmdTelemetry;
+
+        private DateTime UtcNow => _timeProvider.GetUtcNow().UtcDateTime;
+
+        // Monotonic, for intervals only.
+        private long NowMs => (long)_timeProvider.GetElapsedTime(0).TotalMilliseconds;
 
         public DateTime LastFrameTimestampUtc
             => new DateTime(Interlocked.Read(ref _lastFrameTimestampTicks), DateTimeKind.Utc);
@@ -134,7 +142,7 @@ namespace CapFrameX.PresentMonInterface
             lock (_lockPmdMetrics)
             {
                 var current = _latestPmdTelemetry;
-                if (current == null || DateTime.UtcNow - current.TimestampUtc > TimeSpan.FromSeconds(2))
+                if (current == null || UtcNow - current.TimestampUtc > TimeSpan.FromSeconds(2))
                     return null;
 
                 return new OnlinePmdMetrics
@@ -153,8 +161,8 @@ namespace CapFrameX.PresentMonInterface
             lock (_lockRealtimeMetric)
             {
                 var timestamp = LastFrameTimestampUtc;
-                var age = DateTime.UtcNow - timestamp;
-                if (timestamp == DateTime.MinValue || age < TimeSpan.Zero || age > TimeSpan.FromSeconds(2)
+                var age = UtcNow - timestamp;
+                if (timestamp == DateTime.MinValue || age < TimeSpan.Zero || age > OnlineFrameTelemetrySnapshot.HoldTime
                     || _measuretimesRealtimeSeconds == null || _measuretimesRealtimeSeconds.Count == 0) return null;
                 double newest = _measuretimesRealtimeSeconds.PeekLast();
                 if (!double.IsFinite(newest)) return null;
@@ -190,7 +198,27 @@ namespace CapFrameX.PresentMonInterface
             IPoweneticsService poweneticsService,
             IBenchlabService benchlabService,
             IAppConfiguration appConfiguration)
+            : this(frametimeStatisticProvider, captureServive, eventAggregator, oerlayEntryCore, poweneticsService,
+                  benchlabService, appConfiguration, TimeProvider.System)
         {
+        }
+
+        /// <summary>
+        /// For tests: the clock the metrics judge the age of the rows by, and the scheduler the rows are
+        /// evaluated on (a thread of its own without one).
+        /// </summary>
+        internal OnlineMetricService(IStatisticProvider frametimeStatisticProvider,
+            ICaptureService captureServive,
+            IEventAggregator eventAggregator,
+            IOverlayEntryCore oerlayEntryCore,
+            IPoweneticsService poweneticsService,
+            IBenchlabService benchlabService,
+            IAppConfiguration appConfiguration,
+            TimeProvider timeProvider,
+            IScheduler frameDataScheduler = null)
+        {
+            _timeProvider = timeProvider ?? throw new ArgumentNullException(nameof(timeProvider));
+            _frameDataScheduler = frameDataScheduler;
             _captureService = captureServive;
             _eventAggregator = eventAggregator;
             _overlayEntryCore = oerlayEntryCore;
@@ -247,7 +275,7 @@ namespace CapFrameX.PresentMonInterface
         internal bool RealtimeMetricsDemanded()
         {
             if (Volatile.Read(ref _telemetryConsumers) > 0) return true;
-            long now = Environment.TickCount64;
+            long now = NowMs;
             if (!_realtimeDemandChecked || now - _realtimeDemandCheckedAtMs >= REALTIME_DEMAND_CHECK_MS)
             {
                 _realtimeDemand = EvaluateRealtimeMetrics();
@@ -281,7 +309,7 @@ namespace CapFrameX.PresentMonInterface
             // Create schedulers that we can dispose later. The two PMD ones are created on demand
             // in AttachPoweneticsStream/AttachBenchlabStream instead: each EventLoopScheduler owns
             // a dedicated thread, and without a device there is nothing for it to serve.
-            _frameDataScheduler = new EventLoopScheduler();
+            _frameDataScheduler ??= new EventLoopScheduler();
 
             _frameDataSubscription = _captureService
                 .FrameDataStream
@@ -550,8 +578,7 @@ namespace CapFrameX.PresentMonInterface
             lock (_currentProcessLock)
             {
                 if (_currentProcess != process || _currentProcessId != processId) return;
-                long lastFrameTicks = Interlocked.Read(ref _lastFrameTimestampTicks);
-                if (lastFrameTicks > 0 && DateTime.UtcNow.Ticks - lastFrameTicks > TimeSpan.FromSeconds(2).Ticks)
+                if (FollowsPause(startTime))
                     ResetMetrics();
 
                 try
@@ -655,7 +682,18 @@ namespace CapFrameX.PresentMonInterface
                 }
                 catch { ResetMetrics(); return; }
 
-                Interlocked.Exchange(ref _lastFrameTimestampTicks, DateTime.UtcNow.Ticks);
+                Interlocked.Exchange(ref _lastFrameTimestampTicks, UtcNow.Ticks);
+            }
+        }
+
+        // By the time of the frames, not of their arrival: PresentMon can hold back the rows of a steady game for
+        // seconds (OnlineFrameTelemetrySnapshot.HoldTime), and the averages then started over.
+        private bool FollowsPause(double startTime)
+        {
+            lock (_lockRealtimeMetric)
+            {
+                return _measuretimesRealtimeSeconds.Count > 0
+                    && startTime - _measuretimesRealtimeSeconds.PeekLast() > PAUSE_SECONDS;
             }
         }
 
@@ -667,7 +705,7 @@ namespace CapFrameX.PresentMonInterface
                 {
                     _latestPmdTelemetry = new OnlinePmdMetrics
                     {
-                        TimestampUtc = DateTime.UtcNow,
+                        TimestampUtc = UtcNow,
                         GpuPowerCurrent = GetPmdCurrentPowerByIndexGroup(metricsData, PoweneticsChannelExtensions.GPUPowerIndexGroup),
                         CpuPowerCurrent = GetPmdCurrentPowerByIndexGroup(metricsData, PoweneticsChannelExtensions.EPSPowerIndexGroup),
                         SystemPowerCurrent = GetPmdCurrentPowerByIndexGroup(metricsData, PoweneticsChannelExtensions.SystemPowerIndexGroup)
@@ -693,7 +731,7 @@ namespace CapFrameX.PresentMonInterface
                 {
                     _latestPmdTelemetry = new OnlinePmdMetrics
                     {
-                        TimestampUtc = DateTime.UtcNow,
+                        TimestampUtc = UtcNow,
                         GpuPowerCurrent = GetPmdCurrentPowerByIndex(metricsData, _benchlabService.GpuPowerSensorIndex),
                         CpuPowerCurrent = GetPmdCurrentPowerByIndex(metricsData, _benchlabService.CpuPowerSensorIndex),
                         SystemPowerCurrent = GetPmdCurrentPowerByIndex(metricsData, _benchlabService.SytemPowerSensorIndex)
@@ -795,7 +833,7 @@ namespace CapFrameX.PresentMonInterface
         private OnlineFpsWindow CurrentFpsWindow(bool displayTimes)
         {
             var window = displayTimes ? _displaytimeWindow : _frametimeWindow;
-            long now = Environment.TickCount64;
+            long now = NowMs;
             bool current = window.Epoch == _realtimeEpoch &&
                 (window.Version == _realtimeVersion || now - window.LoadedAtMs < FPS_WINDOW_REUSE_MS);
             if (!current)
@@ -964,7 +1002,7 @@ namespace CapFrameX.PresentMonInterface
         private bool TargetPresentedRecently()
         {
             long lastFrameTicks = Interlocked.Read(ref _lastFrameTimestampTicks);
-            return lastFrameTicks != 0 && DateTime.UtcNow.Ticks - lastFrameTicks <= TimeSpan.FromSeconds(2).Ticks;
+            return lastFrameTicks != 0 && UtcNow.Ticks - lastFrameTicks <= OnlineFrameTelemetrySnapshot.HoldTime.Ticks;
         }
 
         public bool? GetOnlineFrameWarpDetected()
@@ -1134,7 +1172,7 @@ namespace CapFrameX.PresentMonInterface
 
                 // Dispose schedulers (EventLoopScheduler implements IDisposable). The two PMD
                 // schedulers are owned by the detach methods above.
-                _frameDataScheduler?.Dispose();
+                (_frameDataScheduler as IDisposable)?.Dispose();
 
                 // Clear buffers
                 lock (_lockRealtimeMetric)

@@ -47,6 +47,31 @@ namespace CapFrameX.Test.ApiInterface
             CollectionAssert.AreEqual(new[] { expected }, lines);
         }
 
+        /// <summary>
+        /// 0 would be a fan that stands still. The overlay draws the same.
+        /// </summary>
+        [TestMethod]
+        [DataRow(EOverlayEntryType.Mainboard, null, "Fan  -")]
+        [DataRow(EOverlayEntryType.Mainboard, 0f, "Fan  0RPM")]
+        [DataRow(EOverlayEntryType.Mainboard, 900f, "Fan  900RPM")]
+        [DataRow(EOverlayEntryType.GPU, null, "Fan  0RPM")]
+        public async Task GetOsd_ShowsNoNumberForAMainboardSensorWithoutAReading(EOverlayEntryType type, object value, string expected)
+        {
+            var overlay = new Mock<IOverlayService>();
+            overlay.SetupGet(x => x.CurrentOverlayEntries).Returns(new IOverlayEntry[]
+            {
+                new OverlayEntryWrapper("/lpc/nct6798d/0/fan/0")
+                {
+                    GroupName = "Fan", ShowOnOverlay = true, OverlayEntryType = type, IsNumeric = true,
+                    ValueUnitFormat = "RPM", ValueAlignmentAndDigits = "{0:F0}", Value = value
+                }
+            });
+
+            var lines = await new OSDController(overlay.Object, Mock.Of<IRemoteOverlayDemand>()).GetOsd(showAll: false);
+
+            CollectionAssert.AreEqual(new[] { expected }, lines);
+        }
+
         [TestMethod]
         public async Task WebsocketConnection_HoldsTheDemandUntilItDisconnects()
         {

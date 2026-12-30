@@ -1,26 +1,29 @@
 # Bundled PresentMon
 
-CapFrameX bundles its own build of the x64 console executable, `CX-PresentMon-2.6.2-x64.exe`:
+CapFrameX bundles its own build of the x64 console executable, `CX-PresentMon-2.6.3-x64.exe`:
 Intel's PresentMon `main` of December 4, 2026 (commit `9f01bdf5`, version 2.6.1) plus the
 animation error fix of part 7 with the time bound of part 9, the PC latency changes of
-part 10, and the diagnostic log of part 1. Intel's `main` contains the fixes of parts 1 to 5
+part 10, the frame order of part 11, and the diagnostic log of part 1. Intel's `main` contains the fixes of parts 1 to 5
 and 8 (without that log) and Intel's own changes since v2.6.0 (parts 6 and 9).
 `CaptureServiceConfiguration.PresentMonAppName` names the file, and CapFrameX shows the
 version taken from that name.
 
 - Source: branch `cfx/bugfixes` of [CXPresentMon](https://github.com/DevTechProfile/CXPresentMon),
-  revision `656796bd`.
-  `--help` prints "PresentMon 2.6.2 (CapFrameX build, based on Intel
+  revision `7dcd3990`.
+  `--help` prints "PresentMon 2.6.3 (CapFrameX build, based on Intel
   PresentMon main 2026-12-04, includes 2.6.1)".
-- SHA-256: `49f468113c5f23da62cba79a7d9dff37e93702287e0389723641e51b43100a12` (build of
-  December 25, 2026, signed; unsigned it was `640a295e…`).
+- SHA-256: `890de22eeb77e1adbbde5bfbf4f1e9cd997b5f6b4f91181d1322b409e2d55578` (build of
+  December 29, 2026, signed; unsigned it was `73b25921…`).
 - With PC latency tracking enabled, CapFrameX requests `--write_frame_warp`.
   `MsPCLatency` combines the mean of the last ten distinct PCL input samples
   with the current frame's simulation-to-display time. The appended
   `PCLFrameWarpDetected` is 1 for observed warp markers, 0 for a matched
   frame without warp markers and NA for an unmatched frame. Missing markers
   cannot establish whether the game setting was disabled.
-- It replaces `CX-PresentMon-2.6.1-x64.exe` of December 21, 2026, SHA-256
+- It replaces `CX-PresentMon-2.6.2-x64.exe` of December 25, 2026, revision `656796bd`, SHA-256
+  `49f468113c5f23da62cba79a7d9dff37e93702287e0389723641e51b43100a12` (signed; unsigned it was
+  `640a295e…`).
+- That build replaced `CX-PresentMon-2.6.1-x64.exe` of December 21, 2026, SHA-256
   `77eff1b081df8b6452cf6f34075157c12e7b4feba73b6ace66a87c5554ca860d` (unsigned, based on `a23fce56`
   with the SMA10 and Frame Warp changes).
 - The build before that was revision `02c46e05`, SHA-256 `bd067335bec8457f65d9ccdef89b57979b5fd2154524d57c9be29ffca2082acc` (build of
@@ -36,7 +39,7 @@ version taken from that name.
   and diagnostic log of `cfx/bugfixes`: it was built from `cfx/bugfixes` merged with Intel's
   `main`. With Intel's change of part 6 it wrote no animation error at all when PC latency
   tracking was on and the game used frame generation that PresentMon does not type (part 7).
-- The builds of December 7 and December 25 were signed by "Open Source Developer Mark Daniel Fangmeyer"
+- The builds of December 7, 25 and 29 were signed by "Open Source Developer Mark Daniel Fangmeyer"
   (Certum, RFC 3161 timestamp). The
   unsigned build of October 31 (SHA-256 `ce7da452…`) was quarantined by Microsoft Defender as
   `Trojan:Win32/Bearfoos.B!ml`, a machine-learning detection; the signed builds were not.
@@ -226,6 +229,21 @@ and `MsPCLatency` was calculated from the last known simulation start.
 
 For about half a second after the change `MsPCLatency` can still rise to about 250 ms plus the
 input part, or be NA.
+
+## Changes, part 11 (frame order when the display leaves composition)
+
+When a program changed from `Composed: Flip` to `Independent Flip`, PresentMon wrote two of its
+frames in the wrong order: the later one with the time of both (33.4 ms at 60 FPS), then the earlier
+one with 0 ms. A capture keeps both rows, as a stutter that did not happen and a frame of 0 ms.
+Found on December 29, 2026 with `FrameDataStream_EmitsRealFrameData`.
+
+A present of the Windows compositor (DWM) carries the frames of the programs it shows, and
+PresentMon completes them with it, from the newest to the oldest. A displayed frame completes the
+earlier ones of its swap chain first, so the order was right. When the DWM present is never
+displayed, as the last ones before the change, nothing did that. Now the displayed frames are
+completed first as before, and the others in the order they were presented. The code is Intel's; its
+[issue 627](https://github.com/GameTechDev/PresentMon/issues/627) reports frames out of order too,
+whether for this reason was not checked.
 
 ## Capture compatibility
 
@@ -420,3 +438,21 @@ MSVC 14.44, CMake console build (`PMON_BUILD_SCOPE=CONSOLE`).
 - `signtool verify /pa` succeeded on the signed executable (Certum timestamp).
 
 Not checked: a game session, and a trace of a game with DLSS frame generation.
+
+## Build of December 29, 2026
+
+Version 2.6.3: `cfx/bugfixes` at `7dcd3990`, which is `656796bd` plus part 11. Release x64,
+MSVC 14.44, CMake console build (`PMON_BUILD_SCOPE=CONSOLE`).
+
+- Live, 26 starts of vkcube watched by the old and the new build at the same time: 25 of them had a
+  misordered pair with 2.6.2, none with 2.6.3, with the same number of rows.
+- Replays of 18 ETLs with CapFrameX's arguments and PC latency, compared with a build of `656796bd`:
+  17 CSVs identical. `P02NomadDemoFS750` has the same frames, one of them in another place: it was
+  the only misordered one.
+- PresentMonTests: 45 of 46 `console.gold` tests passed. `test_case_14` fails as in the build before.
+- Unit tests of metrics, swap chains, frame type deferral, PC latency, activity between presents,
+  fixed vectors and frame order: all 257 passed, including three new tests for part 11. One of them fails without
+  the fix.
+- `signtool verify /pa` succeeded on the signed executable (Certum timestamp).
+
+Not checked: a live game session.

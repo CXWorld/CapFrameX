@@ -350,6 +350,25 @@ namespace CapFrameX.Test.Integration
         }
 
         [TestMethod]
+        [DataRow(true)]
+        [DataRow(false)]
+        public void ActivationWithoutShowingKeepsTheVisibility(bool visible)
+        {
+            _configuration.IsOverlayActive = visible;
+            int shown = 0, changes = 0;
+            using var service = new OverlayDesignService(_folder, _configuration, () => shown++);
+            service.Changed += (_, _) => changes++;
+
+            service.Activate(_profileId, showOverlay: false);
+
+            Assert.AreEqual(_profileId, service.ActiveProfileId);
+            Assert.AreEqual(_profileId, _configuration.LastOverlayDesignProfileId);
+            Assert.AreEqual(1, changes, "The renderers have to follow the design.");
+            Assert.AreEqual(0, shown);
+            Assert.AreEqual(visible, _configuration.IsOverlayActive);
+        }
+
+        [TestMethod]
         public void LateNativeRendererErrorDoesNotReplaceTheRtssModeStatus()
         {
             using var service = Service();

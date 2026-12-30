@@ -113,6 +113,10 @@ namespace CapFrameX.Overlay
                 entry.GroupSeparators = 0;
             }
 
+            // The templates look for entries by parts of their description. No template shows a sensor of the
+            // mainboard, so its names ("Mainboard CPU Socket (°C)") must not answer such a search.
+            entryList.RemoveAll(entry => entry.OverlayEntryType == EOverlayEntryType.Mainboard);
+
             switch (template)
             {
                 case EOverlayTemplate.Basic:

@@ -147,7 +147,7 @@ Files under `.claude/rules/`:
 - `overlay/hook-injection-policy.md`: Injected copy, Direct3D 9, anti-cheat, blacklist, hook-free stand-in
 - `overlay/hook-compatibility-probing.md`: Stage ladder, verdicts, learned profiles, live escalation
 - `overlay/vulkan-layer.md`: Implicit layer, registration per bitness, portable version
-- `overlay/online-metrics.md`: `<APP>` label, target runtime, present mode, online FPS metrics, Reflex Frame Warp
+- `overlay/online-metrics.md`: `<APP>` label, target runtime, present mode, late rows, online FPS metrics, Reflex Frame Warp
 - `overlay/upscaler-and-frame-generation.md`: Version and factor entries, telemetry of hook and Vulkan layer
 - `overlay/frametime-graphs.md`: In-game chart source, frame generation pairs in graphs and captures
 - `overlay/classic-rows.md`: Row profiles as RTSS draws them: empty groups, lone graphs, small units, bold, outline
@@ -170,6 +170,7 @@ Files under `.claude/rules/`:
 - `capture/process-list-and-target.md`: Listed processes, automatic target rules
 - `capture/capture-start.md`: Frames from before the start, handover from the archive to the capture, wait for the last frames
 - `capture/pmd-time-axis.md`: Powenetics and BENCHLAB samples on the QPC clock
+- `capture/blocked-frames.md`: No frames because the trace session of a crashed Intel service blocks PresentMon
 - `capture/rtss-interface.md`: RTSS frame times in captures, bounds of its shared memory
 - `capture/frameview-import.md`: Sensor columns of FrameView logs
 - `capture/record-list-folders.md`: Capture root, observed folder, folder tree
@@ -188,6 +189,7 @@ Files under `.claude/rules/`:
 
 **Hardware sensors**
 - `hardware/pawnio-modules.md`: Signed driver and modules, how to update them, failed reads
+- `hardware/mainboard-sensors.md`: Super I/O and embedded controller: read only when chosen, names, estimates, import of the tables
 - `hardware/memory-modules.md`: SPD and temperatures through BlackSharp, SPD pages, vendor names
 - `hardware/cpu-load-sensors.md`: Where "CPU Total" and the thread loads come from, false zeros in old records
 - `hardware/intel-performance-limits.md`: MSR 0x64F as limit sensors

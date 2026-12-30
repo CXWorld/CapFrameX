@@ -540,6 +540,29 @@ namespace CapFrameX.Test.Overlay
                 "A tick must reach the sensor entries while a remote client reads them.");
         }
 
+        /// <summary>
+        /// Another program can hold the bus of the chip. The other sensors keep their last value through a gap.
+        /// </summary>
+        [TestMethod]
+        public async Task AMainboardSensorThatIsNoLongerReadLosesItsValue()
+        {
+            using var fixture = new RefreshFixture();
+            var load = new SensorEntry { Identifier = "/intelcpu/0/load/0", Name = "CPU Total", SensorType = "Load", HardwareType = "Cpu", HardwareName = "Test CPU" };
+            var fan = new SensorEntry { Identifier = "/lpc/nct6798d/0/fan/1", Name = "Mainboard CPU Fan", SensorType = "Fan", HardwareType = "SuperIO", HardwareName = "Test chip" };
+            fixture.Provider.Setup(provider => provider.GetOverlayEntries(true)).ReturnsAsync(CreateEntries("Local"));
+            fixture.Snapshots.OnNext((DateTime.UtcNow, new Dictionary<ISensorEntry, float> { [load] = 10, [fan] = 1350 }));
+            fixture.Start(load, fan);
+            await WaitUntil(() => fixture.OsdTicks.HasObservers, "The sensor refresh never subscribed.");
+            fixture.OsdTicks.OnNext(TimeSpan.FromHours(1));
+            await WaitUntil(() => SensorValue(fixture, fan) == 1350f, "The first tick was not applied.");
+
+            var other = new SensorEntry { Identifier = "/ram/data/0", Name = "RAM Used", SensorType = "Data", HardwareType = "Memory", HardwareName = "Test RAM" };
+            fixture.Snapshots.OnNext(Snapshot(other, 8f));
+            fixture.OsdTicks.OnNext(TimeSpan.FromHours(1));
+            await WaitUntil(() => fixture.Core.GetOverlayEntry(fan.Identifier).Value == null, "The old speed stays.");
+            Assert.AreEqual(10f, SensorValue(fixture, load));
+        }
+
         private static (DateTime, Dictionary<ISensorEntry, float>) Snapshot(ISensorEntry sensor, float value)
             => (DateTime.UtcNow, new Dictionary<ISensorEntry, float> { [sensor] = value });
 

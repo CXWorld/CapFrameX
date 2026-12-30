@@ -1,6 +1,7 @@
 using CapFrameX.Contracts.Sensor;
 using CapFrameX.Data.Session.Contracts;
 using CapFrameX.Mcp.Attributes;
+using CapFrameX.Monitoring.Contracts;
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;
@@ -21,11 +22,13 @@ namespace CapFrameX.Mcp.Tools
 
         private readonly RecordTools _recordTools;
         private readonly ISensorService _sensorService;
+        private readonly ISensorConfig _sensorConfig;
 
-        public SensorAnalysisTools(RecordTools recordTools, ISensorService sensorService)
+        public SensorAnalysisTools(RecordTools recordTools, ISensorService sensorService, ISensorConfig sensorConfig)
         {
             _recordTools = recordTools;
             _sensorService = sensorService;
+            _sensorConfig = sensorConfig;
         }
 
         // ─── cfx_get_sensor_time_series ──────────────────────────────────────
@@ -205,14 +208,17 @@ namespace CapFrameX.Mcp.Tools
         // ─── cfx_get_live_sensor_snapshot ────────────────────────────────────
 
         [McpServerTool(Name = "cfx_get_live_sensor_snapshot", ReadOnly = true,
-            Description = "Returns the current value of every detected hardware sensor (CPU/GPU/RAM/HDD channels) live. " +
+            Description = "Returns the current value of every detected hardware sensor (CPU/GPU/RAM/HDD/mainboard channels) live. " +
+                "Sensors of a mainboard's embedded controller have no value unless the overlay, a running capture or the active tile profile uses them. " +
                 "Differs from cfx_get_sensor_summary which reads aggregates from saved records.")]
         public async Task<LiveSensorSnapshotResult> GetLiveSensorSnapshot(
             [Description("Optional case-insensitive substring filter on sensor name or hardware name.")] string filter = null,
             [Description("Maximum entries returned. 0 = unlimited.")] int maxEntries = 0)
         {
-            var entries = (await _sensorService.GetSensorEntries().ConfigureAwait(false))
-                ?? Enumerable.Empty<ISensorEntry>();
+            // Only evaluated sensors are read; the others would come with the value of their last read.
+            IEnumerable<ISensorEntry> entries;
+            using (_sensorConfig.AcquireAllSensors())
+                entries = await _sensorService.GetSensorEntries().ConfigureAwait(false) ?? Enumerable.Empty<ISensorEntry>();
 
             var result = new LiveSensorSnapshotResult { CapturedAt = DateTime.UtcNow };
             foreach (var e in entries)

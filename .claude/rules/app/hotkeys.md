@@ -3,6 +3,8 @@ paths:
   - "source/CapFrameX.Hotkey/**"
   - "source/CapFrameX.Test/Hotkey/**"
   - "source/**/HotkeyWitnessIntegrationTest.cs"
+  - "source/**/OverlayViewModel.Designs.cs"
+  - "source/**/OverlayModeHotkeyTest.cs"
 ---
 
 # Global hotkeys and the hotkey witness
@@ -62,3 +64,13 @@ load. Gaps of minutes in logs from .NET 10 and older are standby time (see "Tick
 
 The boxes that set a hotkey (`*HotkeyTextBox_PreviewKeyDown`, Capture and Overlay page) take every key as
 the new one except Tab and Shift+Tab, which move the focus (`CXHotkey.MovesFocus`). Test: `HotkeyTextBoxTest`.
+
+Two hotkeys with the same keys both run, in the order of `HotkeyDictionaryBuilder.BuildRegistrations`; nothing
+warns about it. With the same trigger key and other modifiers, the exact combination wins.
+
+The row/tile hotkey (`OverlayModeHotkey`, not set by default) switches the overlay mode as the switch of the Overlay
+page does, with two differences, because it is pressed in a game. It activates the tile profile without showing the
+overlay (`IOverlayDesignService.Activate`, `showOverlay: false`): a capture hides the overlay on its own thread, so a
+check before the switch alone could bring it back in the middle of a capture. And it does nothing while the overlay
+is hidden or a capture is busy (`CaptureManager.IsBusy`: countdown to file written). A switch to tiles reads the
+whole design library, which took 70 to 165 ms (measured 2026-12-29). Test: `OverlayModeHotkeyTest`.

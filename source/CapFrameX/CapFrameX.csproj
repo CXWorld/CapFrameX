@@ -41,6 +41,11 @@
       <Link>LICENSE</Link>
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </None>
+    <!-- CapFrameX.ADLX.dll contains code of AMD's ADLX SDK, whose MIT license has to ship with it. -->
+    <None Include="..\CapFrameX.ADLX\SDK\LICENSE">
+      <Link>ADLX\LICENSE</Link>
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
     <None Include="Files\bf0822e8-2e55-4b99-82ee-939d8ac2384e.bat">
       <CopyToOutputDirectory>Always</CopyToOutputDirectory>
     </None>

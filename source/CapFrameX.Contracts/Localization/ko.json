@@ -51,13 +51,13 @@
     "OverlayEditor_MergeUnreadable": "이 프로필은 병합할 수 없습니다: {0}",
     "OverlayEditor_MergeConfirm": "병합",
     "OverlayEditor_Loading": "저장된 타일 프로필을 불러오는 중…",
-    "OverlayEditor_SourceHelp": "프리셋을 선택한 다음 타일을 선택하여 소스와 모양을 편집하세요.",
-    "OverlayEditor_RefreshSources": "소스 새로 고침",
+    "OverlayEditor_SourceHelp": "프리셋을 선택한 다음 타일을 선택하여 센서와 모양을 편집하세요.",
+    "OverlayEditor_RefreshSources": "센서 새로 고침",
     "OverlayEditor_RefreshSourcesHint": "사용 가능한 모든 CapFrameX 하드웨어 센서를 다시 검색합니다.",
-    "OverlayEditor_DemoSources": "데모 미리 보기입니다. 하드웨어 소스를 선택하려면 CapFrameX 원격 측정을 연결하세요.",
-    "OverlayEditor_DiscoveringSources": "CapFrameX 원격 측정 소스를 검색하는 중…",
-    "OverlayEditor_SourcesReady": "소스 {0}개 · 오버레이 값 및 하드웨어 원격 측정 · 없는 측정값은 —로 표시됩니다",
-    "OverlayEditor_SourcesFailed": "소스를 새로 고칠 수 없습니다: {0}",
+    "OverlayEditor_DemoSources": "데모 미리 보기입니다. 하드웨어 센서를 선택하려면 CapFrameX 원격 측정을 연결하세요.",
+    "OverlayEditor_DiscoveringSources": "센서를 검색하는 중…",
+    "OverlayEditor_SourcesReady": "센서 {0}개 · 오버레이 값 및 하드웨어 원격 측정 · 없는 측정값은 —로 표시됩니다",
+    "OverlayEditor_SourcesFailed": "센서를 새로 고칠 수 없습니다: {0}",
     "OverlayEditor_TelemetryStopped": "실시간 원격 측정이 중지되었습니다: {0}",
     "OverlayEditor_PreviewUnavailable": "실시간 미리 보기를 사용할 수 없습니다: {0}",
     "OverlayEditor_RowsFailed": "기존 행을 새로 고칠 수 없습니다: {0}",
@@ -151,6 +151,7 @@
     "OverlayDesignError_SceneVersion": "저장된 오버레이 디자인의 버전이 지원되지 않거나 네이티브 장면이 없습니다.",
     "OverlayDesignError_TelemetryCapacity": "선택한 오버레이 측정값이 원격 측정 채널의 용량을 초과합니다.",
     "OverlayDesignError_StreamStart": "원격 측정 스트림을 시작할 수 없습니다.",
+    "OverlayView_ModeHotkey": "행/타일 단축키",
     "OverlayView_OverlayMode": "오버레이 모드",
     "OverlayDesigns_Tab": "타일 오버레이",
     "OverlayDesigns_Title": "타일 오버레이",
@@ -263,6 +264,7 @@
     "CaptureViewModel_CapturingInProgressSetTime": "캡처 중(설정 시간: {0}초)...",
     "CaptureViewModel_ChangesApplyTo0Only": "변경 사항은 {0}에만 적용됩니다",
     "CaptureViewModel_CreatingCaptureFile": "캡처 파일 생성 중...",
+    "CaptureViewModel_FramesBlockedByServiceOf0": "Windows에서 프레임이 전달되지 않습니다. Intel 서비스 \"{0}\"이(가) 중지되면서 PresentMon을 차단하는 세션을 남겼습니다. 이 세션을 종료하거나 PC를 다시 시작하세요.",
     "CaptureViewModel_FrametimeMs": "프레임 시간 [ms]",
     "CaptureViewModel_Global": "전역",
     "CaptureViewModel_GlobalCaptureDuration": "전역 캡처 시간",
@@ -293,6 +295,8 @@
     "CaptureView_CaptureSettings": "캡처 설정",
     "CaptureView_CaptureTimeS": "캡처 시간 [s]",
     "CaptureView_ClearLoggerOutput": "로그 출력 지우기",
+    "CaptureView_EndBlockingSession": "차단 중인 세션 종료",
+    "CaptureView_EndBlockingSessionToolTip": "ETW 세션 DCA_PMON을 종료합니다. Intel 서비스 자체는 변경되지 않습니다.",
     "CaptureView_EnterAValidDuration": "0초 이상의 유효한 시간을 입력하세요(0 = 제한 없음).",
     "CaptureView_Errors": "오류",
     "CaptureView_HotkeyPressBackspaceDeleteOrEsc": "단축키는 최대 두 개의 보조 키(Ctrl, Shift 또는 Alt)와 조합할 수 있습니다. 지우려면 Backspace, Delete 또는 Esc를 누르세요.",
@@ -1965,6 +1969,7 @@
     "Mainboard Name": "메인보드 이름",
     "Multiple processes detected": "여러 프로세스 감지됨",
     "Network Ping": "네트워크 핑",
+    "No frames from Windows": "Windows에서 프레임이 오지 않음",
     "OS": "OS",
     "OS Version": "OS 버전",
     "Overlay hook status": "오버레이 후킹 상태",
@@ -2029,6 +2034,70 @@
   // rule above a generic one of the same length. Text in double quotes (game names) is not translated.
   // Korean replacements preserve units and technical abbreviations.
   "phrases": [
+    {
+      "pattern": "\\(est\\.\\)",
+      "replacement": "(추정)"
+    },
+    {
+      "pattern": "\\bCPU Optional Fan\\b",
+      "replacement": "CPU 보조 팬"
+    },
+    {
+      "pattern": "\\bCPU Fan\\b",
+      "replacement": "CPU 팬"
+    },
+    {
+      "pattern": "\\bSystem Fan\\b",
+      "replacement": "시스템 팬"
+    },
+    {
+      "pattern": "\\bChassis Fan\\b",
+      "replacement": "섀시 팬"
+    },
+    {
+      "pattern": "\\bChipset Fan\\b",
+      "replacement": "칩셋 팬"
+    },
+    {
+      "pattern": "\\bPower Fan\\b",
+      "replacement": "파워 팬"
+    },
+    {
+      "pattern": "\\bWater Pump\\b",
+      "replacement": "워터 펌프"
+    },
+    {
+      "pattern": "\\bAIO Pump\\b",
+      "replacement": "AIO 펌프"
+    },
+    {
+      "pattern": "\\bWater In\\b",
+      "replacement": "냉각수 입구"
+    },
+    {
+      "pattern": "\\bWater Out\\b",
+      "replacement": "냉각수 출구"
+    },
+    {
+      "pattern": "\\bWater Flow\\b",
+      "replacement": "냉각수 유량"
+    },
+    {
+      "pattern": "\\bCMOS Battery\\b",
+      "replacement": "CMOS 배터리"
+    },
+    {
+      "pattern": "\\bCPU Socket\\b",
+      "replacement": "CPU 소켓"
+    },
+    {
+      "pattern": "\\bChipset\\b",
+      "replacement": "칩셋"
+    },
+    {
+      "pattern": "\\bMainboard\\b",
+      "replacement": "메인보드"
+    },
     {
       "pattern": "\\bCPU PROCHOT Limit\\b",
       "replacement": "CPU PROCHOT 제한"

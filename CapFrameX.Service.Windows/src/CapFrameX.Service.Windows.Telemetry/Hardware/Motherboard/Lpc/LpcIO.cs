@@ -9,6 +9,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Text;
 using System.Threading;
+using CapFrameX.Service.Monitoring.KernelDriver;
 
 namespace CapFrameX.Service.Monitoring.Hardware.Motherboard.Lpc;
 
@@ -16,21 +17,48 @@ internal class LpcIO
 {
     private readonly StringBuilder _report = new();
     private readonly List<ISuperIO> _superIOs = new();
+    private readonly Func<ILpcPort> _createPort;
 
-    public LpcIO(Motherboard motherboard)
+    /// <param name="motherboard">The board: a few chips share an ID and differ by board.</param>
+    /// <param name="createPort">Opens the driver module that reaches the ports, once per configuration port.</param>
+    public LpcIO(MainboardIdentity motherboard, Func<ILpcPort> createPort)
     {
-        if (!Mutexes.WaitIsaBus(100))
+        _createPort = createPort;
+
+        // Another monitoring program may hold the bus for a moment; without it no chip is found until the next start.
+        if (!Mutexes.WaitIsaBus(DetectionBusTimeout))
+        {
+            _report.AppendLine("Error: Could not lock the ISA bus");
             return;
+        }
 
-        Detect(motherboard);
-
-        Mutexes.ReleaseIsaBus();
-
-        if (Ipmi.IsBmcPresent())
-            _superIOs.Add(new Ipmi(motherboard.Manufacturer));
+        try
+        {
+            Detect(motherboard);
+        }
+        finally
+        {
+            Mutexes.ReleaseIsaBus();
+        }
     }
 
     public ISuperIO[] SuperIO => _superIOs.ToArray();
+
+    public string GetReport()
+    {
+        if (_report.Length > 0)
+        {
+            return "LpcIO" + Environment.NewLine + Environment.NewLine + _report;
+        }
+
+        return null;
+    }
+
+    public void Close()
+    {
+        foreach (ISuperIO superIO in _superIOs)
+            superIO.Close();
+    }
 
     private void ReportUnknownChip(LpcPort port, string type, int chip)
     {
@@ -61,17 +89,23 @@ internal class LpcIO
         return false;
     }
 
-    private void Detect(Motherboard motherboard)
+    private void Detect(MainboardIdentity motherboard)
     {
         for (int i = 0; i < REGISTER_PORTS.Length; i++)
         {
-            var port = new LpcPort(REGISTER_PORTS[i], VALUE_PORTS[i]);
+            var port = new LpcPort(REGISTER_PORTS[i], VALUE_PORTS[i], _createPort());
 
-            if (DetectWinbondFintek(port, motherboard))
+            if (DetectWinbondFintek(port, motherboard, out int unknownChipId))
                 continue;
 
-            if (DetectIT87(port, motherboard))
+            // An ITE chip that the BIOS left in configuration mode (such as the second chip on 0x4E on
+            // Gigabyte AM5 boards) answers the Winbond/Nuvoton/Fintek probe too. Only report that probe's
+            // chip ID as unknown if DetectIT87 doesn't identify the chip either.
+            if (DetectIT87(port))
                 continue;
+
+            if (unknownChipId != 0)
+                ReportUnknownChip(port, "Winbond / Nuvoton / Fintek", unknownChipId);
 
             if (DetectSmsc(port))
                 continue;
@@ -80,24 +114,9 @@ internal class LpcIO
         }
     }
 
-    public string GetReport()
+    private bool DetectWinbondFintek(LpcPort port, MainboardIdentity motherboard, out int unknownChipId)
     {
-        if (_report.Length > 0)
-        {
-            return "LpcIO" + Environment.NewLine + Environment.NewLine + _report;
-        }
-
-        return null;
-    }
-
-    public void Close()
-    {
-        foreach (ISuperIO superIO in _superIOs)
-            superIO.Close();
-    }
-
-    private bool DetectWinbondFintek(LpcPort port, Motherboard motherboard)
-    {
+        unknownChipId = 0;
         port.WinbondNuvotonFintekEnter();
 
         byte logicalDeviceNumber = 0;
@@ -378,7 +397,12 @@ internal class LpcIO
                         logicalDeviceNumber = WINBOND_NUVOTON_HARDWARE_MONITOR_LDN;
                         break;
                     case 0x2A:
-                        chip = Chip.NCT6796DR;
+                        chip = motherboard.Model switch
+                        {
+                            Model.X870E_NOVA_WIFI => Chip.NCT5585D,
+                            _ => Chip.NCT6796DR
+                        };
+
                         logicalDeviceNumber = WINBOND_NUVOTON_HARDWARE_MONITOR_LDN;
                         break;
                     case 0x51:
@@ -401,34 +425,19 @@ internal class LpcIO
                 switch (revision)
                 {
                     case 0x92:
-                        switch (motherboard.Model)
+                        // MSI AM5/LGA1851 800 Series Motherboard Compatibility (Nuvoton NCT6687DR)
+                        if (motherboard.Manufacturer == Manufacturer.MSI &&
+                            (motherboard.ProductName.Contains("B840", StringComparison.OrdinalIgnoreCase) ||
+                             motherboard.ProductName.Contains("B850", StringComparison.OrdinalIgnoreCase) ||
+                             motherboard.ProductName.Contains("B860", StringComparison.OrdinalIgnoreCase) ||
+                             motherboard.ProductName.Contains("X870", StringComparison.OrdinalIgnoreCase) ||
+                             motherboard.ProductName.Contains("Z890", StringComparison.OrdinalIgnoreCase)))
                         {
-                            case Model.B840P_PRO_WIFI:
-                            case Model.B850_GAMING_PLUS_WIFI:
-                            case Model.B850P_PRO_WIFI:
-                            case Model.B850M_MORTAR_WIFI:
-                            case Model.B850_TOMAHAWK_MAX_WIFI:
-                            case Model.B850_EDGE_TI_WIFI:
-                            case Model.X870_GAMING_PLUS_WIFI:
-                            case Model.X870_TOMAHAWK_WIFI:
-                            case Model.X870P_PRO_WIFI:
-                            case Model.X870E_TOMAHAWK_WIFI:
-                            case Model.X870E_CARBON_WIFI:
-                            case Model.X870E_EDGE_TI_WIFI:
-                            case Model.X870E_GODLIKE:
-                            case Model.Z890_ACE:
-                            case Model.Z890_CARBON_WIFI:
-                            case Model.Z890_TOMAHAWK_WIFI:
-                            case Model.Z890_EDGE_TI_WIFI:
-                            case Model.Z890P_PRO_WIFI:
-                            case Model.Z890A_PRO_WIFI:
-                            case Model.Z890S_PRO_WIFI:
-                            case Model.B850S_PRO_WIFI6E:
-                                chip = Chip.NCT6687DR; // MSI AM5/LGA1851 Compatibility
-                                break;
-                            default:
-                                chip = Chip.NCT6687D;
-                                break;
+                            chip = Chip.NCT6687DR;
+                        }
+                        else
+                        {
+                            chip = Chip.NCT6687D;
                         }
 
                         logicalDeviceNumber = WINBOND_NUVOTON_HARDWARE_MONITOR_LDN;
@@ -440,7 +449,12 @@ internal class LpcIO
                 switch (revision)
                 {
                     case 0x02:
-                        chip = Chip.NCT6799D;
+                        chip = motherboard.Model switch
+                        {
+                            Model.X870E_NOVA_WIFI or Model.B650M_HDV_M_2 => Chip.NCT6796DS,
+                            _ => Chip.NCT6799D
+                        };
+
                         logicalDeviceNumber = WINBOND_NUVOTON_HARDWARE_MONITOR_LDN;
                         break;
                     case 0x06:
@@ -457,24 +471,37 @@ internal class LpcIO
             if (id is not 0 and not 0xff)
             {
                 port.WinbondNuvotonFintekExit();
-                ReportUnknownChip(port, "Winbond / Nuvoton / Fintek", (id << 8) | revision);
+                unknownChipId = (id << 8) | revision;
             }
         }
         else
         {
             port.FindBars();
             port.Select(logicalDeviceNumber);
+
+            // Some NCT6701D firmware leaves the hardware-monitor logical device disabled.
+            if (chip == Chip.NCT6701D)
+                port.EnableNct6701DHardwareMonitor();
+
             ushort address = port.ReadWord(BASE_ADDRESS_REGISTER);
             Thread.Sleep(1);
             ushort verify = port.ReadWord(BASE_ADDRESS_REGISTER);
+
+            // The D8 family can expose the runtime base through the alternate 0x64/0x65 pair.
+            if (chip == Chip.NCT6701D && address == verify && IsInvalidRuntimeBase(address))
+            {
+                address = port.ReadWord(ALTERNATE_BASE_ADDRESS_REGISTER);
+                Thread.Sleep(1);
+                verify = port.ReadWord(ALTERNATE_BASE_ADDRESS_REGISTER);
+            }
 
             ushort vendorId = port.ReadWord(FINTEK_VENDOR_ID_REGISTER);
 
             // disable the hardware monitor i/o space lock on NCT679XD chips
             if (address == verify &&
-                chip is Chip.NCT6791D or Chip.NCT6792D or Chip.NCT6792DA or Chip.NCT6793D or Chip.NCT6795D or Chip.NCT6796D or Chip.NCT6796DR or Chip.NCT6798D or Chip.NCT6797D or Chip.NCT6799D or Chip.NCT6701D)
+                chip is Chip.NCT6791D or Chip.NCT6792D or Chip.NCT6792DA or Chip.NCT6793D or Chip.NCT6795D or Chip.NCT6796D or Chip.NCT6796DR or Chip.NCT6796DS or Chip.NCT6798D or Chip.NCT6797D or Chip.NCT6799D or Chip.NCT6701D)
             {
-                port.NuvotonDisableIOSpaceLock();
+                port.NuvotonDisableIOSpaceLock((ushort)((id << 8) | revision));
             }
 
             port.WinbondNuvotonFintekExit();
@@ -495,7 +522,7 @@ internal class LpcIO
             if ((address & 0x07) == 0x05)
                 address &= 0xFFF8;
 
-            if (address < 0x100 || (address & 0xF007) != 0)
+            if (IsInvalidRuntimeBase(address))
             {
                 _report.Append("Chip ID: 0x");
                 _report.AppendLine(chip.ToString("X"));
@@ -518,7 +545,12 @@ internal class LpcIO
                 case Chip.W83667HG:
                 case Chip.W83667HGB:
                 case Chip.W83687THF:
-                    _superIOs.Add(new W836XX(port, chip, revision, address));
+                    _superIOs.Add(new W836XX(port,
+                                             chip,
+                                             revision,
+                                             address,
+                                             CreateWinbondNuvotonRegister(port, id, revision, logicalDeviceNumber, address, chip)));
+
                     break;
 
                 case Chip.NCT610XD:
@@ -532,6 +564,7 @@ internal class LpcIO
                 case Chip.NCT6795D:
                 case Chip.NCT6796D:
                 case Chip.NCT6796DR:
+                case Chip.NCT6796DS:
                 case Chip.NCT6797D:
                 case Chip.NCT6798D:
                 case Chip.NCT6799D:
@@ -540,7 +573,13 @@ internal class LpcIO
                 case Chip.NCT6687DR:
                 case Chip.NCT6683D:
                 case Chip.NCT6701D:
-                    _superIOs.Add(new Nct677X(port, chip, revision, address));
+                case Chip.NCT5585D:
+                    _superIOs.Add(new Nct677X(port,
+                                              chip,
+                                              revision,
+                                              address,
+                                              CreateWinbondNuvotonRegister(port, id, revision, logicalDeviceNumber, address, chip)));
+
                     break;
 
                 case Chip.F71858:
@@ -566,7 +605,11 @@ internal class LpcIO
                         return false;
                     }
 
-                    _superIOs.Add(new F718XX(port, chip, address));
+                    _superIOs.Add(new F718XX(port,
+                                             chip,
+                                             address,
+                                             CreateFintekRegister(port, id, revision, logicalDeviceNumber, address)));
+
                     break;
             }
 
@@ -576,7 +619,7 @@ internal class LpcIO
         return false;
     }
 
-    private bool DetectIT87(LpcPort port, Motherboard motherboard)
+    private bool DetectIT87(LpcPort port)
     {
         // IT87XX can enter only on port 0x2E
         // IT8792 using 0x4E
@@ -584,12 +627,27 @@ internal class LpcIO
             return false;
 
         // Read the chip ID before entering.
-        // If already entered (not 0xFFFF) and the register port is 0x4E, it is most likely bugged and should be left alone.
-        // Entering IT8792 in this state will result in IT8792 reporting with chip ID of 0x8883.
+        // The BIOS leaves a second chip on 0x4E in configuration mode, so only enter when nothing answers.
         if (port.RegisterPort != 0x4E || !port.TryReadWord(CHIP_ID_REGISTER, out ushort chipId))
         {
             port.IT87Enter();
             chipId = port.ReadWord(CHIP_ID_REGISTER);
+        }
+
+        // Gigabyte AM5 boards connect the second chip through an ITE IT8883 eSPI-to-LPC bridge, which also reacts
+        // to the enter key on 0x4E: it then answers with its own chip ID 0x8883 and hides the chip behind it.
+        // Writing 0x80 to its register 0x22, as the board's BIOS does during early boot, makes the bridge
+        // transparent again while the chip behind it stays in configuration mode. Exiting configuration mode
+        // instead would also close the chip behind the bridge until the next reboot.
+        if (port.RegisterPort == 0x4E && chipId == IT8883_BRIDGE_CHIP_ID)
+        {
+            port.WriteByte(IT8883_BRIDGE_CONTROL_REGISTER, IT8883_BRIDGE_TRANSPARENT);
+            Thread.Sleep(1);
+            chipId = port.ReadWord(CHIP_ID_REGISTER);
+
+            _report.Append("IT8883 eSPI-to-LPC bridge at 0x4E made transparent, chip ID now 0x");
+            _report.AppendLine(chipId.ToString("X", CultureInfo.InvariantCulture));
+            _report.AppendLine();
         }
 
         Chip chip = chipId switch
@@ -640,7 +698,7 @@ internal class LpcIO
             Thread.Sleep(1);
             ushort verify = port.ReadWord(BASE_ADDRESS_REGISTER);
 
-            byte version = (byte)(port.ReadByte(IT87_CHIP_VERSION_REGISTER) & 0x0F);
+            byte revision = port.ReadByte(IT87_CHIP_VERSION_REGISTER);
 
             ushort gpioAddress;
             ushort gpioVerify;
@@ -684,15 +742,117 @@ internal class LpcIO
                 return false;
             }
 
-            _superIOs.Add(new IT87XX(port, chip, address, gpioAddress, version, motherboard, null));
+            _superIOs.Add(new IT87XX(port,
+                                     chip,
+                                     address,
+                                     gpioAddress,
+                                     (byte)(revision & 0x0F),
+                                     CreateIteEnvironmentRegister(port, chipId, revision, address, chip)));
+
             return true;
         }
 
         return false;
     }
 
+    private static bool IsInvalidRuntimeBase(ushort address)
+    {
+        return address < 0x100 || (address & 0xF007) != 0;
+    }
+
+    private static ISuperIoRegister CreateWinbondNuvotonRegister
+    (
+        LpcPort port,
+        byte chipId,
+        byte revision,
+        byte logicalDeviceNumber,
+        ushort address,
+        Chip chip)
+    {
+        bool usesNuvotonEsio = chip is Chip.NCT6683D or Chip.NCT6686D or Chip.NCT6687D or Chip.NCT6687DR;
+
+        return port.CreateSuperIoRegister(new SuperIoRuntimeRegistration
+        {
+            Vendor = SuperIoRuntimeVendor.NuvotonWinbond,
+            AccessKind = usesNuvotonEsio ? SuperIoRuntimeKind.NuvotonEsio : SuperIoRuntimeKind.BankedIndexedIo,
+            RawChipId = CreateRawChipId(chipId, revision),
+            RawRevision = revision,
+            ConfigIndexPort = port.RegisterPort,
+            ConfigDataPort = port.ValuePort,
+            RuntimeIndexPort = (ushort)(address + 0x05),
+            RuntimeDataPort = (ushort)(address + 0x06),
+            RuntimeBankPort = (ushort)(address + (usesNuvotonEsio ? 0x04 : 0x06)),
+            BaseAddress = address,
+            LogicalDeviceNumber = logicalDeviceNumber,
+            BankSelectRegister = usesNuvotonEsio ? (byte)0 : (byte)0x4E,
+            RuntimeAddressRegister = BASE_ADDRESS_REGISTER,
+        });
+    }
+
+    private static ISuperIoRegister CreateFintekRegister
+    (
+        LpcPort port,
+        byte chipId,
+        byte revision,
+        byte logicalDeviceNumber,
+        ushort address)
+    {
+        return port.CreateSuperIoRegister(new SuperIoRuntimeRegistration
+        {
+            Vendor = SuperIoRuntimeVendor.Fintek,
+            AccessKind = SuperIoRuntimeKind.IndexedIo,
+            RawChipId = CreateRawChipId(chipId, revision),
+            RawRevision = revision,
+            ConfigIndexPort = port.RegisterPort,
+            ConfigDataPort = port.ValuePort,
+            RuntimeIndexPort = (ushort)(address + 0x05),
+            RuntimeDataPort = (ushort)(address + 0x06),
+            BaseAddress = address,
+            LogicalDeviceNumber = logicalDeviceNumber,
+            RuntimeAddressRegister = BASE_ADDRESS_REGISTER,
+        });
+    }
+
+    private static ISuperIoRegister CreateIteEnvironmentRegister
+    (
+        LpcPort port,
+        ushort chipId,
+        byte revision,
+        ushort address,
+        Chip chip)
+    {
+        return port.CreateSuperIoRegister(new SuperIoRuntimeRegistration
+        {
+            Vendor = SuperIoRuntimeVendor.Ite,
+            AccessKind = SuperIoRuntimeKind.IndexedIo,
+            RawChipId = CreateRawChipId(chipId, revision),
+            RawRevision = revision,
+            ConfigIndexPort = port.RegisterPort,
+            ConfigDataPort = port.ValuePort,
+            RuntimeIndexPort = (ushort)(address + 0x05),
+            RuntimeDataPort = (ushort)(address + 0x06),
+            BaseAddress = address,
+            LogicalDeviceNumber = IT87_ENVIRONMENT_CONTROLLER_LDN,
+            RuntimeAddressRegister = BASE_ADDRESS_REGISTER,
+            ValidateSelectedRegister = chip != Chip.IT8688E,
+        });
+    }
+
+    private static uint CreateRawChipId(byte chipId, byte revision)
+    {
+        return ((uint)chipId << 24) | ((uint)revision << 16);
+    }
+
+    private static uint CreateRawChipId(ushort chipId, byte revision)
+    {
+        return ((uint)chipId << 16) | ((uint)revision << 8);
+    }
+
+    private const int DetectionBusTimeout = 1000;
+
     // ReSharper disable InconsistentNaming
     private const byte BASE_ADDRESS_REGISTER = 0x60;
+    private const byte ALTERNATE_BASE_ADDRESS_REGISTER = 0x64;
     private const byte CHIP_ID_REGISTER = 0x20;
     private const byte CHIP_REVISION_REGISTER = 0x21;
 
@@ -702,13 +862,16 @@ internal class LpcIO
     private const byte IT8705_GPIO_LDN = 0x05;
     private const byte IT87XX_GPIO_LDN = 0x07;
 
-    // Shared Memory/Flash Interface
     private const byte WINBOND_NUVOTON_HARDWARE_MONITOR_LDN = 0x0B;
 
     private const ushort FINTEK_VENDOR_ID = 0x1934;
 
     private const byte FINTEK_VENDOR_ID_REGISTER = 0x23;
     private const byte IT87_CHIP_VERSION_REGISTER = 0x22;
+
+    private const ushort IT8883_BRIDGE_CHIP_ID = 0x8883;
+    private const byte IT8883_BRIDGE_CONTROL_REGISTER = 0x22;
+    private const byte IT8883_BRIDGE_TRANSPARENT = 0x80;
 
     private readonly ushort[] REGISTER_PORTS = { 0x2E, 0x4E };
 

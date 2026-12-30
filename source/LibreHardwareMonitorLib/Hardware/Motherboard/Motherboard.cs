@@ -1,4 +1,4 @@
-// This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0.
+﻿// This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0.
 // If a copy of the MPL was not distributed with this file, You can obtain one at http://mozilla.org/MPL/2.0/.
 // Copyright (C) LibreHardwareMonitor and Contributors.
 // Partial Copyright (C) Michael Möller <mmoeller@openhardwaremonitor.org> and Contributors.
@@ -6,10 +6,15 @@
 
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Text;
+using CapFrameX.Monitoring.Contracts;
+using LibreHardwareMonitor.KernelDriver;
 using LibreHardwareMonitor.Hardware.Motherboard.Lpc;
 using LibreHardwareMonitor.Hardware.Motherboard.Lpc.EC;
+using LibreHardwareMonitor.PawnIo;
+using Serilog;
 using OperatingSystem = LibreHardwareMonitor.Software.OperatingSystem;
 
 namespace LibreHardwareMonitor.Hardware.Motherboard;
@@ -26,72 +31,138 @@ public class Motherboard : IHardware
     private string _customName;
 
     /// <summary>
-    /// Creates motherboard instance by retrieving information from <see cref="LibreHardwareMonitor.Hardware.SMBios" /> and creates a new <see cref="SubHardware" /> based on data from <see cref="LpcIO" />
-    /// and <see cref="EmbeddedController" />.
+    /// Finds the hardware monitoring chips of the mainboard and creates their sensors.
     /// </summary>
     /// <param name="smBios"><see cref="LibreHardwareMonitor.Hardware.SMBios" /> table containing motherboard data.</param>
     /// <param name="settings">Additional settings passed by <see cref="IComputer" />.</param>
-    public Motherboard(SMBios smBios, ISettings settings)
+    /// <param name="sensorConfig">Knows which sensors are evaluated; a chip is only read while one of its sensors is.</param>
+    public Motherboard(SMBios smBios, ISettings settings, ISensorConfig sensorConfig = null)
+        : this(smBios, MainboardIdentity.From(smBios), settings, sensorConfig, () => new LpcIo(), true, openChipset: IntelPchThermal.Open)
+    { }
+
+    /// <param name="smBios">The SMBIOS, for the report.</param>
+    /// <param name="identity">The mainboard.</param>
+    /// <param name="settings">Additional settings passed by <see cref="IComputer" />.</param>
+    /// <param name="sensorConfig">Knows which sensors are evaluated.</param>
+    /// <param name="createPort">Opens the driver module for the ports of the chips. Tests put a simulated chip behind it.</param>
+    /// <param name="findControllers">Whether to look for embedded and management controllers.</param>
+    /// <param name="clockMilliseconds">The clock behind the read intervals; the system's by default.</param>
+    /// <param name="openChipset">Opens the temperature sensor of an Intel chipset; null looks for none.</param>
+    internal Motherboard(SMBios smBios, MainboardIdentity identity, ISettings settings, ISensorConfig sensorConfig, Func<ILpcPort> createPort, bool findControllers, Func<long> clockMilliseconds = null, Func<IntelPchThermal> openChipset = null)
     {
-        IReadOnlyList<ISuperIO> superIO;
         _settings = settings;
         SMBios = smBios;
+        Manufacturer = identity.Manufacturer;
+        Model = identity.Model;
 
-        Manufacturer = smBios.Board == null ? Manufacturer.Unknown : Identification.GetManufacturer(smBios.Board.ManufacturerName);
-        Model = smBios.Board == null ? Model.Unknown : Identification.GetModel(smBios.Board.ProductName);
-
-        if (smBios.Board != null)
-        {
-            if (!string.IsNullOrEmpty(smBios.Board.ProductName))
-            {
-                if (Manufacturer == Manufacturer.Unknown)
-                    _name = smBios.Board.ProductName;
-                else
-                    _name = Manufacturer + " " + smBios.Board.ProductName;
-            }
-            else
-            {
-                _name = Manufacturer.ToString();
-            }
-        }
+        if (identity.ProductName.Length == 0)
+            _name = Manufacturer.ToString();
         else
-        {
-            _name = nameof(Manufacturer.Unknown);
-        }
+            _name = Manufacturer == Manufacturer.Unknown ? identity.ProductName : Manufacturer + " " + identity.ProductName;
 
         _customName = settings.GetValue(new Identifier(Identifier, "name").ToString(), _name);
 
+        List<ISuperIO> superIO;
         if (OperatingSystem.IsUnix)
         {
             _lmSensors = new LMSensors();
-            superIO = _lmSensors.SuperIO;
+            superIO = _lmSensors.SuperIO.ToList();
         }
         else
         {
-            _lpcIO = new LpcIO(this);
-            superIO = _lpcIO.SuperIO;
+            _lpcIO = new LpcIO(identity, createPort);
+            superIO = _lpcIO.SuperIO.ToList();
+
+            if (findControllers && Ipmi.IsBmcPresent())
+                superIO.Add(new Ipmi());
         }
 
+        // The embedded controller first: it is only read on boards it is known for, so of two sensors with the same
+        // meaning its one gets the plain name.
+        var names = new MainboardSensorNames();
+        EmbeddedController embeddedController = findControllers ? EmbeddedController.Create(identity, names, superIO.Count, settings, sensorConfig) : null;
+        var subHardware = new List<IHardware>();
 
-        EmbeddedController embeddedController = EmbeddedController.Create(Model, settings);
-
-        List<IHardware> subHardwareList = new List<IHardware>();
-
-        // there may be more than 1 of the same SuperIO chip
-        // group by chip
-        foreach (IGrouping<Chip, ISuperIO> group in superIO.GroupBy(x => x.Chip))
+        for (int position = 0; position < superIO.Count; position++)
         {
-            // index by group
-            foreach ((ISuperIO superIo, int i) in group.Select((x, i) => (x, i)))
-            {
-                subHardwareList.Add(new SuperIOHardware(this, superIo, Manufacturer, Model, settings, i));
-            }
+            // There may be more than one chip of the same type: they are numbered per type.
+            ISuperIO chip = superIO[position];
+            int index = superIO.Take(position).Count(other => other.Chip == chip.Chip);
+
+            ReadOnce(chip);
+            IReadOnlyList<MainboardSensorDefinition> definitions = MainboardSensorCatalog.Create(chip, identity, index, position, names, out bool isKnownBoard);
+            LogChip(chip, definitions, isKnownBoard);
+            subHardware.Add(new SuperIOHardware(this, chip, definitions, Model, settings, sensorConfig, index, clockMilliseconds));
         }
 
         if (embeddedController != null)
-            subHardwareList.Add(embeddedController);
+        {
+            Log.Information("Mainboard: embedded controller known for this board, {Sensors}", string.Join(", ", embeddedController.Sensors.Select(sensor => sensor.Name)));
+            subHardware.Add(embeddedController);
+        }
 
-        SubHardware = subHardwareList.ToArray();
+        bool hasMonitoringChip = subHardware.Count > 0;
+
+        // Last, so that it takes no name from a sensor the board has anyway.
+        IntelPchThermal chipset = OperatingSystem.IsUnix ? null : openChipset?.Invoke();
+        if (chipset?.IsPresent() == true)
+        {
+            var hardware = new IntelChipsetHardware(this, chipset, names, superIO.Count + 1, settings, sensorConfig, clockMilliseconds);
+            Log.Information("Mainboard: temperature sensor of the Intel chipset found: {Sensor}", hardware.Sensors[0].Name);
+            subHardware.Add(hardware);
+        }
+        else if (chipset != null)
+        {
+            Log.Information("Mainboard: the Intel chipset is known, but its temperature sensor does not answer");
+            chipset.Close();
+        }
+
+        if (!hasMonitoringChip)
+            Log.Information("Mainboard: no hardware monitoring chip found on {Mainboard}. {Report}", _name, _lpcIO?.GetReport()?.Replace(Environment.NewLine, " "));
+
+        SubHardware = subHardware.ToArray();
+    }
+
+    // The one read without a demand, at the start: which inputs of an unknown board have a sensor shows only their value.
+    // Another monitoring program may hold the bus, and a sensor missing here would drop out of the user's profile.
+    private static void ReadOnce(ISuperIO chip)
+    {
+        const int attempts = 20;
+
+        for (int i = 0; i < attempts; i++)
+        {
+            chip.Update(SuperIoReadings.All);
+            if (chip.Temperatures.Any(value => value != null) || chip.Voltages.Any(value => value != null))
+                return;
+        }
+    }
+
+    // Every input with its value and name: with it a user's log is enough to correct a name or to add a board.
+    private void LogChip(ISuperIO chip, IReadOnlyList<MainboardSensorDefinition> definitions, bool isKnownBoard)
+    {
+        Log.Information("Mainboard: {Chip} on {Mainboard}, board {Known} in the tables", ChipName.GetName(chip.Chip), _name, isKnownBoard ? "found" : "not found");
+
+        LogInputs("temperatures (°C)", SensorType.Temperature, chip.Temperatures);
+        LogInputs("fans (RPM)", SensorType.Fan, chip.Fans);
+        LogInputs("voltages at the inputs (V)", SensorType.Voltage, chip.Voltages);
+
+        void LogInputs(string kind, SensorType type, float?[] values)
+        {
+            var inputs = new List<string>();
+            for (int i = 0; i < values.Length; i++)
+            {
+                MainboardSensorDefinition definition = definitions.FirstOrDefault(candidate => candidate.Type == type && candidate.Index == i);
+                if (definition == null && values[i] == null && type != SensorType.Voltage)
+                    continue;
+
+                string source = type == SensorType.Temperature ? chip.GetTemperatureSource(i).Name : null;
+                string value = values[i]?.ToString("0.###", CultureInfo.InvariantCulture) ?? "no value";
+                string name = definition == null ? "not listed" : $"{definition.Name} [{definition.Origin}, {definition.Evidence}]";
+                inputs.Add($"{i}{(source == null ? string.Empty : " " + source)} = {value}: {name}");
+            }
+
+            Log.Information("Mainboard: {Kind}: {Inputs}", kind, string.Join("; ", inputs));
+        }
     }
 
     // The motherboard's sensors belong to its sub-hardware (super I/O chips, embedded
@@ -127,9 +198,18 @@ public class Motherboard : IHardware
         get { return _customName; }
         set
         {
-            _customName = !string.IsNullOrEmpty(value) ? value : _name;
+            string identifier = new Identifier(Identifier, "name").ToString();
 
-            _settings.SetValue(new Identifier(Identifier, "name").ToString(), _customName);
+            if (!string.IsNullOrEmpty(value))
+            {
+                _customName = value;
+                _settings.SetValue(identifier, value);
+            }
+            else
+            {
+                _customName = _name;
+                _settings.Remove(identifier);
+            }
         }
     }
 
@@ -164,7 +244,7 @@ public class Motherboard : IHardware
 
         r.AppendLine("Motherboard");
         r.AppendLine();
-        r.Append(SMBios.GetReport());
+        r.Append(SMBios?.GetReport());
 
         if (_lpcIO != null)
             r.Append(_lpcIO.GetReport());

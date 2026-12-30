@@ -57,10 +57,15 @@ internal static class Mutexes
     /// </summary>
     public static void Close()
     {
+        // Without the null, WaitMutex would take the closed mutex for a busy bus: no access until the next start.
         _isaBusMutex?.Close();
+        _isaBusMutex = null;
         _pciBusMutex?.Close();
+        _pciBusMutex = null;
         _ecMutex?.Close();
+        _ecMutex = null;
         _razerMutex?.Close();
+        _razerMutex = null;
     }
 
     public static bool WaitIsaBus(int millisecondsTimeout)

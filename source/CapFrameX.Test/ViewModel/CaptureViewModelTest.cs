@@ -21,6 +21,7 @@ using System;
 using System.Collections.ObjectModel;
 using System.Globalization;
 using System.Linq;
+using System.Reactive.Concurrency;
 using System.Reactive.Disposables;
 using System.Reactive.Subjects;
 using System.Reflection;
@@ -64,6 +65,10 @@ namespace CapFrameX.Test.ViewModel
         private ProcessList _processList;
         private SoundManager _soundManager;
         private CaptureManager _captureManager;
+        private readonly HistoricalScheduler _frameDeliveryClock = new HistoricalScheduler();
+        private FrameDeliveryMonitor _frameDeliveryMonitor;
+        private bool _isSessionOrphaned;
+        private uint _lostEvents;
         // The installed foreground hook (null without one); tests call it for a foreground change.
         private Action<int> _foregroundHook;
 
@@ -119,11 +124,14 @@ namespace CapFrameX.Test.ViewModel
 
             _mockCaptureService.AddProcess(VkcubeProcess, VkcubeProcessId);
             _processList.AddEntry(VkcubeProcess, null, false, 30d);
+            _frameDeliveryMonitor = new FrameDeliveryMonitor(() => _lostEvents += _isSessionOrphaned ? 5000u : 0u, () => _isSessionOrphaned,
+                () => !(_isSessionOrphaned = false), _frameDeliveryClock);
         }
 
         [TestCleanup]
         public void Cleanup()
         {
+            _frameDeliveryMonitor?.Dispose();
             _mockCaptureService?.Dispose();
             _mockSensorService?.Dispose();
             _mockPoweneticsService?.Dispose();
@@ -824,6 +832,55 @@ namespace CapFrameX.Test.ViewModel
             return sut;
         }
 
+        // The page said "vkcube.exe" ready to capture, as a game stays in the list while its frames stay away.
+        [TestMethod]
+        public void AnOrphanedSession_IsNamedInsteadOfTheGame_UntilItIsEnded()
+        {
+            var sut = CreateSut();
+            DisposeHeartbeat(sut);
+            InvokePrivate(sut, "UpdateProcessToCaptureList");
+            Assert.IsFalse(sut.IsFrameDeliveryBlocked);
+
+            _isSessionOrphaned = true;
+            UpdateAfterChecks(sut, 3);
+
+            Assert.IsTrue(sut.IsFrameDeliveryBlocked);
+            StringAssert.Contains(sut.CaptureStateInfo, "Energy Server Service queencreek");
+            _logEntryManagerMock.Verify(log => log.AddLogEntry(CaptureViewModel.FramesBlockedLogText, ELogMessageType.Error, true), Times.Once);
+
+            _frameDeliveryMonitor.EndBlockingSession();
+            UpdateAfterChecks(sut, 1);
+
+            Assert.IsFalse(sut.IsFrameDeliveryBlocked);
+            Assert.DoesNotContain("queencreek", sut.CaptureStateInfo);
+        }
+
+        // The capture waited for a first frame that never came and wrote no file.
+        [TestMethod]
+        public void ACapture_DoesNotStartWhileNoFramesArrive()
+        {
+            var sut = CreateSut();
+            DisposeHeartbeat(sut);
+            _isSessionOrphaned = true;
+            UpdateAfterChecks(sut, 3);
+
+            InvokePrivate(sut, "SetCaptureMode");
+
+            _logEntryManagerMock.Verify(log => log.AddLogEntry("Capture triggered, but " + CaptureViewModel.FramesBlockedLogText, ELogMessageType.Error, true), Times.Once);
+            Assert.IsFalse(_captureManager.IsCapturing);
+            Assert.IsFalse(_captureManager.LockCaptureService);
+        }
+
+        private void UpdateAfterChecks(CaptureViewModel sut, int checks)
+        {
+            for (int i = 0; i < checks; i++)
+            {
+                _frameDeliveryClock.AdvanceBy(FrameDeliveryMonitor.CheckInterval);
+                InvokePrivate(sut, "UpdateFrameDelivery");
+                InvokePrivate(sut, "UpdateProcessToCaptureList");
+            }
+        }
+
         // Without a selection a click on them did nothing.
         [TestMethod]
         public void IgnoreListButtons_NeedASelection()
@@ -862,7 +919,8 @@ namespace CapFrameX.Test.ViewModel
                 _captureManager,
                 _sensorConfigMock.Object,
                 _rtssServiceMock.Object,
-                _logEntryManagerMock.Object);
+                _logEntryManagerMock.Object,
+                _frameDeliveryMonitor);
 
             // Neither the test runner's foreground window nor a real process behind a test PID
             // may take part in the automatic target selection.

@@ -271,7 +271,9 @@ namespace CapFrameX.ViewModel.OverlayRows
                 entry.Description, CxLang.Instance.TranslateOverlayDescription(entry), entry.GroupName,
                 CxLang.Instance.TranslateOverlay(entry.GroupName), entry.StableIdentifier, entry.ValueUnitFormat,
                 category, CxLang.Instance.TranslateOverlay(category),
-                sensorType, CxLang.Instance.TranslateOverlay(sensorType), CxLang.Instance.TranslateUiText(sensorType)
+                sensorType, CxLang.Instance.TranslateOverlay(sensorType), CxLang.Instance.TranslateUiText(sensorType),
+                // The other usual word for it, which no text of the page has.
+                entry.OverlayEntryType == EOverlayEntryType.Mainboard ? "Motherboard" : null
             };
             return _searchText.Split((char[])null, StringSplitOptions.RemoveEmptyEntries)
                 .All(word => texts.Any(text => text?.Contains(word, StringComparison.OrdinalIgnoreCase) == true));

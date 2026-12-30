@@ -4,18 +4,33 @@
 // All Rights Reserved.
 
 using System.Collections.Generic;
-
-#pragma warning disable CS1591 // file exempt from XML documentation
+using CapFrameX.Monitoring.Contracts;
+using LibreHardwareMonitor.KernelDriver;
+using LibreHardwareMonitor.PawnIo;
 
 namespace LibreHardwareMonitor.Hardware.Motherboard.Lpc.EC;
 
-public class WindowsEmbeddedController : EmbeddedController
+internal sealed class WindowsEmbeddedController : EmbeddedController
 {
-    public WindowsEmbeddedController(IEnumerable<EmbeddedControllerSource> sources, ISettings settings) : base(sources, settings)
-    { }
+    // Kept open: loading the driver module again for every read would cost more than the read.
+    private readonly ILpcAcpiEc _lpcAcpiEc = new LpcAcpiEc();
+    private readonly bool _useBankSwitching;
+
+    public WindowsEmbeddedController(IEnumerable<EmbeddedControllerSource> sources, MainboardSensorNames names, int chipPosition, ISettings settings, ISensorConfig sensorConfig, bool useBankSwitching, bool areEstimates)
+        : base(sources, names, chipPosition, settings, sensorConfig, areEstimates: areEstimates)
+    {
+        _useBankSwitching = useBankSwitching;
+    }
+
+    /// <inheritdoc />
+    public override void Close()
+    {
+        base.Close();
+        _lpcAcpiEc.Close();
+    }
 
     protected override IEmbeddedControllerIO AcquireIOInterface()
     {
-        return new WindowsEmbeddedControllerIO();
+        return new WindowsEmbeddedControllerIO(_lpcAcpiEc, _useBankSwitching);
     }
 }

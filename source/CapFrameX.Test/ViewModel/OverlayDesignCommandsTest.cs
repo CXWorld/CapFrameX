@@ -919,7 +919,7 @@ namespace CapFrameX.Test.ViewModel
             public List<string> DeletedIds { get; } = new List<string>();
             public event EventHandler Changed;
             public void RefreshProfiles() => Changed?.Invoke(this, EventArgs.Empty);
-            public void Activate(string profileId)
+            public void Activate(string profileId, bool showOverlay = true)
             {
                 ActivationCalls++;
                 if (ActivationError != null) throw ActivationError;

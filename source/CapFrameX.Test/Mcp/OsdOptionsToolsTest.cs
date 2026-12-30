@@ -209,6 +209,23 @@ namespace CapFrameX.Test.Mcp
         }
 
         [TestMethod]
+        public void SetOsdOptions_TheOverlayModeHotkeyCanBeSetAndClearedAlone()
+        {
+            var config = CreateConfiguration();
+            var tool = CreateOsdOptionsTool(config);
+
+            var assigned = tool.SetOsdOptions(overlayModeHotkey: "Alt+T");
+            CollectionAssert.AreEqual(new[] { nameof(IAppConfiguration.OverlayModeHotkey) }, assigned.ChangedProperties);
+            Assert.AreEqual("Alt+T", assigned.Options.OverlayModeHotkey);
+
+            Assert.ThrowsExactly<ArgumentException>(() => tool.SetOsdOptions(overlayModeHotkey: "Alt+NoKey"));
+            Assert.AreEqual("Alt+T", config.Object.OverlayModeHotkey);
+
+            var cleared = tool.SetOsdOptions(overlayModeHotkey: string.Empty);
+            Assert.AreEqual(string.Empty, cleared.Options.OverlayModeHotkey);
+        }
+
+        [TestMethod]
         public void SetOsdOptions_FontFamilySetsTheClassicFontAndAnEmptyNameRestoresTheDefault()
         {
             var config = CreateConfiguration();
@@ -684,7 +701,7 @@ namespace CapFrameX.Test.Mcp
             var provider = new Mock<IOverlayEntryProvider>();
             provider.Setup(service => service.GetOverlayEntry("Framerate")).Returns(entry);
             var tool = new ConfigWriteTools(CreateConfiguration().Object, overlayService.Object,
-                provider.Object, null, null, null);
+                provider.Object, null, null, null, null);
 
             var result = tool.ToggleOverlayEntry("framerate", showOnOverlay: true, isEntryEnabled: false);
 
@@ -709,7 +726,7 @@ namespace CapFrameX.Test.Mcp
             var provider = new Mock<IOverlayEntryProvider>();
             var config = CreateConfiguration();
             var configTool = new ConfigWriteTools(config.Object, overlayService.Object,
-                provider.Object, null, null, null);
+                provider.Object, null, null, null, null);
             var entryTool = new OverlayConfigTools(overlayService.Object, provider.Object, config.Object);
 
             Assert.ThrowsExactly<InvalidOperationException>(() =>

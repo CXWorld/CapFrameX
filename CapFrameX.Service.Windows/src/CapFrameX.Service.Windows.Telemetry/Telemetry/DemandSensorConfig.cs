@@ -47,6 +47,12 @@ internal sealed class DemandSensorConfig : ISensorConfig
         return _requested.Contains(identifier);
     }
 
+    /// <remarks>
+    /// Whoever asks for every sensor does not ask for those that are read only when chosen
+    /// (<see cref="Core.Platform.SensorDescriptor.OnlyWhenChosen"/>), so a request for one names it.
+    /// </remarks>
+    public bool IsSensorChosen(string identifier) => _requested.Contains(identifier);
+
     public bool IsSelectedForLogging(string identifier) => false;
 
     public void SelectForLogging(string identifier, bool isActive)

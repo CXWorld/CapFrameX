@@ -1,7 +1,7 @@
-// This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0.
+﻿// This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0.
 // If a copy of the MPL was not distributed with this file, You can obtain one at http://mozilla.org/MPL/2.0/.
 // Copyright (C) LibreHardwareMonitor and Contributors.
-// Partial Copyright (C) Michael M�ller <mmoeller@openhardwaremonitor.org> and Contributors.
+// Partial Copyright (C) Michael Möller <mmoeller@openhardwaremonitor.org> and Contributors.
 // All Rights Reserved.
 
 using System;
@@ -193,13 +193,9 @@ internal class LMSensors
             _fanStreams = new FileStream[fanPaths.Length];
             for (int i = 0; i < fanPaths.Length; i++)
                 _fanStreams[i] = new FileStream(fanPaths[i], FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
-
-            Controls = Array.Empty<float?>();
         }
 
         public Chip Chip { get; }
-
-        public float?[] Controls { get; }
 
         public float?[] Fans { get; }
 
@@ -207,23 +203,14 @@ internal class LMSensors
 
         public float?[] Voltages { get; }
 
-        public byte? ReadGpio(int index)
-        {
-            return null;
-        }
-
-        public void WriteGpio(int index, byte value)
-        { }
+        public SuperIoSource GetTemperatureSource(int index) => SuperIoSource.Unknown;
 
         public string GetReport()
         {
             return null;
         }
 
-        public void SetControl(int index, byte? value)
-        { }
-
-        public void Update()
+        public bool Update(SuperIoReadings readings)
         {
             for (int i = 0; i < Voltages.Length; i++)
             {
@@ -265,6 +252,8 @@ internal class LMSensors
                     Fans[i] = null;
                 }
             }
+
+            return true;
         }
 
         private static string ReadFirstLine(Stream stream)

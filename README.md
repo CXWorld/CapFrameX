@@ -237,6 +237,8 @@ Compare captures using bar charts, time series, distributions, and variance view
 
 Choose which available CPU, GPU, memory, and storage sensors to record. Version 1.9.0 adds GPU memory allocation telemetry, NVIDIA memory temperature and estimated bandwidth readings, and AMD Anti-Lag integration on supported hardware.
 
+Version 1.9.4 adds the sensors of the mainboard as a trial: temperatures (board, VRM, chipset, external probes), fan speeds and voltages, as far as the board is known. None of them is selected by default, and the mainboard is only read while you show or record one of them. Names ending with "(est.)" are estimates from similar boards. CapFrameX has no fan control.
+
 ![CapFrameX 1.9.0 sensor selection](images/1.9.0/sensor.png)
 
 # Report
@@ -730,6 +732,7 @@ Ctrl+click and Shift+click select several rows, also ones that are apart, to dra
 The two arrows of a row add an empty line above it or remove one. An empty line shows as "Empty line" in the list and as a gap in the overlay. Moving or removing rows neither adds nor removes empty lines.
 Beside the tabs you find three profiles for different overlay configurations, undo and redo, templates, and in the "⋮" menu further actions such as saving a copy to another profile.
 The overlay hotkey shows or hides CapFrameX's OSD. With the RTSS renderer, it controls CapFrameX's entries without hiding entries provided by other applications. With the renderer set to **Off**, it has no effect.
+The row/tile hotkey in the OSD options switches between the row overlay and the last used tile profile. It is not set by default, needs the in-game or hook-free renderer, and does nothing while the overlay is hidden or during a capture.
 
 Right side  
 **Selected row** holds the name and color of the row and the color and limits of the selected value; **More options** adds font sizes, the display of percentages, the graph and small units.  

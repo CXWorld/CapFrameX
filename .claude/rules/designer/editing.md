@@ -13,6 +13,41 @@ paths:
 
 # Tile designer: editing
 
+## The sensor of a tile
+
+Until 2026-12-29 the inspector had a search field, a list that stayed closed while the user typed, and the key of
+the source in small print; a second sensor was hidden under "Number formatting". The owner: "nicht sehr intuitiv".
+Now one field (`OsdReadingPicker`, OSD Controls) says what the tile shows, with the live value, and opens a list
+with search, categories and all sensors. The search has the focus; arrow keys, Enter and Escape work. A
+double-click on a tile opens it (`OsdEditorControl.OpenSensorPicker`), with the release of the button: opened while it was
+down, the list did not notice clicks beside it, stayed open, and Escape no longer closed it. The second sensor is a field of the same
+kind right below. The word is "sensor" everywhere, for FPS and names too: "source", "reading" and "telemetry"
+stood side by side for the same thing.
+
+- **What follows the sensor** (`OsdReadingDefaults`): a sensor of the same unit keeps unit, factor, decimals and
+  range, so a clock in GHz stays in GHz. Any other brings its own: the factor 0.001 of a clock showed 0.05 °C, and a
+  voltage without decimals "1 V". A range nobody changed follows the voltage (+12 V, a 3 V supply, a core voltage), and
+  a tile that becomes a bar or a gauge gets the range of its sensor. A sensor dropped onto a tile or added as one brings everything, label included.
+- **General keys** ("gpuLoad", `OverlaySemanticKeys`) are what most tiles of the shipped designs have: 544 of 591 in
+  the owner's library. The overlay looks the sensor up when it draws (`OverlayRuntimeSourceBinder`, the aliases of the
+  publisher), and the editor does the same with `OsdEditorState.SourceOf`, without changing the design: the field
+  shows the sensor with "Automatic", the live preview gets its value. Anything in the editor that looks for the
+  source of a tile goes through `SourceOf`; comparing keys told the owner that his laptop had no GPU load.
+- **The label** follows as long as nobody wrote one (empty, "Metric" or the name of the former sensor). An own label
+  stays and may name the former sensor, so a link below it offers the new name until the label or the tile changes.
+- **Names and search words** come from the app (`OverlayDesignSources`): `NameTranslator` translates the names in the
+  lists, `SearchTerms` adds the kind of sensor in the interface language ("Lüfter") and "Motherboard", `ShortName`
+  is the label of a mainboard sensor ("VRM"). A tile keeps the English name: the language of the editor is not that
+  of the overlay.
+- **Live values** come from the snapshot the preview gets (`SetMetricsJson`), only while "Live telemetry" is on.
+  That leases every sensor, so the list does not switch it on by itself.
+- The Sensors tab groups by device in one level (category, device and kind were three to open) and has a search of
+  its own. A search or a filter shows its groups open.
+
+A popup of a window outside the screen is moved onto it: tests set the opacity of `Surface` to 0. The prebuilt
+Controls must contain this change, `CapFrameX.View` sets the new properties. Tests: `OverlayDesignerSensorPickerTest`;
+OSD: the editor demo's `--verify` (`SourceCatalogVerification`, `GroupVerification`).
+
 ## Bar tiles and container resizing
 
 A bar tile is horizontal unless `OsdDesignTile.Orientation` is `"vertical"` (the inspector's Bar

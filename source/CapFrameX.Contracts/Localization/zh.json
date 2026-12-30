@@ -50,13 +50,13 @@
     "OverlayEditor_MergeUnreadable": "无法合并此配置文件：{0}",
     "OverlayEditor_MergeConfirm": "合并",
     "OverlayEditor_Loading": "正在加载已保存的磁贴配置文件…",
-    "OverlayEditor_SourceHelp": "选择一个预设，然后选择一个磁贴以编辑其数据源和外观。",
-    "OverlayEditor_RefreshSources": "刷新数据源",
+    "OverlayEditor_SourceHelp": "选择一个预设，然后选择一个磁贴以编辑其传感器和外观。",
+    "OverlayEditor_RefreshSources": "刷新传感器",
     "OverlayEditor_RefreshSourcesHint": "重新发现所有可用的 CapFrameX 硬件传感器。",
-    "OverlayEditor_DemoSources": "演示预览。连接 CapFrameX 遥测数据后即可选择硬件数据源。",
-    "OverlayEditor_DiscoveringSources": "正在发现 CapFrameX 遥测数据源…",
-    "OverlayEditor_SourcesReady": "{0} 个数据源 · 叠加层数值和硬件遥测数据 · 缺失的读数显示为 —",
-    "OverlayEditor_SourcesFailed": "无法刷新数据源：{0}",
+    "OverlayEditor_DemoSources": "演示预览。连接 CapFrameX 遥测数据后即可选择硬件传感器。",
+    "OverlayEditor_DiscoveringSources": "正在查找传感器…",
+    "OverlayEditor_SourcesReady": "{0} 个传感器 · 叠加层数值和硬件遥测数据 · 缺失的读数显示为 —",
+    "OverlayEditor_SourcesFailed": "无法刷新传感器：{0}",
     "OverlayEditor_TelemetryStopped": "实时遥测已停止：{0}",
     "OverlayEditor_PreviewUnavailable": "实时预览不可用：{0}",
     "OverlayEditor_RowsFailed": "无法刷新经典行：{0}",
@@ -150,6 +150,7 @@
     "OverlayDesignError_SceneVersion": "已保存的叠加层设计版本不受支持或没有原生场景。",
     "OverlayDesignError_TelemetryCapacity": "所选的叠加层读数超出遥测通道容量。",
     "OverlayDesignError_StreamStart": "无法启动遥测数据流。",
+    "OverlayView_ModeHotkey": "行/磁贴热键",
     "OverlayView_OverlayMode": "叠加层模式",
     "OverlayDesigns_Tab": "磁贴叠加层",
     "OverlayDesigns_Title": "磁贴叠加层",
@@ -262,6 +263,7 @@
     "CaptureViewModel_CapturingInProgressSetTime": "正在捕获 (设定时间：{0} 秒)...",
     "CaptureViewModel_ChangesApplyTo0Only": "更改仅应用于 {0}",
     "CaptureViewModel_CreatingCaptureFile": "正在创建捕获文件...",
+    "CaptureViewModel_FramesBlockedByServiceOf0": "Windows 未提供帧数据：Intel 服务“{0}”已停止，但遗留了一个阻塞 PresentMon 的会话。请结束该会话或重新启动电脑。",
     "CaptureViewModel_FrametimeMs": "帧时间 (Frametime) [ms]",
     "CaptureViewModel_Global": "全局",
     "CaptureViewModel_GlobalCaptureDuration": "全局捕获时长",
@@ -292,6 +294,8 @@
     "CaptureView_CaptureSettings": "捕获设置",
     "CaptureView_CaptureTimeS": "捕获时间 [s]",
     "CaptureView_ClearLoggerOutput": "清除日志输出",
+    "CaptureView_EndBlockingSession": "结束阻塞的会话",
+    "CaptureView_EndBlockingSessionToolTip": "结束 ETW 会话 DCA_PMON。Intel 服务本身不会被更改。",
     "CaptureView_EnterAValidDuration": "请输入大于或等于 0 秒的有效时长 (0 = 无限制)。",
     "CaptureView_Errors": "错误",
     "CaptureView_HotkeyPressBackspaceDeleteOrEsc": "热键最多可组合两个修饰键 (Ctrl、Shift 或 Alt)。按 Backspace、Delete 或 Esc 清除。",
@@ -1964,6 +1968,7 @@
     "Mainboard Name": "主板名称",
     "Multiple processes detected": "检测到多个进程",
     "Network Ping": "网络 Ping",
+    "No frames from Windows": "Windows 未提供帧数据",
     "OS": "OS",
     "OS Version": "OS 版本",
     "Overlay hook status": "叠加层 Hook 状态",
@@ -2029,6 +2034,70 @@
   // Replacements are lowercase: the first letter of the result is capitalized afterwards, unless the
   // label starts in lower case, like the units "ms" and "min".
   "phrases": [
+    {
+      "pattern": "\\(est\\.\\)",
+      "replacement": "(估计)"
+    },
+    {
+      "pattern": "\\bCPU Optional Fan\\b",
+      "replacement": "CPU 可选风扇"
+    },
+    {
+      "pattern": "\\bCPU Fan\\b",
+      "replacement": "CPU 风扇"
+    },
+    {
+      "pattern": "\\bSystem Fan\\b",
+      "replacement": "系统风扇"
+    },
+    {
+      "pattern": "\\bChassis Fan\\b",
+      "replacement": "机箱风扇"
+    },
+    {
+      "pattern": "\\bChipset Fan\\b",
+      "replacement": "芯片组风扇"
+    },
+    {
+      "pattern": "\\bPower Fan\\b",
+      "replacement": "电源风扇"
+    },
+    {
+      "pattern": "\\bWater Pump\\b",
+      "replacement": "水泵"
+    },
+    {
+      "pattern": "\\bAIO Pump\\b",
+      "replacement": "AIO 水泵"
+    },
+    {
+      "pattern": "\\bWater In\\b",
+      "replacement": "进水"
+    },
+    {
+      "pattern": "\\bWater Out\\b",
+      "replacement": "出水"
+    },
+    {
+      "pattern": "\\bWater Flow\\b",
+      "replacement": "水流量"
+    },
+    {
+      "pattern": "\\bCMOS Battery\\b",
+      "replacement": "CMOS 电池"
+    },
+    {
+      "pattern": "\\bCPU Socket\\b",
+      "replacement": "CPU 插座"
+    },
+    {
+      "pattern": "\\bChipset\\b",
+      "replacement": "芯片组"
+    },
+    {
+      "pattern": "\\bMainboard\\b",
+      "replacement": "主板"
+    },
     {
       "pattern": "\\bCPU PROCHOT Limit\\b",
       "replacement": "CPU PROCHOT 限制"

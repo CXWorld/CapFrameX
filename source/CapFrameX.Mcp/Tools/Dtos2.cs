@@ -349,6 +349,7 @@ namespace CapFrameX.Mcp.Tools
         [JsonProperty("sampleSec")] public double SampleSec { get; set; }
         [JsonProperty("frameCount")] public int FrameCount { get; set; }
         [JsonProperty("frameViewServiceRunning", NullValueHandling = NullValueHandling.Ignore)] public bool? FrameViewServiceRunning { get; set; }
+        [JsonProperty("intelSessionOrphaned", NullValueHandling = NullValueHandling.Ignore)] public bool? IntelSessionOrphaned { get; set; }
         [JsonProperty("bufferFillPctCurrent", NullValueHandling = NullValueHandling.Ignore)] public double? BufferFillPctCurrent { get; set; }
         [JsonProperty("bufferFillPctAvg", NullValueHandling = NullValueHandling.Ignore)] public double? BufferFillPctAvg { get; set; }
         [JsonProperty("bufferFillPctMax", NullValueHandling = NullValueHandling.Ignore)] public double? BufferFillPctMax { get; set; }

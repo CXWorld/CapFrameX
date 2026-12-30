@@ -42,9 +42,10 @@ namespace CapFrameX.Sensor
 
             if (needsReset)
             {
-                var backupSensorConfig = _sensorConfig.GetSensorConfigCopy();
+                var saved = _sensorConfig.GetSensorConfigCopy();
+                var savedByStableId = _sensorConfig.GetStableSensorConfigCopy();
                 _sensorConfig.ResetConfig();
-                wrappedEntries.ForEach(entry => SetIsActiveDefault(entry, backupSensorConfig));
+                wrappedEntries.ForEach(entry => SetIsActiveDefault(entry, saved, savedByStableId));
                 await SaveSensorConfig();
             }
 
@@ -77,36 +78,31 @@ namespace CapFrameX.Sensor
             _sensorConfig.SelectStableForLogging(stableIdentifier, useForLogging);
         }
 
-        private void SetIsActiveDefault(ISensorEntry sensor, Dictionary<string, bool> configCopy)
+        // The identifier has the index of the sensor, which another version or other hardware can give to another sensor;
+        // the stable one has its name, which two equal devices share. A deselected default stays deselected only if both
+        // agree or only the name is known.
+        private void SetIsActiveDefault(ISensorEntry sensor, Dictionary<string, bool> saved, Dictionary<string, bool> savedByStableId)
         {
-            bool oldConfigStatus = false;
+            var stableId = SensorIdentifierHelper.BuildStableIdentifier(sensor);
+            bool isKnown = saved.TryGetValue(sensor.Identifier, out bool isSelected);
+            bool isKnownByName = savedByStableId.TryGetValue(stableId ?? string.Empty, out bool isSelectedByName);
 
-            if (configCopy.ContainsKey(sensor.Identifier))
-            {
-                // Exact identifier match (same library version)
-                oldConfigStatus = configCopy[sensor.Identifier];
-            }
-            else
-            {
-                // Fallback: try stable identifier match from persisted stable config
-                var stableId = SensorIdentifierHelper.BuildStableIdentifier(sensor);
-                if (stableId != null)
-                {
-                    oldConfigStatus = _sensorConfig.IsSelectedForLoggingByStableId(stableId);
-                }
-            }
+            bool isActive = isKnownByName && (!isKnown || isSelected == isSelectedByName)
+                ? isSelectedByName
+                : isSelected || GetIsDefaultActiveSensor(sensor);
 
-            bool isActive = oldConfigStatus || GetIsDefaultActiveSensor(sensor);
             _sensorConfig.SelectForLogging(sensor.Identifier, isActive);
-
-            var stableIdentifier = SensorIdentifierHelper.BuildStableIdentifier(sensor);
-            _sensorConfig.SelectStableForLogging(stableIdentifier, isActive);
+            _sensorConfig.SelectStableForLogging(stableId, isActive);
         }
 
         public bool GetIsDefaultActiveSensor(ISensorEntry sensor)
         {
             Enum.TryParse(sensor.HardwareType, out HardwareType hardwareType);
             Enum.TryParse(sensor.SensorType, out SensorType sensorType);
+
+            // Nothing of the mainboard is read unless the user chooses it, whatever its name.
+            if (hardwareType is HardwareType.Motherboard or HardwareType.SuperIO or HardwareType.EmbeddedController)
+                return false;
 
             bool isDefault = false;
 

@@ -46,6 +46,12 @@ public sealed record SensorDescriptor(
     public bool LoggedByDefault { get; init; }
 
     /// <summary>
+    /// Whether the sensor is read only for somebody who names it, and not for those who want every sensor: a
+    /// mainboard's embedded controller, whose registers are reached by writing to it while the firmware uses it.
+    /// </summary>
+    public bool OnlyWhenChosen { get; init; }
+
+    /// <summary>
     /// Where a per-core or per-thread CPU reading sits, so its readings can be grouped by core
     /// type; <c>null</c> for every other sensor.
     /// </summary>

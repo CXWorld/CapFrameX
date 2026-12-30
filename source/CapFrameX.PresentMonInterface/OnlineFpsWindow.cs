@@ -32,7 +32,7 @@ namespace CapFrameX.PresentMonInterface
         /// <summary>The window epoch (a reset starts a new one) these statistics belong to.</summary>
         public long Epoch { get; set; } = -1;
 
-        /// <summary><see cref="Environment.TickCount64"/> when they were computed.</summary>
+        /// <summary>When they were computed, in monotonic milliseconds.</summary>
         public long LoadedAtMs { get; set; }
 
         /// <summary>The metrics this window answers; the others go to the statistic provider.</summary>

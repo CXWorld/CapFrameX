@@ -1,26 +1,24 @@
-﻿#pragma warning disable CS1591 // file exempt from XML documentation
+﻿using LibreHardwareMonitor.KernelDriver;
 
 namespace LibreHardwareMonitor.PawnIo;
 
-public class LpcAcpiEc
+internal class LpcAcpiEc : ILpcAcpiEc
 {
-    private readonly PawnIo _pawnIO = PawnIo. LoadModuleFromResource(typeof(AmdFamily0F).Assembly, $"{nameof(LibreHardwareMonitor)}.Resources.PawnIo.LpcACPIEC.bin");
+    private readonly PawnIo _pawnIO = PawnIo.LoadModuleFromResource(typeof(AmdFamily0F).Assembly, $"{nameof(LibreHardwareMonitor)}.Resources.PawnIo.LpcACPIEC.bin");
 
-    public byte ReadPort(byte port)
+    // Execute returns zeros without an error when the driver is missing or refuses, and 0 °C looks like a reading.
+    public bool TryReadPort(byte port, out byte value)
     {
-        long[] inArray = new long[1];
-        inArray[0] = port;
-        long[] outArray = _pawnIO.Execute("ioctl_pio_read", inArray, 1);
-        return (byte)outArray[0];
+        long[] result = new long[1];
+        bool succeeded = _pawnIO.ExecuteHr("ioctl_pio_read", [port], 1, result, 1, out uint count) == 0 && count == 1;
+        value = (byte)result[0];
+        return succeeded;
     }
 
-    public void WritePort(byte port, byte value)
-    {
-        long[] inArray = new long[2];
-        inArray[0] = port;
-        inArray[1] = value;
-        _pawnIO.Execute("ioctl_pio_write", inArray, 0);
-    }
+    public bool TryWritePort(byte port, byte value)
+        => _pawnIO.IsLoaded && _pawnIO.ExecuteHr("ioctl_pio_write", [port, value], 2, [], 0, out _) == 0;
 
     public void Close() => _pawnIO.Close();
+
+    public void Dispose() => Close();
 }

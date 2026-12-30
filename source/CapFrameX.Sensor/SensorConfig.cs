@@ -71,8 +71,10 @@ namespace CapFrameX.Sensor
         }
 
         public bool HasSelectedOverlaySensors
-            => Volatile.Read(ref _selectedOverlaySensorCount) > 0
-               || HasLease(identifiers => identifiers == null || identifiers.Any(IsHardwareSensorIdentifier));
+            => Volatile.Read(ref _selectedOverlaySensorCount) > 0 || HasLeasedSensors;
+
+        public bool HasLeasedSensors
+            => HasLease(identifiers => identifiers == null || identifiers.Any(IsHardwareSensorIdentifier));
 
         public bool HasSelectedPmcOverlaySensors
             => Volatile.Read(ref _selectedPmcOverlaySensorCount) > 0
@@ -81,8 +83,6 @@ namespace CapFrameX.Sensor
         public bool HasSelectedPmcLoggingSensors
             => Volatile.Read(ref _selectedPmcLoggingSensorCount) > 0;
 
-        // Written from the UI thread, read from the sensor update loop.
-        private volatile bool _evaluateAllSensors;
         private int _allSensorsLeaseCount;
         // The sensor leases, replaced as a whole under _sensorLeaseSync so the sensor update
         // loop reads them without a lock.
@@ -90,11 +90,8 @@ namespace CapFrameX.Sensor
         private volatile SensorLease[] _sensorLeases = Array.Empty<SensorLease>();
 
         public bool EvaluateAllSensors
-        {
-            get => _evaluateAllSensors || Volatile.Read(ref _allSensorsLeaseCount) > 0
-                   || HasLease(identifiers => identifiers == null);
-            set => _evaluateAllSensors = value;
-        }
+            => Volatile.Read(ref _allSensorsLeaseCount) > 0
+               || HasLease(identifiers => identifiers == null);
 
         public IDisposable AcquireAllSensors()
         {
@@ -125,7 +122,7 @@ namespace CapFrameX.Sensor
             foreach (var lease in _sensorLeases)
             {
                 var identifiers = lease.Identifiers();
-                if (identifiers == null || identifiers.Contains(identifier))
+                if (identifiers?.Contains(identifier) == true)
                     return true;
             }
 
@@ -277,12 +274,15 @@ namespace CapFrameX.Sensor
                 return true;
             }
 
+            return EvaluateAllSensors || _wsSensorsEnabled || IsSensorChosen(identifier);
+        }
+
+        public bool IsSensorChosen(string identifier)
+        {
             // A saved logging selection describes what a capture should contain; it must not
             // keep vendor APIs, SMU/PMC counters and storage SMART queries active between
             // captures. The active-sensors websocket intentionally uses that same selection.
-            return EvaluateAllSensors
-                || _wsSensorsEnabled
-                || ((_isSensorLoggingActive || _wsActiveSensorsEnabled) && IsSelectedForLogging(identifier))
+            return ((_isSensorLoggingActive || _wsActiveSensorsEnabled) && IsSelectedForLogging(identifier))
                 || IsSelectedForOverlay(identifier)
                 || IsLeased(identifier);
         }

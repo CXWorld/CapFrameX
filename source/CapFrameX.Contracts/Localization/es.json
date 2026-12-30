@@ -52,13 +52,13 @@
     "OverlayEditor_MergeUnreadable": "Este perfil no se puede combinar: {0}",
     "OverlayEditor_MergeConfirm": "Combinar",
     "OverlayEditor_Loading": "Cargando perfiles de mosaicos guardados…",
-    "OverlayEditor_SourceHelp": "Elige una plantilla y selecciona un mosaico para editar su fuente y apariencia.",
-    "OverlayEditor_RefreshSources": "Actualizar fuentes",
+    "OverlayEditor_SourceHelp": "Elige una plantilla y selecciona un mosaico para editar su sensor y apariencia.",
+    "OverlayEditor_RefreshSources": "Actualizar sensores",
     "OverlayEditor_RefreshSourcesHint": "Volver a buscar todos los sensores de hardware disponibles en CapFrameX.",
-    "OverlayEditor_DemoSources": "Vista previa de demostración. Conecta la telemetría de CapFrameX para seleccionar fuentes de hardware.",
-    "OverlayEditor_DiscoveringSources": "Buscando fuentes de telemetría de CapFrameX…",
-    "OverlayEditor_SourcesReady": "{0} fuentes · Valores del overlay y telemetría de hardware · Las lecturas ausentes se muestran como —",
-    "OverlayEditor_SourcesFailed": "No se pudieron actualizar las fuentes: {0}",
+    "OverlayEditor_DemoSources": "Vista previa de demostración. Conecta la telemetría de CapFrameX para seleccionar sensores de hardware.",
+    "OverlayEditor_DiscoveringSources": "Buscando sensores…",
+    "OverlayEditor_SourcesReady": "{0} sensores · Valores del overlay y telemetría de hardware · Las lecturas ausentes se muestran como —",
+    "OverlayEditor_SourcesFailed": "No se pudieron actualizar los sensores: {0}",
     "OverlayEditor_TelemetryStopped": "La telemetría en directo se detuvo: {0}",
     "OverlayEditor_PreviewUnavailable": "La vista previa en directo no está disponible: {0}",
     "OverlayEditor_RowsFailed": "No se pudieron actualizar las filas clásicas: {0}",
@@ -152,6 +152,7 @@
     "OverlayDesignError_SceneVersion": "El diseño de overlay guardado tiene una versión no compatible o no contiene una escena nativa.",
     "OverlayDesignError_TelemetryCapacity": "Las lecturas del overlay seleccionadas superan la capacidad del canal de telemetría.",
     "OverlayDesignError_StreamStart": "No se pudo iniciar el flujo de telemetría.",
+    "OverlayView_ModeHotkey": "Atajo de filas/mosaicos",
     "OverlayView_OverlayMode": "Modo de overlay",
     "OverlayDesigns_Tab": "Overlay de mosaicos",
     "OverlayDesigns_Title": "Overlay de mosaicos",
@@ -264,6 +265,7 @@
     "CaptureViewModel_CapturingInProgressSetTime": "Captura en curso (tiempo fijado: {0} segundos)...",
     "CaptureViewModel_ChangesApplyTo0Only": "Los cambios se aplican solo a {0}",
     "CaptureViewModel_CreatingCaptureFile": "Creando el archivo de captura...",
+    "CaptureViewModel_FramesBlockedByServiceOf0": "Windows no entrega fotogramas: el servicio de Intel \"{0}\" se detuvo y dejó abierta una sesión que bloquea PresentMon. Finalízala o reinicia el PC.",
     "CaptureViewModel_FrametimeMs": "Frametime [ms]",
     "CaptureViewModel_Global": "Global",
     "CaptureViewModel_GlobalCaptureDuration": "Duración de captura global",
@@ -294,6 +296,8 @@
     "CaptureView_CaptureSettings": "Configuración de captura",
     "CaptureView_CaptureTimeS": "Tiempo de captura [s]",
     "CaptureView_ClearLoggerOutput": "Borrar la salida del registro",
+    "CaptureView_EndBlockingSession": "Finalizar la sesión que bloquea",
+    "CaptureView_EndBlockingSessionToolTip": "Finaliza la sesión ETW DCA_PMON. El servicio de Intel no se modifica.",
     "CaptureView_EnterAValidDuration": "Introduce una duración válida de 0 segundos o más (0 = sin límite).",
     "CaptureView_Errors": "Errores",
     "CaptureView_HotkeyPressBackspaceDeleteOrEsc": "Atajo combinable con hasta dos teclas modificadoras (Ctrl, Shift o Alt). Pulsa Retroceso, Supr o Esc para borrarlo.",
@@ -1963,6 +1967,7 @@
     "Mainboard Name": "Placa base",
     "Multiple processes detected": "Se detectaron varios procesos",
     "Network Ping": "Ping de red",
+    "No frames from Windows": "Sin fotogramas de Windows",
     "OS": "SO",
     "OS Version": "Versión del SO",
     "Overlay hook status": "Estado del hook del overlay",
@@ -2029,6 +2034,74 @@
   // label starts in lower case, like the units "ms" and "min".
   // Spanish puts the device after the noun: "GPU Core" -> "Núcleo GPU".
   "phrases": [
+    {
+      "pattern": "\\bPump Fan\\b",
+      "replacement": "ventilador de la bomba"
+    },
+    {
+      "pattern": "\\bMainboard Battery\\b",
+      "replacement": "placa base pila"
+    },
+    {
+      "pattern": "\\bPower Out\\b",
+      "replacement": "potencia de salida"
+    },
+    {
+      "pattern": "\\bCPU Optional Fan\\b",
+      "replacement": "ventilador CPU opcional"
+    },
+    {
+      "pattern": "\\bCPU Fan\\b",
+      "replacement": "ventilador CPU"
+    },
+    {
+      "pattern": "\\bSystem Fan\\b",
+      "replacement": "ventilador sistema"
+    },
+    {
+      "pattern": "\\bChassis Fan\\b",
+      "replacement": "ventilador caja"
+    },
+    {
+      "pattern": "\\bChipset Fan\\b",
+      "replacement": "ventilador chipset"
+    },
+    {
+      "pattern": "\\bPower Fan\\b",
+      "replacement": "ventilador fuente"
+    },
+    {
+      "pattern": "\\bWater Pump\\b",
+      "replacement": "bomba de agua"
+    },
+    {
+      "pattern": "\\bAIO Pump\\b",
+      "replacement": "bomba AIO"
+    },
+    {
+      "pattern": "\\bWater In\\b",
+      "replacement": "entrada de agua"
+    },
+    {
+      "pattern": "\\bWater Out\\b",
+      "replacement": "salida de agua"
+    },
+    {
+      "pattern": "\\bWater Flow\\b",
+      "replacement": "caudal de agua"
+    },
+    {
+      "pattern": "\\bCMOS Battery\\b",
+      "replacement": "pila CMOS"
+    },
+    {
+      "pattern": "\\bCPU Socket\\b",
+      "replacement": "zócalo CPU"
+    },
+    {
+      "pattern": "\\bMainboard\\b",
+      "replacement": "placa base"
+    },
     {
       "pattern": "\\bCPU PROCHOT Limit\\b",
       "replacement": "límite PROCHOT CPU"

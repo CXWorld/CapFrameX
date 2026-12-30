@@ -67,12 +67,18 @@ namespace CapFrameX.OSD.Integration
                 // formats on, and it is reliable here because the display list has already been
                 // processed and its IsNumeric flags populated before publication.
                 // Refinement: also accept a genuinely boxed number when the flag is off, so numeric
-                // sensors the flag doesn't cover (Fan/Mainboard aren't in SetHardwareIsNumericState)
+                // sensors the flag doesn't cover (FanController isn't in SetHardwareIsNumericState)
                 // still format; but a text value that only looks numeric (driver "551.86") stays text
                 // because we do NOT string-parse unflagged values.
                 double dv = 0;
                 bool numeric;
-                if (e.IsNumeric)
+                // Not read for a while. 0 would be a fan that stands still.
+                bool isUnread = e.OverlayEntryType == EOverlayEntryType.Mainboard && e.Value == null;
+                if (isUnread)
+                {
+                    numeric = false;
+                }
+                else if (e.IsNumeric)
                 {
                     // IsNumeric describes the entry's data type, not whether this particular
                     // snapshot already has a value. Transient values are not persisted, so a
@@ -104,6 +110,8 @@ namespace CapFrameX.OSD.Integration
                     // driver version) must stay literal.
                     if (e.Identifier == "CaptureServiceStatus" || e.Identifier == "HookOverlayStatus")
                         text = CxLang.Instance.TranslateOverlay(text);
+                    else if (isUnread)
+                        text = "-";
                     o.ValueText = text;
                 }
 

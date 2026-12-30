@@ -6,6 +6,9 @@ paths:
   - "source/**/OnlineMetric*.cs"
   - "source/**/IOnlineMetricService.cs"
   - "source/**/OnlineFpsWindow*.cs"
+  - "source/**/OnlineFrameTelemetrySnapshot.cs"
+  - "source/**/PresentMonSimulation.cs"
+  - "source/**/PresentMonDeliveryTest.cs"
   - "source/**/HookMetricsChannel*.cs"
   - "source/**/RTSSCoreControl.cpp"
   - "source/**/FrameWarp*.cs"
@@ -57,9 +60,35 @@ Flip`, `Composed: GPU Copy`, ...; unknown names pass through). Capture files and
 names. No hook can provide it: DWM decides it after the present. `OnlineMetricService.GetOnlinePresentMode`
 returns the mode of most of the target's presents within the last second, so a second swapchain or a
 single composed frame does not make it flicker; a tie goes to the newest present, `Unknown` only shows
-when nothing else was seen, and 2 s after the last present it is null (the entry reads "N/A"). The entry
+when nothing else was seen, and it is null (the entry reads "N/A") once no row arrived for the hold time (see "Late rows"). The entry
 is registered in `RealtimeMetricEntryDict`, so showing it makes the service evaluate rows, but it is
 not one of the numeric `ONLINE_METRIC_NAMES`. Tests: `PresentModeEntryTest`, `OnlineMetricTelemetryTest`.
+
+## Late rows
+
+The rows of a steady game can stay away for seconds. PresentMon writes the presents of all programs in one order: a
+present whose end it never sees (a program that ended or froze in it) holds back everything behind it until a present
+completes that started more than 2 s later (`mDeferralTimeLimit`), and the rows come in waves of about a second on top.
+Measured on 2026-12-30 with CX-PresentMon 2.6.1 and vkcube at 60 fps: at most 1.1 s between two arrivals undisturbed,
+2 to 3 s whenever another program was suspended, and no frame missing in the rows that then came at once.
+
+Until 1.9.4 two limits of 2 s took that for a game that stopped. The frame values of the tile designs became null, a dash
+for one or two refreshes (reported for 1.9.3.3), and the first late row cleared the metric window, so the average and the
+1 % low started over in every renderer. Now:
+
+- **The values stay for `OnlineFrameTelemetrySnapshot.HoldTime` (5 s)** after the last arrival. It is the one limit for
+  `OnlineMetricService`, `OverlayTelemetryService` and the age of a sensor snapshot in `OverlayDesignRuntimePublisher`,
+  which carries the game values too (3 s before: with an overlay refresh of 2 s a poll that took a second longer blanked
+  them). Another target, or none, drops them at once as before. PMD readings keep their 2 s, they are not PresentMon's.
+- **Only a pause of the game starts new windows**, judged by the frames' own time (`FollowsPause`: more than 2 s between
+  the CPU start times of two rows), never by the arrival.
+
+RTSS and the classic rows never had the dash, they keep the last value (`PresentMonOverlayMetrics`).
+
+Tests: `PresentMonDeliveryTest` runs the real services from the frame stream to the metrics JSON on
+`PresentMonSimulation` (`CapFrameX.Test/Mocks`), which takes the place of PresentMon behind `ICaptureService`: waves,
+hanging presents (`HangPresent`), pauses (`PauseGame`), on a clock of its own. The services take that clock as a
+`TimeProvider` through internal constructors.
 
 ## Online FPS metrics
 
@@ -89,7 +118,7 @@ a session with PC latency tracking (`--track_pc_latency --write_frame_warp`), so
 `IsEntryEnabled` too. `OnlineMetricService.GetOnlineFrameWarpDetected` looks at the target's presents within the
 last second: one marker makes it "Detected", matched frames without one "Not detected" (`FrameWarpLabel`;
 never "Off", because missing markers do not prove that the game's setting is off), unmatched frames alone,
-or no present for 2 s, "N/A". A capture whose frames differ reads "Mixed" instead
+or no row for the hold time (see "Late rows"), "N/A". A capture whose frames differ reads "Mixed" instead
 (`SessionExtensions.GetFrameWarpStatus`), since it judges every frame.
 
 A text entry needs a line in two lists to be evaluated while it is shown alone:

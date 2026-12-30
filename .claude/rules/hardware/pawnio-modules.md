@@ -19,8 +19,9 @@ release **0.2.12** (2026-11-17), byte for byte; only `IntelMSR.bin` differs from
 download the release's `release_<x>.zip`, compare its SHA-256 with the digest GitHub lists, replace the
 `.bin` files and record the release here. CapFrameX loads AMDFamily0F/10/17, IntelMCHBAR, IntelMSR,
 IntelOOBMSM, Nvidia, RyzenSMU, the four SMBus modules of the DIMMs (`PawnIoMemoryModuleSet`: I801,
-PIIX4, NCT6793, IntelSkylakeIMC) and, with the motherboard group (off in CapFrameX), LpcIO and
-LpcACPIEC; the others are embedded but never loaded.
+PIIX4, NCT6793, IntelSkylakeIMC) and, for the mainboard, LpcIO (always), LpcACPIEC (boards with a known
+embedded controller), LpcCrOSEC (Framework laptops) and IntelPCHThermal (chipset temperature, `mainboard-sensors.md`);
+the others are embedded but never loaded.
 `SmbusI801Unlock.bin` is the exception to 0.2.12: the signed SmbusI801 of June 2026, whose source is the
 same from 0.2.7 to 0.2.9. It frees an SMBus controller the firmware left locked ("DIMMs" in
 `memory-modules.md`); an update of the modules leaves it alone, and

@@ -250,6 +250,20 @@ namespace CapFrameX.ViewModel
             }
         }
 
+        public string OverlayModeHotkeyString
+        {
+            get { return _appConfiguration.OverlayModeHotkey; }
+            set
+            {
+                if (!CXHotkey.IsValidSetting(value))
+                    return;
+
+                _appConfiguration.OverlayModeHotkey = value;
+                SetGlobalHookEventOverlayModeHotkey();
+                RaisePropertyChanged();
+            }
+        }
+
         public string ThreadAffinityHotkeyString
         {
             get { return _appConfiguration.ThreadAffinityHotkey; }
@@ -1247,6 +1261,7 @@ namespace CapFrameX.ViewModel
             SetGlobalHookEventOverlayHotkey();
             SetGlobalHookEventOverlayConfigHotkey();
             SetGlobalHookEventOverlayPositionHotkey();
+            SetGlobalHookEventOverlayModeHotkey();
             SetGlobalHookEventThreadAffinityHotkey();
             SetGlobalHookEventResetMetricsHotkey();
 
@@ -1537,6 +1552,11 @@ namespace CapFrameX.ViewModel
             });
         }
 
+        private void SetGlobalHookEventOverlayModeHotkey()
+        {
+            HotkeyDictionaryBuilder.SetHotkey(AppConfiguration, HotkeyAction.OverlayMode, SwitchOverlayModeByHotkey);
+        }
+
         private void SetGlobalHookEventThreadAffinityHotkey()
         {
             HotkeyDictionaryBuilder.SetHotkey(AppConfiguration, HotkeyAction.ThreadAffinity, () =>
@@ -1654,36 +1674,9 @@ namespace CapFrameX.ViewModel
 
         private void OnSortByEntryType()
         {
-            // Sort entries by OverlayEntryType
-            // 1. CX
-            // 2. GPU
-            // 3. CPU
-            // 4. RAM
-            // 5. HDD (Storage)
-            // 6. OnlineMetric
-            // 7. Undefined
-            var sortedEntries = OverlayEntries.OrderBy(entry =>
-            {
-                switch (entry.OverlayEntryType)
-                {
-                    case EOverlayEntryType.CX:
-                        return 1;
-                    case EOverlayEntryType.GPU:
-                        return 2;
-                    case EOverlayEntryType.CPU:
-                        return 3;
-                    case EOverlayEntryType.RAM:
-                        return 4;
-                    case EOverlayEntryType.HDD:
-                        return 5;
-                    case EOverlayEntryType.OnlineMetric:
-                        return 6;
-                    case EOverlayEntryType.Undefined:
-                        return 7;
-                    default:
-                        return 8;
-                }
-            }).ThenBy(entry => entry.SortKey, new SortKeyComparer()).ToList();
+            var sortedEntries = OverlayEntries
+                .OrderBy(entry => OverlayUtils.GetTypeSortOrder(entry.OverlayEntryType))
+                .ThenBy(entry => entry.SortKey, new SortKeyComparer()).ToList();
 
             // Update OverlayEntryProvider accordingly
             _overlayEntryProvider.SortOverlayEntriesByType();

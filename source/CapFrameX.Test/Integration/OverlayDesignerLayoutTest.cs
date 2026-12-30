@@ -49,7 +49,7 @@ namespace CapFrameX.Test.Integration
 
             var sidebars = Descendants<TabControl>(editor).ToArray();
             Assert.AreEqual(2, sidebars.Length, "The palette and inspector must both be realized.");
-            CollectionAssert.AreEquivalent(new[] { "Add", "Tiles", "Sources", "Tile", "Layout", "Style" },
+            CollectionAssert.AreEquivalent(new[] { "Add", "Tiles", "Sensors", "Tile", "Layout", "Style" },
                 sidebars.SelectMany(tabs => tabs.Items.Cast<TabItem>()).Select(tab => tab.Header.ToString()).ToArray());
 
             foreach (var tabs in sidebars)
