@@ -42,7 +42,7 @@ describe('sensor labels', () => {
 
     // One that can be measured with is not one that is connected.
     const all = { known: () => true, available: () => true, reason: () => null } as unknown as Capabilities;
-    expect(externalSources(all)[0].note).toBe('In the tab Power (PMD)');
+    expect(externalSources(all)[0].note).toBe('In the view PMD');
   });
 
   it('says nothing it does not know before the service answered', () => {

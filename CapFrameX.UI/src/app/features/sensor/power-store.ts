@@ -14,8 +14,8 @@ import { fittingSample } from './power-model';
 /**
  * The power measurement device: which one, whether it measures, and what.
  *
- * The device measures from its start to its stop, whoever looks: this asks for the readings while the tab is open and it measures, and the
- * service goes on when the tab is closed. That is why the store belongs to the tab and nothing is stopped with it.
+ * The device measures from its start to its stop, whoever looks: this asks for the readings while the view is open and it measures, and the
+ * service goes on when the view is closed. That is why the store belongs to the view and nothing is stopped with it.
  */
 @Injectable()
 export class PowerStore {

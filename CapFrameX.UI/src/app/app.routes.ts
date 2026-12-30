@@ -64,6 +64,11 @@ export const routes: Routes = [
     loadComponent: () => import('./features/sensor/sensor-view').then((m) => m.SensorView),
   },
   {
+    path: 'pmd',
+    title: 'Power (PMD)',
+    loadComponent: () => import('./features/sensor/power-view').then((m) => m.PowerView),
+  },
+  {
     path: 'report',
     title: 'Report',
     data: { [CONTEXT_LIST]: true },

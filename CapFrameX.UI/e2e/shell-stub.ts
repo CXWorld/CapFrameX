@@ -19,6 +19,7 @@ export interface StubCapability {
 export const EVERYTHING: StubCapability[] = [
   { id: 'capture', state: 'available' },
   { id: 'telemetry', state: 'available' },
+  { id: 'pmd', state: 'available' },
   { id: 'overlay', state: 'available' },
 ];
 

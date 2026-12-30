@@ -2,24 +2,33 @@ import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/c
 
 import { PowerStatisticsDto } from '../../data-access/power';
 import { Icon } from '../../ui/icon/icon';
+import { PageHeader } from '../../ui/page-header/page-header';
 import { Segmented, SegmentedOption } from '../../ui/segmented/segmented';
 import { Switch } from '../../ui/switch/switch';
+import { Workspace } from '../../ui/workspace/workspace';
 import { POWERS, powerNumber } from './power-model';
 import { PowerStore } from './power-store';
 import { SensorChart, SensorChartLine } from './sensor-chart';
 import { WINDOWS } from './sensor-model';
 
 /**
- * The power tab: a device between the power supply and the PC measures what the parts really take, beside what their own sensors say.
+ * The power view: a device between the power supply and the PC measures what the parts really take, beside what their own sensors say.
  *
- * Start and stop are the device's, not the tab's: it goes on when the tab is closed, so that captures can take it in.
+ * Start and stop are the device's, not the view's: it goes on when the view is closed, so that captures can take it in. What was measured
+ * with a capture is in the sensor view, under Capture statistics.
+ *
+ * It has no context list: there is one device, and it is chosen here.
  */
 @Component({
-  selector: 'cx-power-panel',
+  selector: 'cx-power-view',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [Icon, Segmented, SensorChart, Switch],
+  imports: [Icon, PageHeader, Segmented, SensorChart, Switch, Workspace],
   providers: [PowerStore],
+  host: { class: 'cx-power-view' },
   template: `
+    <cx-workspace>
+    <cx-page-header heading="Power (PMD)" subheading="Measured between the power supply and the PC" />
+
     <section class="card device" aria-label="Power measurement device">
       <div class="controls">
         <label class="field">
@@ -153,14 +162,13 @@ import { WINDOWS } from './sensor-model';
         A device between the power supply and the PC measures what the graphics card, the processor and the whole PC take. Connect it and start.
       </p>
     }
+    </cx-workspace>
   `,
   styles: `
     :host {
       display: flex;
       flex: 1;
-      flex-direction: column;
-      gap: var(--cx-space-4);
-      min-height: 0;
+      min-width: 0;
     }
 
     .card {
@@ -327,7 +335,7 @@ import { WINDOWS } from './sensor-model';
     }
   `,
 })
-export class PowerPanel {
+export class PowerView {
   protected readonly store = inject(PowerStore);
   protected readonly windows: readonly SegmentedOption[] = WINDOWS.map((window) => ({ id: window.id, label: window.label }));
   protected readonly number = powerNumber;

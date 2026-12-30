@@ -317,7 +317,8 @@ view; the workspace always starts with `cx-page-header` + chips + tabs.
 |---|---|---|---|---|
 | **Analysis** | record library: search, Recent / Game / Date grouping, virtual scroll | **exactly the mockup**: Frame times, FPS, L-shape, Distribution; 4 stat tiles; Frame pacing + PC latency cards; Export | `DataView`, `DataViewModel` | **M1** |
 | **Capture** | running processes (filtered, ignore list), selected target on top | capture settings (duration, delay, hotkey, run history/aggregation), live frametime graph, live stat tiles, logger | `CaptureView` | M2 |
-| **Sensor** | hardware with sensor and logged counts and a log switch, All / Logged filter, external sources (PMD, HWiNFO) with the service's reason; the record library while Capture statistics is open | Live (tiles, temperature and power charts over 30 s / 2 min / 10 min, thread loads by core type, table per device with now, min, avg, max and the log switch), Capture statistics of a record, Selection - built 2026-12-08; Power (PMD): device, port, start and stop, the three powers with their chart, the lines of the power supply, and in the capture statistics what was measured beside what the sensors said - built 2026-12-30 | `SensorView` | M2 |
+| **Sensor** | hardware with sensor and logged counts and a log switch, All / Logged filter, external sources (PMD, HWiNFO) with the service's reason; the record library while Capture statistics is open | Live (tiles, temperature and power charts over 30 s / 2 min / 10 min, thread loads by core type, table per device with now, min, avg, max and the log switch), Capture statistics of a record, Selection - built 2026-12-08; in the capture statistics what a power measurement device measured beside what the sensors said - built 2026-12-30 | `SensorView` | M2 |
+| **Power (PMD)** | none | device, port, start and stop, the three powers with their chart, the lines of the power supply - built 2026-12-30 | `PmdView` | M5 |
 | **Overlay** | "My overlays" and the shipped designs with a picture of each, search, import | state of the overlay in the game with show, hide and switch off, live preview, size and position with a small screen, copy / rename / delete / export - built 2026-12-19; no editing of a design yet - see overlay plan 6.1 | `OverlayView` | M3 |
 | **Comparison** | record library with multi-select + "Saved sets" section | bars against a baseline, frame times / FPS with the range of every capture, L-shape, distribution, table; Save / Save As (persistent comparison sets, `/api/comparisons`) - built 2026-12-08; Export (the chart on screen as PNG with its legend, the table as CSV or on the clipboard) and the last open set opened again after a restart (`comparison.lastSetId` of the settings) - built 2026-12-16; Variances - built 2026-12-27; the choice between presents and display changes (`samples`), for captures that all have display times, the average frame rate stays with the presents as in 1.x - built 2026-12-30 | `ComparisonView` | M4 |
 | **Aggregation** | record library, multi-select | run table with outlier flags, aggregate result, save as new record | `AggregationView` | M4 |
@@ -329,9 +330,9 @@ Legacy views **not** on the mockup rail:
   shared as a file, from the list, the Export menus and a comparison (4c); the list of ignored programs has its switches in Settings, Capture. The mockups show the tab still.
 - **Synchronization** (`SynchronizationView`: display times, input lag approximation) -> tabs inside
   Analysis ("Display times", "Input lag"), not a rail item.
-- **PMD** (`PmdView`) -> the Power (PMD) tab inside Sensor, disabled with the service's reason while
+- **PMD** (`PmdView`) -> a rail item of its own below Sensor, "PMD" (the owner, 2026-12-30: "Ja, eigener Eintrag"; it was a tab inside Sensor before, where he did not find it). It stays with the service's reason while
   the `pmd` capability is not available (Linux). It says whether the service can speak to such a device; whether one is connected shows when it is started.
-  Its analysis of a capture is under Capture statistics.
+  Its analysis of a capture is in Sensor, under Capture statistics. The mockups show the tab still.
 - **StateView** -> the status bar. **ControlView** (record tree, record info editing) -> the context
   list + a record detail drawer (comment, custom CPU/GPU/RAM strings, game name).
 

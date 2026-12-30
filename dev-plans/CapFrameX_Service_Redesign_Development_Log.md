@@ -7284,6 +7284,18 @@ On a notebook (Core Ultra X7 358H) the telemetry source found the chipset sensor
 
 **Known gaps.** No real power measurement device was here: a Powenetics was played by a stream with the packets of 1.9's format, and BENCHLAB's real program was asked without a device, which it says. It showed no window and opened no port. The payload of the setup was built with it (586 files, 583 MB), the setup itself not, and nothing was installed. The service as a whole was not started, which needs administrator rights. Linux has no such device yet.
 
+## 2026-12-30 - Power measurement has a view of its own
+
+**Scope.** The tab "Power (PMD)" of the sensor view is a view with an entry in the rail, "PMD" below Sensors (`power-view.ts`, `rail-items.ts`, `app.routes.ts`; UI plan 4). It is the first view without a context list. Report and Settings moved on to Ctrl+8 and Ctrl+9.
+
+**Decision.** The owner's, who looked for it where 1.x has it. What was measured with a capture stays in the sensor view, beside what the sensors said.
+
+**Found on the way.** The service as a whole was started with administrator rights for the first time since the power measurement was built. It said that PawnIO could not be started while it ran: the path of its device had one backslash too few since 2026-12-08 (`PawnIoProbe`).
+
+**Verification.** Lint, 448 unit tests, build (387.97 KB of its 400), 449 browser tests (7 skipped) and the 7 of the kit. One of them counts late frames and failed while two other parts of the suite ran beside it; alone it passed. The view was opened against the running service, without an error on the page.
+
+**Known gaps.** Still no real power measurement device.
+
 ## Documentation Rules For Future Steps
 
 For every meaningful backend/frontend migration step, update this log with:

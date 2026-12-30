@@ -64,8 +64,8 @@ export interface ExternalSource {
  */
 export function externalSources(capabilities: Capabilities): ExternalSource[] {
   return [
-    // Whether one is connected shows when it is started, which is done in its tab.
-    externalSource(capabilities, 'pmd', 'PMD', 'bolt', 'In the tab Power (PMD)'),
+    // Whether one is connected shows when it is started, which is done in its view.
+    externalSource(capabilities, 'pmd', 'PMD', 'bolt', 'In the view PMD'),
     externalSource(capabilities, 'telemetry.hwinfo', 'HWiNFO', 'plug', 'Connected'),
   ];
 }

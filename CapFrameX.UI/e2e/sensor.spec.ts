@@ -376,17 +376,10 @@ test.describe('sensors', () => {
     await expect(page.locator('cx-sensor-live .caption')).toHaveText(['P cores', 'E cores']);
     await expect(page.locator('cx-sensor-chart canvas').first()).toBeVisible();
 
-    // The PMD tab is there, and says why it cannot be opened.
-    const pmd = page.getByRole('tab', { name: 'Power (PMD)' });
-    await expect(pmd).toBeDisabled();
-    await expect(pmd).toHaveAttribute('title', 'No device connected');
-
-    // The arrow keys reach it as they reach every tab, and it does not open.
-    await page.getByRole('tab', { name: 'Selection' }).click();
-    await expect(page.getByRole('tab', { name: 'Selection' })).toHaveAttribute('aria-selected', 'true');
-    await page.keyboard.press('ArrowRight');
-    await expect(page.getByRole('tab', { name: 'Selection' })).toHaveAttribute('aria-selected', 'true');
-    await page.getByRole('tab', { name: 'Live' }).click();
+    // The PMD view is on the rail, and says why it cannot be opened.
+    const pmd = page.locator('cx-rail').getByRole('link', { name: 'PMD' });
+    await expect(pmd).toHaveAttribute('aria-disabled', 'true');
+    await expect(pmd).toHaveAccessibleDescription('No device connected');
 
     // Another device opens its own table.
     await list.getByRole('button', { name: /Core Ultra 9 285K/ }).click();

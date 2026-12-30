@@ -5,7 +5,7 @@ import { LOOKS, NARROW, expectNoSidewaysScroll, nameOf, stubOptionsOf } from './
 import { SettingsSections, answerCapabilities, answerSettingsSections } from './shell-stub';
 import { stubService } from './stub-service';
 
-/** The power tab of the sensor view, and the measured power of a capture, against a stubbed service. */
+/** The power view, and the measured power of a capture in the sensor view, against a stubbed service. */
 
 const METERS = [
   { id: 'powenetics', name: 'Powenetics v2', available: true, reason: null, needsPort: true, ports: ['COM3', 'COM5'], sampleMs: [1, 2, 5, 10, 20, 50], defaultSampleMs: 1 },
@@ -91,16 +91,17 @@ async function picture(page: Page, testInfo: TestInfo, name: string): Promise<vo
   await testInfo.attach(name, { path, contentType: 'image/png' });
 }
 
-test.describe('the power tab', () => {
+test.describe('the power view', () => {
   test('a device is chosen, started, read and stopped', async ({ page }, testInfo) => {
     await page.setViewportSize({ width: 1280, height: 900 });
     await stubService(page, stubOptionsOf(LOOKS[0]));
     const service = await stubPower(page);
     await page.goto('/sensor');
-    await expect(page.locator('cx-sensor-list')).toContainText('In the tab Power (PMD)');
-    await page.getByRole('tab', { name: 'Power (PMD)' }).click();
+    await expect(page.locator('cx-sensor-list')).toContainText('In the view PMD');
+    await page.locator('cx-rail').getByRole('link', { name: 'PMD' }).click();
+    await expect(page).toHaveURL(/\/pmd$/);
 
-    const panel = page.locator('cx-power-panel');
+    const panel = page.locator('cx-power-view');
     const start = panel.getByRole('button', { name: 'Start', exact: true });
 
     // Two ports: nobody guesses which one it is.
@@ -131,14 +132,15 @@ test.describe('the power tab', () => {
     await expectNoViolations(page, testInfo, 'power-measuring');
     await picture(page, testInfo, 'power-measuring');
 
-    // It goes on when the tab is closed, and nobody asks for readings then.
-    await page.getByRole('tab', { name: 'Selection' }).click();
+    // It goes on when the view is closed, and nobody asks for readings then.
+    await page.locator('cx-rail').getByRole('link', { name: 'Sensors' }).click();
+    await expect(page.locator('cx-sensor-view')).toBeVisible();
     const asked = service.readings;
     await page.waitForTimeout(1200);
     expect(service.readings - asked).toBeLessThanOrEqual(1);
     expect(service.stops).toBe(0);
 
-    await page.getByRole('tab', { name: 'Power (PMD)' }).click();
+    await page.locator('cx-rail').getByRole('link', { name: 'PMD' }).click();
     await expect(panel.locator('.tile').first()).toContainText('402.3');
     await panel.getByRole('button', { name: 'Stop' }).click();
     await expect(panel.getByRole('status')).toContainText('Choose the serial port');
@@ -152,10 +154,9 @@ test.describe('the power tab', () => {
   test('a device without a port starts at once, and the two switches are settings', async ({ page }) => {
     await stubService(page, stubOptionsOf(LOOKS[0]));
     const service = await stubPower(page);
-    await page.goto('/sensor');
-    await page.getByRole('tab', { name: 'Power (PMD)' }).click();
+    await page.goto('/pmd');
 
-    const panel = page.locator('cx-power-panel');
+    const panel = page.locator('cx-power-view');
     await panel.getByLabel('Device', { exact: true }).selectOption('benchlab');
     await expect(panel.getByLabel('Serial port')).toHaveCount(0);
     await expect(panel.getByLabel('A reading every')).toHaveValue('100');
@@ -174,9 +175,8 @@ test.describe('the power tab', () => {
       await page.setViewportSize(NARROW);
       await stubService(page, stubOptionsOf(look));
       await stubPower(page, look.theme);
-      await page.goto('/sensor');
-      await page.getByRole('tab', { name: 'Power (PMD)' }).click();
-      const panel = page.locator('cx-power-panel');
+      await page.goto('/pmd');
+      const panel = page.locator('cx-power-view');
       await panel.getByLabel('Serial port').selectOption('COM5');
       await panel.getByRole('button', { name: 'Start', exact: true }).click();
       await expect(panel.locator('.tile').first()).toContainText('402.3');

@@ -4,7 +4,6 @@ import { ActivatedRoute } from '@angular/router';
 
 import { saveFile, wordsFor } from '../../core/host/save-file';
 import { ErrorSurface } from '../../core/http/error-surface';
-import { Capabilities } from '../../core/service/capabilities';
 import { AppMode } from '../../core/shell/app-mode';
 import { RecordLibrary } from '../../library/record-library';
 import { Icon } from '../../ui/icon/icon';
@@ -13,7 +12,6 @@ import { Segmented, SegmentedOption } from '../../ui/segmented/segmented';
 import { TabItem, Tabs } from '../../ui/tabs/tabs';
 import { Workspace } from '../../ui/workspace/workspace';
 import { CaptureStatistics } from './capture-statistics';
-import { PowerPanel } from './power-panel';
 import { POLLING_INTERVALS, WINDOWS } from './sensor-model';
 import { SensorList } from './sensor-list';
 import { SensorLive } from './sensor-live';
@@ -21,7 +19,7 @@ import { SensorPicker } from './sensor-picker';
 import { SensorStore } from './sensor-store';
 import { SensorTable } from './sensor-table';
 
-type SensorTab = 'live' | 'statistics' | 'selection' | 'pmd';
+type SensorTab = 'live' | 'statistics' | 'selection';
 
 /**
  * The sensor view: the hardware in the context list, what it reads in the workspace.
@@ -48,7 +46,6 @@ type SensorTab = 'live' | 'statistics' | 'selection' | 'pmd';
     CdkMenuTrigger,
     Icon,
     PageHeader,
-    PowerPanel,
     RecordLibrary,
     Segmented,
     SensorList,
@@ -162,7 +159,7 @@ type SensorTab = 'live' | 'statistics' | 'selection' | 'pmd';
       </ng-template>
 
       <div class="tab-row">
-        <cx-tabs [tabs]="tabs()" [selected]="tab()" label="Sensor views" (selectedChange)="open($any($event))" />
+        <cx-tabs [tabs]="tabs" [selected]="tab()" label="Sensor views" (selectedChange)="open($any($event))" />
         @if (tab() === 'live') {
           <cx-segmented
             [options]="windows"
@@ -183,9 +180,6 @@ type SensorTab = 'live' | 'statistics' | 'selection' | 'pmd';
         }
         @case ('statistics') {
           <cx-capture-statistics />
-        }
-        @case ('pmd') {
-          <cx-power-panel />
         }
         @case ('selection') {
           <div class="selection">
@@ -310,7 +304,6 @@ type SensorTab = 'live' | 'statistics' | 'selection' | 'pmd';
 })
 export class SensorView {
   protected readonly store = inject(SensorStore);
-  private readonly capabilities = inject(Capabilities);
   private readonly errors = inject(ErrorSurface);
   private readonly mode = inject(AppMode);
 
@@ -321,18 +314,11 @@ export class SensorView {
   protected readonly intervals = POLLING_INTERVALS;
   protected readonly windows: readonly SegmentedOption[] = WINDOWS.map((window) => ({ id: window.id, label: window.label }));
 
-  /** The tabs. Where the service can speak to no power measurement device, that tab is there and says why. */
-  protected readonly tabs = computed<readonly TabItem[]>(() => [
+  protected readonly tabs: readonly TabItem[] = [
     { id: 'live', label: 'Live' },
     { id: 'statistics', label: 'Capture statistics' },
     { id: 'selection', label: 'Selection' },
-    {
-      id: 'pmd',
-      label: 'Power (PMD)',
-      disabled: !this.capabilities.available('pmd'),
-      reason: this.capabilities.reason('pmd') ?? 'Not available',
-    },
-  ]);
+  ];
 
   constructor() {
     // A link may name the tab to start on (`/sensor?tab=selection`, from the settings); the live
@@ -381,15 +367,8 @@ export class SensorView {
     return `${polled} · ${logged} of ${total} logged with captures`;
   });
 
-  /**
-   * Opens a tab; only the live one keeps the sensors read. A tab that cannot be chosen is not
-   * opened: the arrow keys of the tab row reach it as they reach every tab.
-   */
+  /** Opens a tab; only the live one keeps the sensors read. */
   protected open(tab: SensorTab): void {
-    if (this.tabs().find((item) => item.id === tab)?.disabled) {
-      return;
-    }
-
     this.tab.set(tab);
     void this.store.setLive(tab === 'live');
   }

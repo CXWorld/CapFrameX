@@ -42,7 +42,7 @@ test.describe('the rail', () => {
     await page.goto('/analysis');
     await expect(page.locator('cx-rail').getByRole('link', { name: 'Capture' })).not.toHaveAttribute('aria-disabled');
 
-    const expected = ['capture', 'analysis', 'overlay', 'comparison', 'aggregation', 'sensor', 'report', 'settings'];
+    const expected = ['capture', 'analysis', 'overlay', 'comparison', 'aggregation', 'sensor', 'pmd', 'report', 'settings'];
 
     for (const [index, path] of expected.entries()) {
       await page.keyboard.press(`Control+${index + 1}`);
