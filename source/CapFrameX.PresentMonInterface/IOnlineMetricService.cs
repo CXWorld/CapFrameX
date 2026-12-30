@@ -34,7 +34,7 @@ namespace CapFrameX.PresentMonInterface
 
         /// <summary>
         /// PresentMon's present mode of most of the target's presents within the last second, e.g.
-        /// "Composed: Flip". Null while the target presented nothing for 2 s.
+        /// "Composed: Flip". Null once no row arrived for <see cref="OnlineFrameTelemetrySnapshot.HoldTime"/>.
         /// </summary>
         string GetOnlinePresentMode();
 
@@ -42,7 +42,7 @@ namespace CapFrameX.PresentMonInterface
         /// Whether PresentMon saw warp markers of NVIDIA Reflex Frame Warp in the target's presents
         /// within the last second. False says that matched frames had none, which does not prove that
         /// the game's setting is off. Null without a matched frame, without PC latency tracking and
-        /// while the target presented nothing for 2 s.
+        /// once no row arrived for <see cref="OnlineFrameTelemetrySnapshot.HoldTime"/>.
         /// </summary>
         bool? GetOnlineFrameWarpDetected();
 

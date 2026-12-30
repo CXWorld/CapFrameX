@@ -400,7 +400,7 @@ namespace CapFrameX.Test.Integration
             Assert.AreEqual("DXGI", snapshot.MetricValues["metric/GraphicsAPI"]);
             metrics.Setup(m => m.GetFrameTelemetrySnapshot()).Returns(new OnlineFrameTelemetrySnapshot
             {
-                TimestampUtc = DateTime.UtcNow.AddSeconds(-3), Framerate = 100
+                TimestampUtc = (DateTime.UtcNow - OnlineFrameTelemetrySnapshot.HoldTime).AddSeconds(-1), Framerate = 100
             });
             var expired = await fixture.Next(new Dictionary<ISensorEntry, float>());
             Assert.IsNull(expired.Values["metric/Framerate"]);

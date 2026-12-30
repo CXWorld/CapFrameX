@@ -147,7 +147,7 @@ Files under `.claude/rules/`:
 - `overlay/hook-injection-policy.md`: Injected copy, Direct3D 9, anti-cheat, blacklist, hook-free stand-in
 - `overlay/hook-compatibility-probing.md`: Stage ladder, verdicts, learned profiles, live escalation
 - `overlay/vulkan-layer.md`: Implicit layer, registration per bitness, portable version
-- `overlay/online-metrics.md`: `<APP>` label, target runtime, present mode, online FPS metrics, Reflex Frame Warp
+- `overlay/online-metrics.md`: `<APP>` label, target runtime, present mode, late rows, online FPS metrics, Reflex Frame Warp
 - `overlay/upscaler-and-frame-generation.md`: Version and factor entries, telemetry of hook and Vulkan layer
 - `overlay/frametime-graphs.md`: In-game chart source, frame generation pairs in graphs and captures
 - `overlay/classic-rows.md`: Row profiles as RTSS draws them: empty groups, lone graphs, small units, bold, outline

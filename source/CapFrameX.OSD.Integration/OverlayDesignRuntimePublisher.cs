@@ -9,6 +9,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using CapFrameX.Contracts.Localization;
 using CapFrameX.Contracts.Configuration;
+using CapFrameX.PresentMonInterface;
 using Serilog;
 
 namespace CapFrameX.OSD.Integration
@@ -36,6 +37,7 @@ namespace CapFrameX.OSD.Integration
         private readonly IAppConfiguration _configuration;
         private readonly Func<int, bool> _targetAllowed;
         private readonly Func<IHookDesignChannel> _createChannel;
+        private readonly TimeProvider _timeProvider;
         private readonly object _gate = new object();
         private readonly CompositeDisposable _subscriptions = new CompositeDisposable();
         private readonly BehaviorSubject<OverlayDesignRuntimeSnapshot> _updates;
@@ -78,8 +80,9 @@ namespace CapFrameX.OSD.Integration
         internal OverlayDesignRuntimePublisher(OverlayDesignService designs, IOverlayTelemetryService telemetry,
             IAppConfiguration configuration, IObservable<int> processIdStream, IObservable<int> processCountStream,
             Func<int, bool> targetAllowed,
-            Func<IHookDesignChannel> createChannel, IObservable<long> heartbeat)
+            Func<IHookDesignChannel> createChannel, IObservable<long> heartbeat, TimeProvider timeProvider = null)
         {
+            _timeProvider = timeProvider ?? TimeProvider.System;
             _designs = designs ?? throw new ArgumentNullException(nameof(designs));
             _telemetry = telemetry ?? throw new ArgumentNullException(nameof(telemetry));
             _configuration = configuration ?? throw new ArgumentNullException(nameof(configuration));
@@ -102,7 +105,7 @@ namespace CapFrameX.OSD.Integration
                 int previous = _pid;
                 _pid = Math.Max(0, pid);
                 if (previous > 0 && previous != _pid) HookTargetPolicy.Invalidate(previous);
-                _targetChangedUtc = DateTime.UtcNow;
+                _targetChangedUtc = UtcNow;
                 _channel?.Disable();
             })));
             if (processCountStream != null)
@@ -118,6 +121,8 @@ namespace CapFrameX.OSD.Integration
             _subscriptions.Add(heartbeat.Subscribe(_ => Change(null)));
             Change(null);
         }
+
+        private DateTime UtcNow => _timeProvider.GetUtcNow().UtcDateTime;
 
         public OverlayDesignRuntimeSnapshot Current => _current;
         public IObservable<OverlayDesignRuntimeSnapshot> Snapshots => _updates.AsObservable();
@@ -200,7 +205,7 @@ namespace CapFrameX.OSD.Integration
                         _channel = null;
                     }
                     if (_telemetryFailureReported && _demand != null && _latestTelemetry != null
-                        && _latestTelemetry.TimestampUtc <= DateTime.UtcNow.AddSeconds(1))
+                        && _latestTelemetry.TimestampUtc <= UtcNow.AddSeconds(1))
                     {
                         // A reconnected stream has recovered only after it delivers a sample.
                         // This applies to hook-free publication as well as the in-game channel.
@@ -292,7 +297,7 @@ namespace CapFrameX.OSD.Integration
             design = _boundDesign;
             bool changed = _current.Design?.ProfileId != design?.ProfileId || _current.Design?.TemplateJson != design?.TemplateJson;
             if (changed) ++_designRevision;
-            DateTime now = DateTime.UtcNow;
+            DateTime now = UtcNow;
             int telemetryState = GetPublishableTelemetryState(now);
             string metrics;
             // The 500 ms heartbeat and every change rebuilt the metrics JSON (a JObject and a
@@ -347,7 +352,9 @@ namespace CapFrameX.OSD.Integration
         {
             var snapshot = _latestTelemetry;
             if (snapshot == null || snapshot.TimestampUtc > now.AddSeconds(1)) return TelemetryNone;
-            bool expired = now - snapshot.TimestampUtc > TimeSpan.FromSeconds(3);
+            // The game values come with the sensor poll. It runs at the lowest priority, and with an overlay
+            // refresh of 2 s a poll that took one second longer already blanked them.
+            bool expired = now - snapshot.TimestampUtc > OnlineFrameTelemetrySnapshot.HoldTime;
             if (_hasProcesses && snapshot.TimestampUtc >= _targetChangedUtc && !expired) return TelemetryWhole;
             return expired ? TelemetryHardwareOnly : TelemetryProcessIndependent;
         }

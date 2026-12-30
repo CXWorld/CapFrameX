@@ -186,7 +186,7 @@ namespace CapFrameX.Test.Integration
             Assert.AreEqual("Unknown", service.GetOnlinePresentMode());
 
             typeof(OnlineMetricService).GetField("_lastFrameTimestampTicks", BindingFlags.Instance | BindingFlags.NonPublic)
-                .SetValue(service, DateTime.UtcNow.AddSeconds(-3).Ticks);
+                .SetValue(service, (DateTime.UtcNow - OnlineFrameTelemetrySnapshot.HoldTime).AddSeconds(-1).Ticks);
             Assert.IsNull(service.GetOnlinePresentMode(), "A target that stopped presenting has no current mode.");
 
             void Add(double timestamp, string presentMode, string pid = "42")
@@ -242,7 +242,7 @@ namespace CapFrameX.Test.Integration
             Add(4800, "1");
             Assert.AreEqual(true, service.GetOnlineFrameWarpDetected());
             typeof(OnlineMetricService).GetField("_lastFrameTimestampTicks", BindingFlags.Instance | BindingFlags.NonPublic)
-                .SetValue(service, DateTime.UtcNow.AddSeconds(-3).Ticks);
+                .SetValue(service, (DateTime.UtcNow - OnlineFrameTelemetrySnapshot.HoldTime).AddSeconds(-1).Ticks);
             Assert.IsNull(service.GetOnlineFrameWarpDetected(), "A target that stopped presenting has no current status.");
 
             Add(4900, "1");

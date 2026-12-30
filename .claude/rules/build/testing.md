@@ -39,6 +39,10 @@ witness" in `.claude/rules/app/hotkeys.md`). It needs no administrator rights bu
 window is not elevated above the test process; otherwise it reports itself inconclusive. The presses
 go to the foreground window, so do not type meanwhile.
 
+Tests of what depends on PresentMon's delivery need no PresentMon: `PresentMonSimulation` (`CapFrameX.Test/Mocks`) takes its
+place behind `ICaptureService` and delivers the rows of `MockCaptureService` in waves, late or not at all, on a simulated
+clock ("Late rows" in `.claude/rules/overlay/online-metrics.md`). They run with the unit tests, not in this category.
+
 The other tests may run beside a running CapFrameX and its game. What the app shares with its
 hooks is system-wide, so a test never creates it under the live name: the metrics, placement and
 frametime mappings get names of their own through the internal constructors of their publishers

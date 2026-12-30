@@ -1,4 +1,5 @@
 ﻿using CapFrameX.Capture.Contracts;
+using CapFrameX.PresentMonInterface;
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -16,48 +17,45 @@ namespace CapFrameX.Test.Mocks
     /// </summary>
     public class MockCaptureService : ICaptureService, IDisposable
     {
-        // Column indices matching PresentMonCaptureService
-        public const int ApplicationName_INDEX = 0;
-        public const int ProcessID_INDEX = 1;
-        public const int SwapChainAddress_INDEX = 2;
-        public const int PresentRuntime_INDEX = 3;
-        public const int SyncInterval_INDEX = 4;
-        public const int PresentFlags_INDEX = 5;
-        public const int AllowsTearing_INDEX = 6;
-        public const int PresentMode_INDEX = 7;
-        public const int FrameType_INDEX = 8;
-        public const int TimeInSeconds_INDEX = 9;
-        public const int MsBetweenSimulationStart_INDEX = 10;
-        public const int MsBetweenPresents_INDEX = 11;
-        public const int MsBetweenDisplayChange_INDEX = 12;
-        public const int MsInPresentAPI_INDEX = 13;
-        public const int MsRenderPresentLatency_INDEX = 14;
-        public const int MsUntilDisplayed_INDEX = 15;
-        public const int MsPCLatency_INDEX = 16;
-        public const int StartTimeInMs_INDEX = 17;
-        public const int MsBetweenAppStart_INDEX = 18;
-        public const int CpuBusy_INDEX = 19;
-        public const int MsCpuWait_INDEX = 20;
-        public const int MsGpuLatency_INDEX = 21;
-        public const int MsGpuTime_INDEX = 22;
-        public const int GpuBusy_INDEX = 23;
-        public const int MsGpuWait_INDEX = 24;
-        public const int MsAnimationError_INDEX = 25;
-        public const int AnimationTime_INDEX = 26;
-        public const int MsFlipDelay_INDEX = 27;
-        public const int MsInstrumentedLatency_INDEX = 28;
-        public const int EtwBufferFillPct_INDEX = 29;
-        public const int EtwBuffersInUse_INDEX = 30;
-        public const int EtwTotalBuffers_INDEX = 31;
-        public const int EtwEventsLost_INDEX = 32;
-        public const int EtwBuffersLost_INDEX = 33;
-        public const int VALID_LINE_LENGTH = 34;
+        // The columns of the real service with PC latency tracking. The consumers of the rows read some of them
+        // through the fixed indices of PresentMonCaptureService, so a layout of its own gave them other columns.
+        private static readonly string[] Columns = PresentMonCaptureService.COLUMN_HEADER_WITH_PC_LATENCY.Split(',');
 
-        public string ColumnHeader =>
-            "Application,ProcessID,SwapChainAddress,PresentRuntime,SyncInterval,PresentFlags,AllowsTearing,PresentMode," +
-            "FrameType,TimeInSeconds,MsBetweenSimulationStart,MsBetweenPresents,MsBetweenDisplayChange,MsInPresentAPI,MsRenderPresentLatency," +
-            "MsUntilDisplayed,MsPCLatency,CPUStartQPCTimeInMs,MsBetweenAppStart,MsCPUBusy,MsCPUWait,MsGPULatency,MsGPUTime,MsGPUBusy," +
-            "MsGPUWait,MsAnimationError,AnimationTime,MsFlipDelay,MsInstrumentedLatency,EtwBufferFillPct,EtwBuffersInUse,EtwTotalBuffers,EtwEventsLost,EtwBuffersLost";
+        public static readonly int ApplicationName_INDEX = Array.IndexOf(Columns, "Application");
+        public static readonly int ProcessID_INDEX = Array.IndexOf(Columns, "ProcessID");
+        public static readonly int SwapChainAddress_INDEX = Array.IndexOf(Columns, "SwapChainAddress");
+        public static readonly int PresentRuntime_INDEX = Array.IndexOf(Columns, "PresentRuntime");
+        public static readonly int SyncInterval_INDEX = Array.IndexOf(Columns, "SyncInterval");
+        public static readonly int PresentFlags_INDEX = Array.IndexOf(Columns, "PresentFlags");
+        public static readonly int VidPnSourceId_INDEX = Array.IndexOf(Columns, "VidPnSourceId");
+        public static readonly int LayerIndex_INDEX = Array.IndexOf(Columns, "LayerIndex");
+        public static readonly int AllowsTearing_INDEX = Array.IndexOf(Columns, "AllowsTearing");
+        public static readonly int PresentMode_INDEX = Array.IndexOf(Columns, "PresentMode");
+        public static readonly int FrameType_INDEX = Array.IndexOf(Columns, "FrameType");
+        public static readonly int TimeInSeconds_INDEX = Array.IndexOf(Columns, "TimeInSeconds");
+        public static readonly int MsBetweenSimulationStart_INDEX = Array.IndexOf(Columns, "MsBetweenSimulationStart");
+        public static readonly int MsBetweenPresents_INDEX = Array.IndexOf(Columns, "MsBetweenPresents");
+        public static readonly int MsBetweenDisplayChange_INDEX = Array.IndexOf(Columns, "MsBetweenDisplayChange");
+        public static readonly int MsInPresentAPI_INDEX = Array.IndexOf(Columns, "MsInPresentAPI");
+        public static readonly int MsRenderPresentLatency_INDEX = Array.IndexOf(Columns, "MsRenderPresentLatency");
+        public static readonly int MsUntilDisplayed_INDEX = Array.IndexOf(Columns, "MsUntilDisplayed");
+        public static readonly int MsPCLatency_INDEX = Array.IndexOf(Columns, "MsPCLatency");
+        public static readonly int StartTimeInMs_INDEX = Array.IndexOf(Columns, "CPUStartQPCTimeInMs");
+        public static readonly int MsBetweenAppStart_INDEX = Array.IndexOf(Columns, "MsBetweenAppStart");
+        public static readonly int CpuBusy_INDEX = Array.IndexOf(Columns, "MsCPUBusy");
+        public static readonly int MsCpuWait_INDEX = Array.IndexOf(Columns, "MsCPUWait");
+        public static readonly int MsGpuLatency_INDEX = Array.IndexOf(Columns, "MsGPULatency");
+        public static readonly int MsGpuTime_INDEX = Array.IndexOf(Columns, "MsGPUTime");
+        public static readonly int GpuBusy_INDEX = Array.IndexOf(Columns, "MsGPUBusy");
+        public static readonly int MsGpuWait_INDEX = Array.IndexOf(Columns, "MsGPUWait");
+        public static readonly int MsAnimationError_INDEX = Array.IndexOf(Columns, "MsAnimationError");
+        public static readonly int AnimationTime_INDEX = Array.IndexOf(Columns, "AnimationTime");
+        public static readonly int MsFlipDelay_INDEX = Array.IndexOf(Columns, "MsFlipDelay");
+        public static readonly int MsInstrumentedLatency_INDEX = Array.IndexOf(Columns, "MsInstrumentedLatency");
+        public static readonly int PresentId_INDEX = Array.IndexOf(Columns, "PresentId");
+        public static readonly int FrameWarpDetected_INDEX = Array.IndexOf(Columns, "PCLFrameWarpDetected");
+
+        public string ColumnHeader => PresentMonCaptureService.COLUMN_HEADER_WITH_PC_LATENCY;
 
         private readonly Subject<string[]> _frameDataSubject;
         private readonly BehaviorSubject<bool> _captureServiceRunning = new BehaviorSubject<bool>(false);
@@ -86,19 +84,19 @@ namespace CapFrameX.Test.Mocks
 
         public IObservable<bool> CaptureServiceRunningStream => _captureServiceRunning.AsObservable();
 
-        // ICaptureService dynamic index properties (mock uses fixed 32-column format)
+        // ICaptureService dynamic index properties
         int ICaptureService.CPUStartQPCTimeInMs_Index => StartTimeInMs_INDEX;
         int ICaptureService.CpuBusy_Index => CpuBusy_INDEX;
         int ICaptureService.GpuBusy_Index => GpuBusy_INDEX;
         int ICaptureService.AnimationError_Index => MsAnimationError_INDEX;
         int ICaptureService.MsPcLatency_Index => MsPCLatency_INDEX;
-        int ICaptureService.FrameWarpDetected_Index => -1;
-        int ICaptureService.EtwBufferFillPct_Index => EtwBufferFillPct_INDEX;
-        int ICaptureService.EtwBuffersInUse_Index => EtwBuffersInUse_INDEX;
-        int ICaptureService.EtwTotalBuffers_Index => EtwTotalBuffers_INDEX;
-        int ICaptureService.EtwEventsLost_Index => EtwEventsLost_INDEX;
-        int ICaptureService.EtwBuffersLost_Index => EtwBuffersLost_INDEX;
-        int ICaptureService.ValidLineLength => VALID_LINE_LENGTH;
+        int ICaptureService.FrameWarpDetected_Index => FrameWarpDetected_INDEX;
+        int ICaptureService.EtwBufferFillPct_Index => -1;
+        int ICaptureService.EtwBuffersInUse_Index => -1;
+        int ICaptureService.EtwTotalBuffers_Index => -1;
+        int ICaptureService.EtwEventsLost_Index => -1;
+        int ICaptureService.EtwBuffersLost_Index => -1;
+        int ICaptureService.ValidLineLength => Columns.Length;
 
         /// <summary>
         /// Current simulation scenario. Can be changed during capture.
@@ -580,7 +578,7 @@ namespace CapFrameX.Test.Mocks
         private string[] CreateFrameData(string appName, int processId, string swapChain,
             double msBetweenPresents, double msBetweenDisplayChange, double cpuBusy, double gpuBusy)
         {
-            var data = new string[VALID_LINE_LENGTH];
+            var data = new string[Columns.Length];
 
             // Fill all fields with realistic values
             data[ApplicationName_INDEX] = appName;
@@ -589,6 +587,8 @@ namespace CapFrameX.Test.Mocks
             data[PresentRuntime_INDEX] = "DXGI";
             data[SyncInterval_INDEX] = "1";
             data[PresentFlags_INDEX] = "0";
+            data[VidPnSourceId_INDEX] = "0";
+            data[LayerIndex_INDEX] = "0";
             data[AllowsTearing_INDEX] = "1";
             data[PresentMode_INDEX] = "Hardware: Independent Flip";
             data[FrameType_INDEX] = "Application";
@@ -612,13 +612,8 @@ namespace CapFrameX.Test.Mocks
             data[AnimationTime_INDEX] = "0";
             data[MsFlipDelay_INDEX] = (0.1 + _random.NextDouble() * 0.2).ToString("F4", CultureInfo.InvariantCulture);
             data[MsInstrumentedLatency_INDEX] = "0.0000";
-
-            // ETW tracking fields
-            data[EtwBufferFillPct_INDEX] = (_random.NextDouble() * 10).ToString("F2", CultureInfo.InvariantCulture);
-            data[EtwBuffersInUse_INDEX] = "2";
-            data[EtwTotalBuffers_INDEX] = "64";
-            data[EtwEventsLost_INDEX] = "0";
-            data[EtwBuffersLost_INDEX] = "0";
+            data[PresentId_INDEX] = "0";
+            data[FrameWarpDetected_INDEX] = "NA";
 
             return data;
         }
