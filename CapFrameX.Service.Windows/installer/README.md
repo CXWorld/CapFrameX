@@ -54,6 +54,7 @@ and since 1.9.2 not on an update). And `ServiceSettings.json` in the same folder
 - **Everything in one folder, `C:\Program Files\CapFrameX`** (the owner, 2026-12-25). `%LOCALAPPDATA%\Programs` was considered and dropped: the task starts the service as administrator without a prompt, and in a folder of the user's any program
   could put itself in its place. The service alone in Program Files would have been safe as well, but would have spread one program over two places.
 - **.NET is inside** (the service is published self-contained, 178 MB): users of 1.x have the runtime for desktop programs, but not the one with the web server. The Visual C++ runtime lies beside the wrappers of the vendors' libraries.
+- **BENCHLAB's own program is inside** (`service\benchlab-service`, 51 MB, signed by its maker), as in 1.9: it speaks to the power measurement device and is started only while one measures. Its settings are ours and keep its web server off; the payload is refused with it on.
 - **A folder of his own is not remembered**, as in 1.9: whoever chose one and runs the next setup himself has to name it again, or CapFrameX moves to Program Files. An update from within CapFrameX names it (`InstallFolder`).
 - **Files with captures** (`.capframex`, the page Share) open with CapFrameX, for all users of the PC. `.json` and `.zip` belong to others and are left alone. A trial has an ending of its own.
 - **No choice of a service or a task**: `installation.json` beside the service says who installed it, `CapFrameX.Service.Start.exe` is what the task runs.

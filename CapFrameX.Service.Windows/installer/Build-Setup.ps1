@@ -105,6 +105,8 @@ function Build-Payload {
     Copy-Item -LiteralPath "$repository\LICENSE" -Destination "$licenses\CapFrameX.txt"
     # CapFrameX.ADLX.dll contains code of AMD's ADLX SDK.
     Copy-Item -LiteralPath "$repository\source\CapFrameX.ADLX\SDK\LICENSE" -Destination "$licenses\ADLX.txt"
+    # The program of BENCHLAB's maker that speaks to the device.
+    Copy-Item -LiteralPath "$repository\benchlab-service\LICENSE-BENCHLAB-Service.txt" -Destination "$licenses\BENCHLAB Service.txt"
     $cef = "$repository\CapFrameX.UI\host\cef\package\$((Get-Content -LiteralPath "$repository\CapFrameX.UI\host\cef\pin.json" -Raw | ConvertFrom-Json).version)"
     Copy-Item -LiteralPath "$cef\LICENSE.txt" -Destination "$licenses\CEF.txt"
     Copy-Item -LiteralPath "$cef\CREDITS.html" -Destination "$licenses\Chromium.html"
@@ -121,9 +123,14 @@ function Test-Payload {
         'service\CapFrameX.IGCL.dll', 'service\CapFrameX.ADLX.dll', 'service\CapFrameX.Hwinfo.dll', 'service\vcruntime140.dll', 'service\vcruntime140_1.dll', 'service\msvcp140.dll'
         'service\cfx_osd_core.dll', 'service\hook\cfx_osd_hook.dll', 'service\hook\x86\cfx_osd_hook.dll'
         'service\vulkan\cfx_osd_vklayer.dll', 'service\vulkan\cfx_osd_vklayer.json', 'service\vulkan\x86\cfx_osd_vklayer.dll', 'service\vulkan\x86\cfx_osd_vklayer.json'
-        'service\PawnIo\PawnIO.sys', 'service\e_sqlite3.dll', 'licenses\CapFrameX.txt', 'licenses\ADLX.txt', 'licenses\CEF.txt')
+        'service\PawnIo\PawnIO.sys', 'service\e_sqlite3.dll', 'licenses\CapFrameX.txt', 'licenses\ADLX.txt', 'licenses\CEF.txt'
+        'service\benchlab-service\BL_Service.exe', 'service\benchlab-service\appsettings.json', 'licenses\BENCHLAB Service.txt')
     $wrong = @($needed | Where-Object { -not (Test-Path -LiteralPath "$payload\$_" -PathType Leaf) } | ForEach-Object { "$_ is missing" })
     if (-not (Get-ChildItem -Path "$payload\service\PresentMon\*.exe" -ErrorAction SilentlyContinue)) { $wrong += 'PresentMon is missing' }
+
+    # Its web server would answer everybody on this PC, without a token.
+    $benchlab = "$payload\service\benchlab-service\appsettings.json"
+    if ((Test-Path -LiteralPath $benchlab) -and (Get-Content -LiteralPath $benchlab -Raw | ConvertFrom-Json).ApiSettings.Enabled -ne $false) { $wrong += "BENCHLAB's service has its web server on" }
 
     $files = @(Get-ChildItem -LiteralPath $payload -Recurse -File -Force)
     $wrong += @($files | Where-Object { $_.Name -in 'portable.json', 'capframex.db', 'service.token', 'service.port', 'web.config', 'appsettings.Development.json' -or $_.Extension -in '.lib', '.exp', '.ilk', '.obj' } |
