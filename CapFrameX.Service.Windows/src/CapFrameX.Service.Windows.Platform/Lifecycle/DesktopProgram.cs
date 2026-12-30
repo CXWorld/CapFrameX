@@ -37,6 +37,10 @@ internal sealed class DesktopProgram(string serviceFolder, IDesktopShell shell)
 
     private readonly string? _folder = Above(serviceFolder);
 
+    /// <summary>Where it is, or would be; <c>null</c> for a service that belongs to none.</summary>
+    /// <param name="serviceFolder">The folder the service runs from.</param>
+    public static string? PathFor(string serviceFolder) => Above(serviceFolder) is { } folder ? Path.Combine(folder, Files[0]) : null;
+
     /// <summary>Whether it is there. Asked anew each time: an update may bring it, or be about to.</summary>
     public PlatformAvailability Availability =>
         _folder is not null && Files.All(file => File.Exists(Path.Combine(_folder, file)))

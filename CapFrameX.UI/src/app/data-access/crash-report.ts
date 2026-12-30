@@ -3,6 +3,9 @@ export interface CrashReportDto {
   readonly reportId: string;
   readonly createdUtc: string;
   readonly appVersion: string;
+
+  /** What ended: `service`, or `desktop` for the program with the window. */
+  readonly component: string;
   readonly os: string;
 
   /** The error with its stack. */

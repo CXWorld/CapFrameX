@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net;
 using System.Text.Encodings.Web;
 using System.Text.Json;
@@ -22,12 +23,36 @@ public sealed class CrashReportNotSentException(string message) : Exception(mess
 /// word for word, with what the user adds. Names of users in the paths of folders are taken out when it is written, not when it is sent.
 /// </para>
 /// <para>The file lies with the logs, where whoever wants to look into it finds it.</para>
+/// <para>
+/// The desktop program leaves none itself. Whoever asks for what waits has a window open again, so that is when the platform is asked what became of the one before.
+/// </para>
 /// </remarks>
 /// <param name="paths">Where the logs are.</param>
 /// <param name="server">Where a report goes.</param>
 /// <param name="logger">Hears what became of it.</param>
-public sealed partial class CrashReports(IAppPaths paths, ProjectServer server, ILogger<CrashReports> logger)
+/// <param name="platform">What the PC runs, for the report of the desktop program.</param>
+/// <param name="desktop">What is known of that program's ends; <c>null</c> where there is none.</param>
+/// <param name="time">The clock.</param>
+public sealed partial class CrashReports(
+    IAppPaths paths,
+    ProjectServer server,
+    ILogger<CrashReports> logger,
+    IPlatformInfo? platform = null,
+    IDesktopCrashes? desktop = null,
+    TimeProvider? time = null)
 {
+    /// <summary>The part that ended: this service.</summary>
+    public const string Service = "service";
+
+    /// <summary>The part that ended: the program with the window.</summary>
+    public const string Desktop = "desktop";
+
+    /// <summary>Beside the report: when the last end of the desktop program was that a report was made of. Each is asked about once.</summary>
+    public const string DesktopFileName = "CrashReport.desktop.txt";
+
+    /// <summary>What was longer ago is not asked about: nobody knows any more what he did then.</summary>
+    public static readonly TimeSpan DesktopAge = TimeSpan.FromDays(7);
+
     /// <summary>Its name in the log folder.</summary>
     public const string FileName = "CrashReport.json";
 
@@ -48,8 +73,31 @@ public sealed partial class CrashReports(IAppPaths paths, ProjectServer server, 
     /// <summary>The one that waits for an answer, or nothing.</summary>
     public CrashReportDto? Pending =>
         Read() is { } report
-            ? new CrashReportDto(report.ReportId, new DateTimeOffset(report.CreatedUtc, TimeSpan.Zero), report.AppVersion, report.Os, report.Error, report.Log)
+            ? new CrashReportDto(
+                report.ReportId, new DateTimeOffset(report.CreatedUtc, TimeSpan.Zero), report.AppVersion, report.Component, report.Os, report.Error, report.Log)
             : null;
+
+    /// <summary>The one that waits for an answer, after a look at how the desktop program ended the last time.</summary>
+    /// <param name="cancellationToken">Cancels it.</param>
+    public async Task<CrashReportDto?> LookAsync(CancellationToken cancellationToken = default)
+    {
+        await _one.WaitAsync(cancellationToken);
+
+        try
+        {
+            if (Pending is null && desktop is not null && platform is not null)
+            {
+                // Files and the event log of Windows, which may take a moment.
+                await Task.Run(() => KeepDesktop(desktop, platform), cancellationToken);
+            }
+
+            return Pending;
+        }
+        finally
+        {
+            _one.Release();
+        }
+    }
 
     /// <summary>
     /// Writes one down. For the last moments of a service, or the first of the one after it: it needs nothing that is set up, and throws nothing.
@@ -60,7 +108,9 @@ public sealed partial class CrashReports(IAppPaths paths, ProjectServer server, 
     /// <param name="log">The end of the log.</param>
     /// <param name="at">When it happened; now, when left out.</param>
     /// <param name="version">The version that ran; this one, when left out.</param>
-    public static void Keep(IAppPaths paths, IPlatformInfo platform, string error, string log, DateTimeOffset? at = null, Version? version = null)
+    /// <param name="component">What ended.</param>
+    public static void Keep(
+        IAppPaths paths, IPlatformInfo platform, string error, string log, DateTimeOffset? at = null, Version? version = null, string component = Service)
     {
         ArgumentNullException.ThrowIfNull(paths);
         ArgumentNullException.ThrowIfNull(platform);
@@ -72,6 +122,7 @@ public sealed partial class CrashReports(IAppPaths paths, ProjectServer server, 
                 ReportId = Guid.NewGuid(),
                 CreatedUtc = (at ?? DateTimeOffset.UtcNow).UtcDateTime,
                 AppVersion = (version ?? typeof(CrashReports).Assembly.GetName().Version ?? new Version(0, 0, 0, 0)).ToString(),
+                Component = component,
                 Os = Plain(platform.Description + " " + platform.Architecture, 200, fromEnd: false),
                 Error = Plain(error, MostError, fromEnd: false),
                 Log = Plain(log, MostLog, fromEnd: true),
@@ -169,6 +220,33 @@ public sealed partial class CrashReports(IAppPaths paths, ProjectServer server, 
         ArgumentNullException.ThrowIfNull(text);
 
         return UserFolder().Replace(text, "$1(user)");
+    }
+
+    private void KeepDesktop(IDesktopCrashes crashes, IPlatformInfo system)
+    {
+        var file = Path.Combine(paths.LogDirectory, DesktopFileName);
+        var earliest = (time ?? TimeProvider.System).GetUtcNow() - DesktopAge;
+
+        try
+        {
+            var asked = UserFiles.Look(file) is { Length: < 100 }
+                && DateTimeOffset.TryParse(UserFiles.ReadText(file), CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var last) ? last : earliest;
+
+            if (crashes.After(asked > earliest ? asked : earliest) is not { } crash)
+            {
+                return;
+            }
+
+            // Before the report: whoever cannot be told that it was asked about would ask with every start.
+            UserFiles.CreateFolder(paths.LogDirectory);
+            UserFiles.WriteText(file, crash.At.ToString("O", CultureInfo.InvariantCulture));
+            Keep(paths, system, crash.Error, crash.Log, crash.At, crash.Version, Desktop);
+            logger.LogWarning("The window ended with an error at {At}: {Error}", crash.At, crash.Error);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            logger.LogWarning("Whether the window ended with an error is not known. {Reason}", exception.Message);
+        }
     }
 
     private static string Plain(string text, int most, bool fromEnd) => Clean(WithoutNames(text), most, fromEnd);

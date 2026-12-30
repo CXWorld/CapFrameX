@@ -226,6 +226,7 @@ builder.Services.AddCapFrameXOverlayEditor();
 builder.Services.AddCapFrameXReport();
 builder.Services.AddSingleton<IUpdateInstaller>(new WindowsUpdateInstaller(installation));
 builder.Services.AddCapFrameXUpdates();
+builder.Services.AddSingleton<IDesktopCrashes>(new WindowsDesktopCrashes(AppContext.BaseDirectory, paths));
 builder.Services.AddCapFrameXCrashReports();
 
 // The end of the session and the taskbar are told to a window, which this has only for that.

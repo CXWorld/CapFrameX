@@ -12,8 +12,10 @@ namespace CapFrameX.Service.Api.Controllers;
 public sealed class CrashReportController(CrashReports reports) : ControllerBase
 {
     /// <summary>The report that waits for an answer; no content where there is none.</summary>
+    /// <param name="cancellationToken">Cancels it.</param>
     [HttpGet]
-    public ActionResult<CrashReportDto> Get() => reports.Pending is { } report ? Ok(report) : NoContent();
+    public async Task<ActionResult<CrashReportDto>> Get(CancellationToken cancellationToken) =>
+        await reports.LookAsync(cancellationToken) is { } report ? Ok(report) : NoContent();
 
     /// <summary>Sends it to CapFrameX' server, and answers when it is there.</summary>
     /// <param name="id">Its id.</param>

@@ -7,7 +7,7 @@ import { AppSettings } from '../../core/settings/app-settings';
 import { AppSettingsDto } from '../../data-access/contracts';
 import { CrashReport } from './crash-report';
 
-const REPORT = { reportId: 'one', createdUtc: '2026-12-27T10:00:00Z', appVersion: '2.0.1.7', os: 'Windows', error: 'error', log: 'log' };
+const REPORT = { reportId: 'one', createdUtc: '2026-12-27T10:00:00Z', appVersion: '2.0.1.7', component: 'service', os: 'Windows', error: 'error', log: 'log' };
 
 describe('CrashReport', () => {
   const settings = signal<Partial<AppSettingsDto> | null>(null);

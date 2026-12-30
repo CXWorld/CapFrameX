@@ -30,6 +30,40 @@ public sealed record WindowsCrash(DateTimeOffset At, Version? Version, string Er
             PathType.LogName,
             "*[System[((Provider[@Name='Application Error'] and EventID=1000) or (Provider[@Name='.NET Runtime'] and (EventID=1023 or EventID=1025 or EventID=1026))) "
             + $"and TimeCreated[@SystemTime>='{time}']]]") { ReverseDirection = true };
+
+        return Among(program, Read(query, since));
+    }
+
+    /// <summary>The last end with an error of a program without .NET, after a moment.</summary>
+    /// <param name="program">Its path.</param>
+    /// <param name="moment">The moment.</param>
+    /// <param name="first">The first version that counts: CapFrameX 1.x had a program of the same name in the same place.</param>
+    public static WindowsCrash? FindNative(string program, DateTimeOffset moment, Version first)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(program);
+        ArgumentNullException.ThrowIfNull(first);
+
+        var time = moment.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ss.fffZ", CultureInfo.InvariantCulture);
+        var query = new EventLogQuery(
+            "Application",
+            PathType.LogName,
+            $"*[System[Provider[@Name='Application Error'] and EventID=1000 and TimeCreated[@SystemTime>='{time}']]]") { ReverseDirection = true };
+
+        return AmongNative(program, Read(query, moment), moment, first);
+    }
+
+    /// <summary>The last end of a program without .NET among entries of the event log.</summary>
+    /// <param name="program">Its path.</param>
+    /// <param name="entries">The entries, the newest first.</param>
+    /// <param name="moment">Only after that.</param>
+    /// <param name="first">The first version that counts.</param>
+    internal static WindowsCrash? AmongNative(
+        string program, IReadOnlyList<(int Id, DateTimeOffset At, IReadOnlyList<string> Values)> entries, DateTimeOffset moment, Version first) =>
+        Among(program, [.. entries.Where(entry =>
+            entry.Id == ProgramEnded && entry.At > moment && entry.Values.Count > 1 && Version.TryParse(entry.Values[1], out var version) && version >= first)]);
+
+    private static List<(int Id, DateTimeOffset At, IReadOnlyList<string> Values)> Read(EventLogQuery query, DateTimeOffset since)
+    {
         var entries = new List<(int Id, DateTimeOffset At, IReadOnlyList<string> Values)>();
 
         try
@@ -49,10 +83,10 @@ public sealed record WindowsCrash(DateTimeOffset At, Version? Version, string Er
         }
         catch (Exception exception) when (exception is EventLogException or UnauthorizedAccessException)
         {
-            return null;
+            return [];
         }
 
-        return Among(program, entries);
+        return entries;
     }
 
     /// <summary>The last end of a program among entries of the event log.</summary>

@@ -1,3 +1,5 @@
+using CapFrameX.Service.Windows.Platform.Lifecycle;
+
 namespace CapFrameX.Service.Windows.Platform.Tests;
 
 /// <summary>What Windows' event log says about the end of a program.</summary>
@@ -32,6 +34,24 @@ public sealed class WindowsCrashTests
         Assert.StartsWith("Application: ", WindowsCrash.Among(Program, [OfRuntime(At)])!.Error);
         Assert.StartsWith("Application: ", WindowsCrash.Among(Program, [OfRuntime(At), OfWindows(At.AddHours(-1))])!.Error);
         Assert.DoesNotContain("Application: ", WindowsCrash.Among(Program, [OfWindows(At), OfRuntime(At.AddHours(-1))])!.Error);
+    }
+
+    [Fact]
+    public void The_window_is_not_that_of_CapFrameX_1_which_had_the_same_name_in_the_same_place()
+    {
+        const string Window = @"C:\Program Files\CapFrameX\CapFrameX.exe";
+        var second = new Version(2, 0);
+        (int, DateTimeOffset, IReadOnlyList<string>) Of(DateTimeOffset at, string version) =>
+            (1000, at, ["CapFrameX.exe", version, "65a0", "libcef.dll", "160.1.0.0", "65a1", "80000003", "0000000000012345", "6700", "1", Window, "x"]);
+
+        Assert.Null(WindowsCrash.AmongNative(Window, [Of(At, "1.9.4.2")], At.AddDays(-1), second));
+        Assert.Equal(At.AddHours(-1), WindowsCrash.AmongNative(Window, [Of(At, "1.9.4.2"), Of(At.AddHours(-1), "2.0.1.7")], At.AddDays(-1), second)!.At);
+        Assert.Null(WindowsCrash.AmongNative(Window, [Of(At, "2.0.1.7")], At, second));
+
+        // Beside the service, one folder up; a service that lies elsewhere has no window.
+        var paths = new WindowsAppPaths();
+        Assert.Null(new WindowsDesktopCrashes(@"C:\NoSuchFolder-3f1c\service", paths).After(DateTimeOffset.UtcNow.AddDays(-2)));
+        Assert.Null(new WindowsDesktopCrashes(@"C:\NoSuchFolder-3f1c", paths).After(DateTimeOffset.UtcNow.AddDays(-2)));
     }
 
     [Fact]

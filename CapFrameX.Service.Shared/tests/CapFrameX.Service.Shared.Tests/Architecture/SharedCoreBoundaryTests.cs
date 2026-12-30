@@ -221,6 +221,7 @@ public sealed class SharedCoreBoundaryTests
         Assert.Equal(
         [
             "IAppPaths",
+            "IDesktopCrashes",
             "IFileTrash",
             "IFrameSource",
             "IFrameSubscription",

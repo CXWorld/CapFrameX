@@ -20,8 +20,8 @@ public sealed record CrashReport
     /// <summary>The version that ran.</summary>
     public string AppVersion { get; init; } = "";
 
-    /// <summary>What ended.</summary>
-    public string Component { get; init; } = "service";
+    /// <summary>What ended: <see cref="CrashReports.Service"/> or <see cref="CrashReports.Desktop"/>.</summary>
+    public string Component { get; init; } = CrashReports.Service;
 
     /// <summary>The operating system.</summary>
     public string Os { get; init; } = "";

@@ -1,8 +1,10 @@
 using System.Net;
 using System.Text.Json;
 using CapFrameX.Service.Application.Crashes;
+using CapFrameX.Service.Core.Platform;
 using CapFrameX.Service.Shared.Tests.Server;
 using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Time.Testing;
 
 namespace CapFrameX.Service.Shared.Tests.Crashes;
 
@@ -97,6 +99,43 @@ public sealed class CrashReportsTests : IDisposable
         Assert.StartsWith("begin", kept.Error);
         Assert.EndsWith("end", kept.Log);
         Assert.InRange(new FileInfo(File).Length, 1, 1024 * 1024 - 4 * 4000);
+    }
+
+    [Fact]
+    public async Task An_end_of_the_window_is_asked_about_once_and_not_before_that_of_the_service()
+    {
+        var desktop = new Windows();
+        var time = new FakeTimeProvider(new DateTimeOffset(2026, 12, 30, 12, 0, 0, TimeSpan.Zero));
+        CrashReports Reports() => new(_server, _server.Way, NullLogger<CrashReports>.Instance, _server, desktop, time);
+        var first = time.GetUtcNow().AddHours(-3);
+        desktop.Ends.Add(first.AddDays(-7));
+        Assert.Null(await Reports().LookAsync());
+
+        desktop.Ends.Add(first);
+        CrashReports.Keep(_server, _server, "of the service", "");
+        var ofTheService = (await Reports().LookAsync())!;
+        Assert.Equal((CrashReports.Service, "of the service"), (ofTheService.Component, ofTheService.Error));
+        Reports().Discard(ofTheService.ReportId);
+
+        var ofTheWindow = (await Reports().LookAsync())!;
+        Assert.Equal((CrashReports.Desktop, "2.0.1.7", first, "log"), (ofTheWindow.Component, ofTheWindow.AppVersion, ofTheWindow.CreatedUtc, ofTheWindow.Log));
+
+        // Closed without an answer, it is the same one that waits; answered, it does not come back, also not with the next service.
+        Assert.Equal(ofTheWindow.ReportId, (await Reports().LookAsync())!.ReportId);
+        Assert.True(await Reports().SendAsync(ofTheWindow.ReportId, null));
+        Assert.Contains("\"component\":\"desktop\"", Assert.Single(_server.Heard).Body);
+        Assert.Null(await Reports().LookAsync());
+
+        desktop.Ends.Add(time.GetUtcNow());
+        Assert.Equal(time.GetUtcNow(), (await Reports().LookAsync())!.CreatedUtc);
+    }
+
+    private sealed class Windows : IDesktopCrashes
+    {
+        public List<DateTimeOffset> Ends { get; } = [];
+
+        public DesktopCrash? After(DateTimeOffset moment) =>
+            Ends.Where(end => end > moment).Select(end => new DesktopCrash(end, new Version(2, 0, 1, 7), "error", "log")).LastOrDefault();
     }
 
     [Theory]

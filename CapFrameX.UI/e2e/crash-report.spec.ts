@@ -10,6 +10,7 @@ const REPORT = {
   reportId: '5e0a9d2c-9d1c-4a4e-8f39-0d2f3c1c2b11',
   createdUtc: '2026-12-27T10:00:00+00:00',
   appVersion: '2.0.1.7',
+  component: 'service',
   os: 'Windows 11 10.0.26300 X64',
   error: 'Error c0000005 in nvapi64.dll 32.0.15.9000 at 0000000000012345, as Windows says.',
   log: Array.from({ length: 80 }, (_, line) => `2026-12-27 10:59:${String(line % 60).padStart(2, '0')}.000 [INF] CapFrameX.Service: Line ${line}.`).join('\n'),
@@ -82,6 +83,14 @@ test.describe('the report of an error', () => {
 
     await sent.getByRole('button', { name: 'Close' }).click();
     await expect(page.getByRole('dialog')).toHaveCount(0);
+  });
+
+  test('says when it was the window, whose service went on', async ({ page }) => {
+    await start(page, { report: { ...REPORT, component: 'desktop', error: 'Error 80000003 in libcef.dll 160.1.0.0 at 0000000000012345, as Windows says.' } });
+
+    const dialog = page.getByRole('dialog', { name: 'The window of CapFrameX had an error' });
+    await dialog.getByText('What would be sent').click();
+    await expect(dialog.getByRole('region', { name: 'The report' })).toContainText('Part: desktop');
   });
 
   test('is thrown away when it is not to be sent', async ({ page }) => {

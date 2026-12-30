@@ -33,7 +33,7 @@ export function openCrashReport(injector: Injector, report: CrashReportDto): Dia
   template: `
     <form class="cx-dialog" (submit)="send($event)">
       <header class="cx-dialog-header">
-        <h2 id="cx-crash-title" class="cx-dialog-title">{{ sent() ? 'The report was sent' : 'CapFrameX ended with an error' }}</h2>
+        <h2 id="cx-crash-title" class="cx-dialog-title">{{ sent() ? 'The report was sent' : ofTheWindow ? 'The window of CapFrameX had an error' : 'CapFrameX ended with an error' }}</h2>
         <p class="cx-dialog-subtitle">{{ report.createdUtc | date: "d MMM y 'at' HH:mm" }} · Version {{ report.appVersion }}</p>
       </header>
 
@@ -113,6 +113,9 @@ export class CrashReportDialog {
   protected readonly ref = inject<DialogRef<unknown>>(DialogRef);
   protected readonly report = inject<CrashReportDto>(DIALOG_DATA);
 
+  /** The service went on without it. */
+  protected readonly ofTheWindow = this.report.component === 'desktop';
+
   private readonly http = inject(HttpClient);
   private readonly injector = inject(Injector);
   private readonly close = viewChild<ElementRef<HTMLButtonElement>>('close');
@@ -121,6 +124,7 @@ export class CrashReportDialog {
     `Number: ${this.report.reportId}`,
     `Time: ${this.report.createdUtc}`,
     `Version: ${this.report.appVersion}`,
+    `Part: ${this.report.component}`,
     `System: ${this.report.os}`,
     '',
     this.report.error,
