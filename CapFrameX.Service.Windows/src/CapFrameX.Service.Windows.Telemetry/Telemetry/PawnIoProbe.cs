@@ -28,7 +28,8 @@ public interface IPawnIoProbe
 /// </remarks>
 public sealed class PawnIoProbe : IPawnIoProbe
 {
-    private const string DevicePath = @"\?\GLOBALROOT\Device\PawnIO";
+    // The one DriverInstaller waits for. It keeps it to itself, and its file is a copy of 1.9's.
+    internal const string DevicePath = @"\\?\GLOBALROOT\Device\PawnIO";
 
     private static readonly string PackageDirectory = Path.Combine(AppContext.BaseDirectory, "PawnIo");
 
