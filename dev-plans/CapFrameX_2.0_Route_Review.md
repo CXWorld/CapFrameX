@@ -246,6 +246,8 @@ What the review found and does not close. None of it is new with W4.
 
 - **RTSS shows the texts of anybody.** Its memory is open to every program of the user, so another one can change ours there, or read it: readings and names of hardware. The service writes nothing else into it and believes nothing it reads there (Windows plan, W9.7).
 
+- **A program of the user can answer in place of BENCHLAB's**, on the pipe that one is asked by. It hears our questions for readings and can give wrong ones, which are taken for numbers and nothing else. Our rights it does not get: the pipe is opened for identification only.
+
 - **Documents and pictures are parsed by an administrator.** A design goes through the renderer's own code (C++) and its pictures through Windows' decoders, a capture through a JSON
   parser, and the database, which the user can change, through SQLite and what is packed in it through .NET's Zstandard. An error in one of these that lets a document run code would run it as an administrator. Sizes are limited; that is
   not the same. A renderer in a process without these rights would close it, and is a change of its own (Windows plan, section 4, "To evaluate").

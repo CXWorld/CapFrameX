@@ -17,6 +17,8 @@ public sealed class FileUseTests
         ["CapFrameX.Updater.PackageSignature"] = "a package in that folder",
         ["CapFrameX.Service.Windows.Platform.WindowsSecretFileWriter"] = "the token, inside UserFiles.Use",
         ["CapFrameX.Service.Capture.FrameSource.PresentMonLauncher"] = "whether PresentMon lies beside the program",
+        ["CapFrameX.Service.Windows.Pmd.BenchlabMeter"] = "whether BENCHLAB's program lies beside ours",
+        ["CapFrameX.PMD.Benchlab.BenchlabService"] = "the same, before it starts it",
         ["CapFrameX.Service.Input.HotkeyManager"] = "a file of its own; the service does not use this class",
     };
 
