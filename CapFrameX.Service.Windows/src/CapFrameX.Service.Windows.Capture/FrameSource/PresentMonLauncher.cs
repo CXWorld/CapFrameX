@@ -70,6 +70,12 @@ public sealed class PresentMonLauncher : IPresentMonLauncher
     public string Version => PresentMonVersion;
 
     /// <inheritdoc />
+    public uint? LostEvents => TraceSession.GetLostEvents(_sessionName);
+
+    /// <inheritdoc />
+    public bool IsIntelSessionOrphaned => IntelTraceSession.IsOrphaned();
+
+    /// <inheritdoc />
     public bool Start(Action<string> onLine, Action<string> onEnded)
     {
         ArgumentNullException.ThrowIfNull(onLine);

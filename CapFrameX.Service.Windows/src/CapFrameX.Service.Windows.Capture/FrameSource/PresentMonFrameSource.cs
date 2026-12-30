@@ -27,6 +27,9 @@ namespace CapFrameX.Service.Capture.FrameSource;
 /// subscription ends and the list is empty, as with a lost link on Linux; <see cref="Availability"/> says why, and the source
 /// starts it again for as long as somebody needs frames, after the pauses of <see cref="Pauses"/>. Before 2026-12-23 nobody
 /// noticed: the capture stayed armed on a source that was gone, until the service was started anew.</item>
+/// <item>PresentMon can run and get no frames, because the trace session of a crashed Intel service blocks it
+/// (<see cref="IntelTraceSession"/>). The sign is that Windows drops PresentMon's events. Missing frames are none: maybe nothing
+/// is drawn, and a few still get through. <see cref="Availability"/> says so; PresentMon needs no new start afterwards.</item>
 /// </list>
 /// </remarks>
 public sealed class PresentMonFrameSource : IFrameSource
@@ -50,6 +53,12 @@ public sealed class PresentMonFrameSource : IFrameSource
     /// <summary>How long it has to run to count as back where nothing presents that would show it.</summary>
     public static readonly TimeSpan BackAfter = TimeSpan.FromSeconds(3);
 
+    /// <summary>How often the source asks whether Windows drops PresentMon's events.</summary>
+    public static readonly TimeSpan DeliveryCheckInterval = TimeSpan.FromSeconds(5);
+
+    /// <summary>Checks in a row that decide, for the start of a blockade as for its end.</summary>
+    internal const int DecidingChecks = 2;
+
     private readonly IPresentMonLauncher _launcher;
     private readonly IProcessInspector _inspector;
     private readonly TimeProvider _time;
@@ -72,6 +81,10 @@ public sealed class PresentMonFrameSource : IFrameSource
     private long _startedAt;
     private int _endsInARow;
     private string? _outage;
+    private bool _blocked;
+    private uint? _lostEvents;
+    private int _differingChecks;
+    private long _checkedAt;
     private ITimer? _pause;
 
     /// <summary>Creates the source; nothing starts until it is watched.</summary>
@@ -100,7 +113,7 @@ public sealed class PresentMonFrameSource : IFrameSource
     }
 
     /// <inheritdoc />
-    /// <remarks>Unavailable while PresentMon is gone without the source having stopped it.</remarks>
+    /// <remarks>Unavailable while PresentMon is gone without the source having stopped it, or gets no frames.</remarks>
     public PlatformAvailability Availability
     {
         get
@@ -109,7 +122,9 @@ public sealed class PresentMonFrameSource : IFrameSource
 
             lock (_gate)
             {
-                return installed.IsAvailable && _outage is { } outage ? PlatformAvailability.Unavailable(outage) : installed;
+                return installed.IsAvailable && (_outage ?? (_blocked ? IntelTraceSession.Reason : null)) is { } problem
+                    ? PlatformAvailability.Unavailable(problem)
+                    : installed;
             }
         }
     }
@@ -237,6 +252,66 @@ public sealed class PresentMonFrameSource : IFrameSource
         return ValueTask.CompletedTask;
     }
 
+    private void OnPass()
+    {
+        CompletePass();
+        CheckDelivery();
+    }
+
+    /// <summary>Notices that a session blocks PresentMon, and that it no longer does.</summary>
+    private void CheckDelivery()
+    {
+        lock (_gate)
+        {
+            if (!_running || _time.GetElapsedTime(_checkedAt) < DeliveryCheckInterval)
+            {
+                return;
+            }
+
+            _checkedAt = _time.GetTimestamp();
+        }
+
+        // Windows is asked outside the gate the frames come in under.
+        var lost = _launcher.LostEvents;
+        bool losing;
+
+        lock (_gate)
+        {
+            losing = lost > _lostEvents;
+            _lostEvents = lost;
+            _differingChecks = losing == _blocked ? 0 : _differingChecks + 1;
+
+            if (!_running || _differingChecks < DecidingChecks)
+            {
+                return;
+            }
+
+            _differingChecks = 0;
+        }
+
+        // Looked up last: events get lost without the session as well, in a very fast game for example.
+        var blocked = losing && _launcher.IsIntelSessionOrphaned;
+
+        lock (_gate)
+        {
+            if (!_running || blocked == _blocked)
+            {
+                return;
+            }
+
+            _blocked = blocked;
+        }
+
+        if (blocked)
+        {
+            _logger.LogWarning("No frames: {Reason}", IntelTraceSession.Reason);
+        }
+        else
+        {
+            _logger.LogInformation("PresentMon gets its frames again.");
+        }
+    }
+
     /// <summary>Reads a line of one run of PresentMon; those of a run before arrive late and say nothing any more.</summary>
     private void OnLine(int? run, string line)
     {
@@ -346,8 +421,8 @@ public sealed class PresentMonFrameSource : IFrameSource
                 else
                 {
                     _running = true;
-                    _startedAt = _time.GetTimestamp();
-                    _passes = _time.CreateTimer(_ => CompletePass(), null, PassInterval, PassInterval);
+                    _startedAt = _checkedAt = _time.GetTimestamp();
+                    _passes = _time.CreateTimer(_ => OnPass(), null, PassInterval, PassInterval);
                     run = ++_run;
                 }
             }
@@ -428,6 +503,9 @@ public sealed class PresentMonFrameSource : IFrameSource
         _running = false;
         _passes?.Dispose();
         _passes = null;
+        _blocked = false;
+        _lostEvents = null;
+        _differingChecks = 0;
         _processes.Clear();
         _activity.Clear();
 

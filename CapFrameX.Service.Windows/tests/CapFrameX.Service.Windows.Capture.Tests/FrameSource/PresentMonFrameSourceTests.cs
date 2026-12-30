@@ -60,6 +60,10 @@ public sealed class PresentMonFrameSourceTests
 
         public string Version => "2.5.1";
 
+        public uint? LostEvents { get; set; } = 0;
+
+        public bool IsIntelSessionOrphaned { get; set; }
+
         public bool Start(Action<string> onLine, Action<string> onEnded)
         {
             Starts++;
@@ -401,6 +405,61 @@ public sealed class PresentMonFrameSourceTests
 
         Assert.Empty(await source.GetPresentingProcessesAsync());
         Assert.True(source.IsRunning);
+    }
+
+    [Fact]
+    public async Task A_session_that_blocks_PresentMon_is_named_and_the_frames_come_back_without_a_new_start()
+    {
+        var (source, launcher, time) = Timed();
+        await using var watch = await source.WatchAsync();
+        launcher.Line(PresentMonColumnLayoutTests.HeaderWithPcLatency);
+        launcher.IsIntelSessionOrphaned = true;
+
+        // The session alone blocks nothing before its buffers are full.
+        Seconds(20);
+        Assert.True(source.Availability.IsAvailable);
+
+        // Windows drops the events. One check may be chance, the second in a row decides.
+        launcher.LostEvents += 5000;
+        Seconds(5);
+        Assert.True(source.Availability.IsAvailable);
+        launcher.LostEvents += 5000;
+        Seconds(5);
+        Assert.Contains("logman stop DCA_PMON -ets", source.Availability.Reason);
+
+        // A few frames still get through; they are no sign of its end.
+        launcher.LostEvents += 5000;
+        launcher.Line(Row("Game.exe", 7, 10, 16));
+        Seconds(5);
+        Assert.False(source.Availability.IsAvailable);
+
+        launcher.IsIntelSessionOrphaned = false;
+        Seconds(10);
+        Assert.True(source.Availability.IsAvailable);
+        Assert.Equal((1, 0), (launcher.Starts, launcher.Stops));
+
+        void Seconds(int count)
+        {
+            for (var second = 0; second < count; second++)
+            {
+                time.Advance(TimeSpan.FromSeconds(1));
+            }
+        }
+    }
+
+    [Fact]
+    public async Task Lost_events_without_that_session_say_nothing()
+    {
+        var (source, launcher, time) = Timed();
+        await using var watch = await source.WatchAsync();
+
+        // A very fast game loses some, and without the right to ask there is no count.
+        for (var second = 0; second < 30; second++)
+        {
+            launcher.LostEvents = second < 20 ? launcher.LostEvents + 1000 : null;
+            time.Advance(TimeSpan.FromSeconds(1));
+            Assert.True(source.Availability.IsAvailable);
+        }
     }
 
     [Fact]

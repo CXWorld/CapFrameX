@@ -5,6 +5,7 @@ paths:
   - "source/CapFrameX.Mcp/Tools/EtwStatusTools.cs"
   - "source/CapFrameX.Test/Data/FrameDeliveryMonitorTest.cs"
   - "source/CapFrameX.Test/Configuration/EtwServiceCheckerTest.cs"
+  - "CapFrameX.Service.Windows/src/CapFrameX.Service.Windows.Capture/FrameSource/*TraceSession.cs"
 ---
 
 # Frames blocked by an orphaned trace session
@@ -28,6 +29,9 @@ meanwhile. `cfx_get_etw_status` answers `stream-blocked`.
   and of a game that started during the blockade.
 - `EtwSession` calls `ControlTrace` instead of starting logman, since the check never stops. FrameViewService is still
   looked up with logman, once at the start: its session is known by a part of its name only.
+
+In 2.0 `PresentMonFrameSource` makes the same check while PresentMon runs and is unavailable with the reason
+(`IntelTraceSession.Reason`), which the Capture page shows; it has no button and names the command instead.
 
 To try it without the Intel service, make an orphan with the settings of `DCA_PMON` and present something; it blocks
 within 10 s. Members of Performance Log Users need no elevation. Keep the presenting window in front: a covered vkcube

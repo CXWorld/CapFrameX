@@ -12,6 +12,7 @@
 
   <ItemGroup>
     <PackageReference Include="System.Reactive" Version="6.0.1" />
+    <PackageReference Include="System.ServiceProcess.ServiceController" Version="11.0.0" />
   </ItemGroup>
 
   <ItemGroup>

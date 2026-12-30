@@ -26,6 +26,12 @@ public interface IPresentMonLauncher
 
     /// <summary>Stops it and ends its ETW session.</summary>
     void Stop();
+
+    /// <summary>The events Windows has dropped for PresentMon since its start; <c>null</c> where that is not known.</summary>
+    uint? LostEvents => null;
+
+    /// <summary>Whether the trace session of a crashed Intel service is there, which can block PresentMon (<see cref="IntelTraceSession"/>).</summary>
+    bool IsIntelSessionOrphaned => false;
 }
 
 /// <summary>What the frame source needs to know about a process beyond its frames.</summary>
