@@ -13,6 +13,7 @@ import {
 } from './sensor-model';
 import { SensorStore } from './sensor-store';
 import { SensorRow, SensorTable } from './sensor-table';
+import { SPARK_HEIGHT, SPARK_WIDTH, sparkPaths, sparkRange } from './sparkline';
 
 /** A tile as it is drawn. */
 interface Tile {
@@ -25,16 +26,16 @@ interface Tile {
   readonly spark: { readonly line: string; readonly area: string } | null;
 }
 
-/** Width and height of a tile's sparkline drawing. */
-const SPARK_WIDTH = 160;
-const SPARK_HEIGHT = 22;
-
 /**
  * The live tab: what the hardware reads now and over the window.
  *
  * Tiles and charts bind to well-known metrics (`gpu.temp`, `cpu.power`, ...), never to a
  * platform's sensor names, so they read the same on Windows and on Linux; the table below shows
  * the selected device's full catalogue.
+ *
+ * Everything here changes together, once a second, with the snapshot of the service. What does not
+ * have to move stands still: the axes of the charts and of the sparklines, the places of the
+ * decimals, the columns of the table.
  */
 @Component({
   selector: 'cx-sensor-live',
@@ -76,6 +77,7 @@ const SPARK_HEIGHT = 22;
             [times]="store.series().times"
             [lines]="temperatures()"
             [windowSeconds]="store.windowSeconds()"
+            [minimumSpan]="20"
             unit="°C"
           />
         } @else {
@@ -337,6 +339,8 @@ const SPARK_HEIGHT = 22;
       font-size: 10.5px;
       font-variant-numeric: tabular-nums;
       font-weight: var(--cx-weight-semibold);
+      /* The number does not fade with it: halfway from dark to light it could not be read. */
+      transition: background-color 300ms ease-out;
     }
 
     .heat span.hot {
@@ -431,10 +435,12 @@ export class SensorLive {
         label: definition.label,
         icon: definition.icon,
         color: definition.color,
-        value: formatTile(value, sensor?.type ?? ''),
+        value: formatTile(value, sensor?.type ?? '', values ? highestOf(values) : null),
         unit: sensor?.unit ?? '',
         available: sensor !== null && value !== null,
-        spark: values ? sparkPaths(values) : null,
+        spark: values
+          ? sparkPaths(this.store.series().times, values, this.store.windowSeconds(), (low, high) => sparkRange(sensor!.type, low, high))
+          : null,
       };
     }),
   );
@@ -484,25 +490,7 @@ export class SensorLive {
   }
 }
 
-/** A tile's sparkline: the line, and the area under it, over the values the window holds. */
-export function sparkPaths(values: readonly (number | null)[]): { line: string; area: string } | null {
-  const points = values.map((value, index) => ({ value, index })).filter((point) => point.value !== null) as {
-    value: number;
-    index: number;
-  }[];
-
-  if (points.length < 2) {
-    return null;
-  }
-
-  const low = Math.min(...points.map((point) => point.value));
-  const high = Math.max(...points.map((point) => point.value));
-  const span = high - low;
-  const step = SPARK_WIDTH / Math.max(values.length - 1, 1);
-  const y = (value: number) => (span === 0 ? SPARK_HEIGHT / 2 : SPARK_HEIGHT - 2 - ((value - low) / span) * (SPARK_HEIGHT - 4));
-  const line = points.map((point, index) => `${index === 0 ? 'M' : 'L'}${(point.index * step).toFixed(1)},${y(point.value).toFixed(1)}`).join(' ');
-  const first = (points[0].index * step).toFixed(1);
-  const last = (points[points.length - 1].index * step).toFixed(1);
-
-  return { line, area: `${line} L${last},${SPARK_HEIGHT} L${first},${SPARK_HEIGHT} Z` };
+/** The highest reading of a series; nothing where it has none. */
+function highestOf(values: readonly (number | null)[]): number | null {
+  return values.reduce((highest, value) => (value !== null && (highest === null || value > highest) ? value : highest), null);
 }

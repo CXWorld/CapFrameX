@@ -154,46 +154,50 @@ public sealed class SensorHistory(TimeSpan maxAge)
             : new SensorStatistics(Value(newest), minimum, sum / count, maximum, count);
     }
 
+    /// <summary>
+    /// The mean of a sensor's readings over the last moment, or <c>null</c> when it gave nothing at
+    /// the latest tick.
+    /// </summary>
+    /// <param name="sensorId">The sensor.</param>
+    /// <param name="span">How long the moment is; nothing takes the latest reading as it is.</param>
+    public double? Mean(string sensorId, TimeSpan span) =>
+        _count > 0 && _values.TryGetValue(sensorId, out var ring) ? Mean(ring, _count - 1, span) : null;
+
     /// <summary>The ticks of a window ending at the latest one, and what the sensors read at each.</summary>
     /// <param name="sensorIds">The sensors to include; one without a ring gets a series of nothing.</param>
     /// <param name="window">How far back from the latest tick.</param>
+    /// <param name="spacing">
+    /// How far apart the ticks are taken, counted back from the latest one; nothing takes them all.
+    /// </param>
+    /// <param name="tolerance">How much closer than <paramref name="spacing"/> two of them may be.</param>
+    /// <param name="span">
+    /// Over how long each sensor's value is the mean, as in <see cref="Mean(string, TimeSpan)"/>;
+    /// <c>null</c> gives the readings as they are.
+    /// </param>
     public (long[] Times, IReadOnlyList<(string Id, double?[] Values)> Series) Slice(
         IReadOnlyCollection<string> sensorIds,
-        TimeSpan window)
+        TimeSpan window,
+        TimeSpan spacing = default,
+        TimeSpan tolerance = default,
+        Func<string, TimeSpan>? span = null)
     {
         ArgumentNullException.ThrowIfNull(sensorIds);
 
-        var first = _count;
-
-        if (_count > 0)
-        {
-            var from = _times[Index(_count - 1)] - (long)window.TotalMilliseconds;
-
-            while (first > 0 && _times[Index(first - 1)] >= from)
-            {
-                first--;
-            }
-        }
-
-        var length = _count - first;
-        var times = new long[length];
-
-        for (var offset = 0; offset < length; offset++)
-        {
-            times[offset] = _times[Index(first + offset)];
-        }
-
+        var ticks = Ticks((long)window.TotalMilliseconds, (long)spacing.TotalMilliseconds, (long)tolerance.TotalMilliseconds);
+        var times = ticks.Select(offset => _times[Index(offset)]).ToArray();
         var series = new List<(string, double?[])>(sensorIds.Count);
 
         foreach (var id in sensorIds)
         {
-            var values = new double?[length];
+            var values = new double?[ticks.Count];
 
             if (_values.TryGetValue(id, out var ring))
             {
-                for (var offset = 0; offset < length; offset++)
+                var over = span?.Invoke(id) ?? TimeSpan.Zero;
+
+                for (var index = 0; index < values.Length; index++)
                 {
-                    values[offset] = Value(ring[Index(first + offset)]);
+                    values[index] = Mean(ring, ticks[index], over);
                 }
             }
 
@@ -201,6 +205,73 @@ public sealed class SensorHistory(TimeSpan maxAge)
         }
 
         return (times, series);
+    }
+
+    /// <summary>The ticks of a window at least a spacing apart, oldest first, the latest always among them.</summary>
+    private List<int> Ticks(long window, long spacing, long tolerance)
+    {
+        var ticks = new List<int>();
+
+        if (_count == 0)
+        {
+            return ticks;
+        }
+
+        var due = _times[Index(_count - 1)];
+        var from = due - window;
+
+        for (var offset = _count - 1; offset >= 0; offset--)
+        {
+            var time = _times[Index(offset)];
+
+            if (time < from)
+            {
+                break;
+            }
+
+            if (time > due + tolerance)
+            {
+                continue;
+            }
+
+            ticks.Add(offset);
+
+            // Counted from the last due time, not from the tick, so a tick that came late does not
+            // move all that follow. Where the ticks are further apart than the spacing, each counts.
+            due = due - time >= spacing ? time - spacing : due - spacing;
+        }
+
+        ticks.Reverse();
+
+        return ticks;
+    }
+
+    /// <summary>The mean of the readings up to a tick and less than <paramref name="span"/> before it.</summary>
+    private double? Mean(double[] ring, int tick, TimeSpan span)
+    {
+        var sum = ring[Index(tick)];
+
+        // A sensor that gives nothing now has no value now, whatever it read a moment ago.
+        if (double.IsNaN(sum))
+        {
+            return null;
+        }
+
+        var after = _times[Index(tick)] - (long)span.TotalMilliseconds;
+        var count = 1;
+
+        for (var offset = tick - 1; offset >= 0 && _times[Index(offset)] > after; offset--)
+        {
+            var value = ring[Index(offset)];
+
+            if (!double.IsNaN(value))
+            {
+                sum += value;
+                count++;
+            }
+        }
+
+        return sum / count;
     }
 
     private static double? Value(double value) => double.IsNaN(value) ? null : value;

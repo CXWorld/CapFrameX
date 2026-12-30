@@ -37,9 +37,10 @@ const EMPTY_SERIES: SensorSeries = { times: [], values: new Map() };
  * reads nothing while nobody looks (architecture plan 8.1). The lease is renewed every
  * {@link SensorStore.RenewEveryMs}; a window that closes without releasing it lets it run out.
  *
- * The values arrive as `sensors.snapshot` on the event stream, at most four a second. The service
- * computes the statistics over the chosen window; the charts keep what the snapshots brought,
- * after the history the service had when the view opened or the window changed.
+ * The values arrive as `sensors.snapshot` on the event stream, once a second however often the
+ * sensors are read; each is the mean of the last two seconds, which the service computes as it does
+ * the statistics over the chosen window. The charts keep what the snapshots brought, after the
+ * history the service had when the view opened or the window changed - the same means.
  */
 @Injectable()
 export class SensorStore {
@@ -193,8 +194,9 @@ export class SensorStore {
       return;
     }
 
+    // The statistics stay until the next snapshot brings those of the new window: a table that is
+    // empty for a moment flickers and says nothing.
     this.windowSeconds.set(seconds);
-    this.statistics.set(new Map());
 
     if (this.leaseId) {
       try {
@@ -436,7 +438,7 @@ export class SensorStore {
     }
 
     // Only what is drawn is kept: a series per sensor of the catalogue would copy hundreds of
-    // arrays four times a second for nothing.
+    // arrays every second for nothing.
     const charted = this.chartedIds();
     const drawn = new Map([...values].filter(([id]) => charted.has(id)));
 

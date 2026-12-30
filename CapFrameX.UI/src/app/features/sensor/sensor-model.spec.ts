@@ -54,6 +54,15 @@ describe('sensor model', () => {
     expect(formatTile(14.234, 'data')).toBe('14.2');
   });
 
+  it('gives a tile the decimals its window needs, the same for every value in it', () => {
+    expect([99.7, 100.2, 9.4, 0.3].map((value) => formatTile(value, 'power', 412))).toEqual(['100', '100', '9', '0']);
+    expect([9.96, 10.2, 0.34].map((value) => formatTile(value, 'power', 11))).toEqual(['10.0', '10.2', '0.3']);
+    expect(formatTile(128.4, 'data', 130)).toBe('128.4');
+    expect(formatTile(9.4, 'load', 12)).toBe('9');
+    expect(formatTile(-0.2, 'temperature', 3)).toBe('0');
+    expect(formatTile(null, 'power')).toBe('—');
+  });
+
   it('draws every metric a tile or a chart needs, once', () => {
     expect(CHARTED_METRICS).toContain('gpu.temp.hotspot');
     expect(new Set(CHARTED_METRICS).size).toBe(CHARTED_METRICS.length);

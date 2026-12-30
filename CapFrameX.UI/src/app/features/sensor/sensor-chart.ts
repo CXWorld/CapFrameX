@@ -16,6 +16,7 @@ import uPlot from 'uplot';
 import { Skin } from '../../core/host/skin';
 import { Theme } from '../../core/theme/theme';
 import { readChartColors } from '../../visualization/chart-colors';
+import { AxisRange, steadyRange } from './steady-range';
 
 /** One line of a live chart. */
 export interface SensorChartLine {
@@ -30,11 +31,12 @@ export interface SensorChartLine {
  *
  * Its own component rather than the analysis chart (`visualization/chart.ts`): that one rebuilds
  * uPlot whenever its data changes, which is right for a capture opened once and wrong for a series
- * that grows four times a second. This one builds the plot when its lines, the theme or the skin
- * change, and hands every new reading to `setData`.
+ * that grows every second. This one builds the plot when its lines, the theme or the skin change,
+ * and hands every new reading to `setData`.
  *
  * The x axis counts seconds into the window, so it reads 0 to 120 for two minutes whatever the
- * clock says; a history shorter than the window starts part of the way along.
+ * clock says; a history shorter than the window starts part of the way along. The y axis stays where
+ * it is while the lines fit (`steady-range.ts`), so the curve moves and not the paper under it.
  */
 @Component({
   selector: 'cx-sensor-chart',
@@ -117,6 +119,9 @@ export class SensorChart {
   /** Whether the y axis starts at zero: power does, temperatures read better without. */
   readonly zeroBased = input(false);
 
+  /** The least the y axis spans, in its unit. */
+  readonly minimumSpan = input(5);
+
   /** Whether the first line has a tinted area under it, as the power chart in the mockup does. */
   readonly fillFirst = input(false);
 
@@ -126,6 +131,10 @@ export class SensorChart {
 
   private plot: uPlot | null = null;
   private observer: ResizeObserver | null = null;
+
+  /** The y axis as it was drawn last, and the window it was drawn for: another window starts anew. */
+  private range: AxisRange | null = null;
+  private rangeWindow = 0;
 
   /** What makes the plot rebuild: the lines' names and colours, not their values. */
   private readonly shape = computed(() =>
@@ -176,6 +185,21 @@ export class SensorChart {
     return [x, ...this.lines().map((line) => [...line.values] as (number | null)[])] as uPlot.AlignedData;
   });
 
+  /** The y axis for what is drawn next; uPlot gives no ends while there is no reading. */
+  private rangeFor(minimum: number | null, maximum: number | null): AxisRange {
+    if (minimum === null || maximum === null) {
+      return this.range ?? [0, this.minimumSpan()];
+    }
+
+    const window = this.windowSeconds();
+    const previous = this.rangeWindow === window ? this.range : null;
+
+    this.rangeWindow = window;
+    this.range = steadyRange(previous, minimum, maximum, { zeroBased: this.zeroBased(), minimumSpan: this.minimumSpan() });
+
+    return this.range;
+  }
+
   private observe(): void {
     const element = this.host().nativeElement;
 
@@ -221,13 +245,7 @@ export class SensorChart {
         scales: {
           x: { time: false, range: () => [0, this.windowSeconds()] },
           y: {
-            range: (_, min, max) => {
-              const low = this.zeroBased() ? Math.min(0, min) : min;
-              const span = Math.max(max - low, 1);
-
-              // A margin over and under the lines, so a steady reading is not drawn on the frame.
-              return [this.zeroBased() ? low : Math.floor(low - span * 0.15), Math.ceil(max + span * 0.15)];
-            },
+            range: (_, min, max) => [...this.rangeFor(min, max)],
           },
         },
         axes: [
@@ -236,7 +254,8 @@ export class SensorChart {
             size: 22,
             values: (_, splits) => splits.map((value, index) => (index === splits.length - 1 ? `${value} s` : `${value}`)),
           },
-          { ...axis, size: 40 },
+          // The steps the axis ends on (`steady-range.ts`), so its ends are among its numbers.
+          { ...axis, size: 40, space: 22, incrs: [1, 2, 5, 10, 20, 50, 100, 200, 500, 1000, 2000, 5000] },
         ],
         series: [
           {},

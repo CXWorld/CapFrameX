@@ -5,6 +5,7 @@ import { ActivatedRoute } from '@angular/router';
 import { saveFile, wordsFor } from '../../core/host/save-file';
 import { ErrorSurface } from '../../core/http/error-surface';
 import { AppMode } from '../../core/shell/app-mode';
+import { pollingIntervalLabel } from '../../data-access/sensor-contracts';
 import { RecordLibrary } from '../../library/record-library';
 import { Icon } from '../../ui/icon/icon';
 import { PageHeader } from '../../ui/page-header/page-header';
@@ -347,7 +348,7 @@ export class SensorView {
 
     const { total, logged } = this.store.counts();
 
-    return `${this.store.live() ? `${catalog.pollingIntervalMs} ms` : 'Not polled'} · ${logged} of ${total} logged`;
+    return `${this.store.live() ? pollingIntervalLabel(catalog.pollingIntervalMs) : 'Not polled'} · ${logged} of ${total} logged`;
   });
 
   protected readonly subheading = computed(() => {
@@ -362,9 +363,8 @@ export class SensorView {
     }
 
     const { total, logged } = this.store.counts();
-    const polled = this.store.live() ? `Polled every ${catalog.pollingIntervalMs} ms` : 'Not polled';
 
-    return `${polled} · ${logged} of ${total} logged with captures`;
+    return `${this.store.live() ? polledEvery(catalog.pollingIntervalMs) : 'Not polled'} · ${logged} of ${total} logged with captures`;
   });
 
   /** Opens a tab; only the live one keeps the sensors read. */
@@ -389,4 +389,11 @@ export class SensorView {
       this.errors.report({ status: 0, title: `${wordsFor(saved)}.` });
     }
   }
+}
+
+/** How often the sensors are read, and how often the view shows it where that is not the same. */
+function polledEvery(milliseconds: number): string {
+  const polled = `Polled every ${pollingIntervalLabel(milliseconds)}`;
+
+  return milliseconds < 1000 ? `${polled}, shown every second` : polled;
 }

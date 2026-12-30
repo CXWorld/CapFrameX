@@ -169,6 +169,35 @@ describe('SensorStore', () => {
     http.expectOne((request) => request.method === 'DELETE').flush(null);
   });
 
+  it('keeps the statistics of the old window until those of the new one come', async () => {
+    await open();
+    http.expectOne((request) => request.url === '/api/sensors/leases').flush({ id: 'L1', expiresInMs: 30000, windowSeconds: 120, sensorCount: 2 });
+    await settle();
+    http.expectOne((request) => request.url === '/api/sensors/history').flush({ times: [], series: [] });
+    await settle();
+    FakeEventSource.last!.deliver('sensors.snapshot', snapshot('2026-12-08T12:00:00Z', 71));
+
+    void store.setWindow(600);
+    await settle();
+    http.expectOne((request) => request.method === 'PUT').flush({ id: 'L1', expiresInMs: 30000, windowSeconds: 600, sensorCount: 2 });
+    await settle();
+    http.expectOne((request) => request.url === '/api/sensors/history').flush({ times: [], series: [] });
+    await settle();
+
+    expect(store.statisticsOf('temp')).toEqual({ minimum: 60, average: 65.5, maximum: 71 });
+
+    const next = snapshot('2026-12-08T12:00:01Z', 72, 600);
+    FakeEventSource.last!.deliver('sensors.snapshot', {
+      ...next,
+      windows: [{ seconds: 600, statistics: [{ id: 'temp', minimum: 40, average: 55, maximum: 80 }] }],
+    });
+
+    expect(store.statisticsOf('temp')).toEqual({ minimum: 40, average: 55, maximum: 80 });
+
+    injector.destroy();
+    http.expectOne((request) => request.method === 'DELETE').flush(null);
+  });
+
   it('lets go of the lease on a tab without live values and takes a new one back on the live tab', async () => {
     await open();
     http.expectOne((request) => request.url === '/api/sensors/leases').flush({ id: 'L1', expiresInMs: 30000, windowSeconds: 120, sensorCount: 2 });

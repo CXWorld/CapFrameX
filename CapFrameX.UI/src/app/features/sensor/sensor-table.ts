@@ -20,7 +20,7 @@ export interface SensorRow {
   selector: 'cx-sensor-table',
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <table class="cx-table">
+    <table class="cx-table" [class.live]="mode() === 'live'">
       <thead>
         <tr>
           <th scope="col">Sensor</th>
@@ -114,6 +114,18 @@ export interface SensorRow {
 
     .now {
       font-weight: var(--cx-weight-semibold);
+    }
+
+    /*
+     * Wide enough for a clock with its unit, so the columns do not move when a number gains or
+     * loses a digit.
+     */
+    .live .num {
+      min-width: 62px;
+    }
+
+    .live .now {
+      min-width: 88px;
     }
 
     .unit {

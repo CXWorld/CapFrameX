@@ -360,7 +360,7 @@ test.describe('sensors', () => {
     await expect(list).toContainText('Shared memory is off');
     await expect(list.locator('footer')).toContainText('PawnIO 2.2 · modules 0.2.12');
 
-    await expect(page.locator('cx-page-header')).toContainText('Polled every 250 ms · 10 of 37 logged with captures');
+    await expect(page.locator('cx-page-header')).toContainText('Polled every 250 ms, shown every second · 10 of 37 logged with captures');
 
     // The tiles read the well-known metrics; the GPU's table is open because it is the first GPU.
     const tiles = page.locator('cx-sensor-live .tile');

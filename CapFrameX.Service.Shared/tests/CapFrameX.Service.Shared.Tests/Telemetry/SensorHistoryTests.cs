@@ -111,6 +111,48 @@ public sealed class SensorHistoryTests
     }
 
     [Fact]
+    public void The_mean_of_a_moment_takes_in_its_readings_and_no_older_one()
+    {
+        var history = new SensorHistory(TimeSpan.FromMinutes(10));
+
+        Tick(history, 0, ("a", 100), ("b", 1));
+        Tick(history, 500, ("a", 10), ("b", 2));
+        Tick(history, 1000, ("a", null), ("b", 3));
+        Tick(history, 2000, ("a", 20), ("b", null));
+
+        // The reading exactly two seconds ago belongs to the moment before.
+        Assert.Equal(15, history.Mean("a", TimeSpan.FromSeconds(2)));
+        Assert.Equal(20, history.Mean("a", TimeSpan.Zero));
+
+        // Nothing now is nothing, whatever there was a moment ago.
+        Assert.Null(history.Mean("b", TimeSpan.FromSeconds(2)));
+        Assert.Null(history.Mean("unknown", TimeSpan.FromSeconds(2)));
+    }
+
+    [Fact]
+    public void A_slice_with_a_spacing_counts_back_from_the_latest_tick_and_keeps_its_beat()
+    {
+        var history = new SensorHistory(TimeSpan.FromMinutes(10));
+
+        foreach (var time in new[] { 0, 500, 760, 1260, 1760, 2030, 2530, 3000 })
+        {
+            Tick(history, time, ("a", time));
+        }
+
+        var (times, series) = history.Slice(
+            ["a"],
+            TimeSpan.FromMinutes(1),
+            TimeSpan.FromSeconds(1),
+            TimeSpan.FromMilliseconds(50),
+            _ => TimeSpan.FromSeconds(1));
+
+        Assert.Equal(new long[] { 0, 760, 2030, 3000 }, times.Select(time => time - Start.ToUnixTimeMilliseconds()));
+
+        // Each the mean of the readings of the second up to it.
+        Assert.Equal(new double?[] { 0, 420, (1260 + 1760 + 2030) / 3d, (2030 + 2530 + 3000) / 3d }, series[0].Values);
+    }
+
+    [Fact]
     public void Retain_drops_the_sensors_no_longer_read()
     {
         var history = new SensorHistory(TimeSpan.FromMinutes(10));

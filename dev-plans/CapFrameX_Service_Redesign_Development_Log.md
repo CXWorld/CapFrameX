@@ -7296,6 +7296,29 @@ On a notebook (Core Ultra X7 358H) the telemetry source found the chipset sensor
 
 **Known gaps.** Still no real power measurement device.
 
+## 2026-12-30 - The sensor view stands still
+
+**Scope.** The live tab of the sensor view, which the owner found restless and too fast. Service: `SensorHub`, `SensorHistory`. Page: `steady-range.ts` and `sparkline.ts` (new), `sensor-chart.ts`, `sensor-live.ts`, `sensor-model.ts`, `sensor-table.ts`, `sensor-store.ts`, `sensor-view.ts`.
+
+**Found.** A minute of what the service sent was recorded on the owner's PC (Core Ultra X7 358H, 162 sensors).
+
+- The view changed with every read, and showed the one reading that happened to be the last: the processor's power went 2.2, 2.0, 9.9, 3.6 W within two seconds.
+- The interval was 250 ms, but the snapshots came 500 ms apart and now and then 260. Reading the processor takes longer than the interval, so ticks are left out. `IntelCpu.Update` sleeps a millisecond before each core's clock, which without a finer system timer is 15 of them, and with 16 cores 250 ms, whether a clock is wanted or not. The Arc GPU's reading does not fit into the interval either; why was not looked into.
+- The value axes followed the highest and lowest reading of the window. The sparklines did so as well, so one degree filled the tile's height, and a short history was pressed together a little more with every reading.
+
+**Decision.**
+
+- *A snapshot once a second* (`SensorHub.SnapshotSpacing`, 250 ms before), counted from when it was due, so a late one does not push back the others. The polling interval stays what the user chose: it is what a capture logs, and every reading is in minimum, average and maximum.
+- *A value is the mean of two seconds* (`ValueSpan`), and half as far from the one before it as a single reading was. A state, such as whether a power limit holds, is shown as last read. `/api/sensors/history` answers the same means, so the past of a curve looks like what is added to it. Only this view uses it.
+- *An axis stays while its curve fits.* It grows when a value does not fit and shrinks when half of it would do. A temperature axis spans 20 degrees at least, a power axis 5 W. This holds for the charts of the PMD view too, which use the same component.
+- *Sparklines lie on the window* as the charts do. A load stands against 100 %, a power against zero, a temperature against 20 degrees around it.
+- *Decimals of a tile* follow the highest reading of the window and not the value itself; the columns of the table have a least width; a new window keeps the old statistics until the new ones come.
+- The curve moves on once a second and does not glide: sixty draws a second would be load on the machine that is being measured.
+
+**Verification.** The recorded minute was played into the page before and after: changes a second 2 and 1, numbers changed a second 24 and 11, pixels changed a second 3.7 % and 0.9 % of the live tab, main thread 14.2 and 12.4 ms a second. Both solutions build. Service tests: 3,286 passed (13 skipped). The page: lint, 459 unit tests, build (387.97 KB of its 400), 449 browser tests (7 skipped) and the 7 of the kit. Left out, because the owner's service was running and tracing, were the capture tests, and those of the overlay, which open windows; neither has changed code below it.
+
+**Known gaps.** The new service itself was not run on the hardware yet, which needs administrator rights. The reading still misses every second tick on such a processor. That is so for captures as well, whose sensor log then has a value every 500 ms. The fix belongs into `source/LibreHardwareMonitorLib`, from where the service's copy is made, and so into 1.9 too.
+
 ## Documentation Rules For Future Steps
 
 For every meaningful backend/frontend migration step, update this log with:

@@ -39,8 +39,9 @@ public readonly record struct SensorReadings(long Timestamp, DateTimeOffset At, 
 /// (<see cref="Acquire"/>), which holds the registry leases for it and ends by itself unless it is
 /// renewed - a window that closed without saying so stops the reading too. While at least one such
 /// lease is held the hub publishes <c>sensors.snapshot</c> on the event stream, no more often than
-/// <see cref="SnapshotSpacing"/>, with the latest values and the statistics over each window a
-/// lease asked for.
+/// <see cref="SnapshotSpacing"/>, with the values and the statistics over each window a lease asked
+/// for. It is made to be looked at: a value is the mean over <see cref="ValueSpan"/>, not the one
+/// reading that happened to be the last. The statistics and the captures have every reading.
 /// </para>
 /// <para>
 /// The readings are kept for <see cref="LongestWindow"/> while the sensors are read, so the
@@ -64,10 +65,18 @@ public sealed class SensorHub : IAsyncDisposable
     public static readonly TimeSpan DefaultWindow = TimeSpan.FromMinutes(2);
 
     /// <summary>
-    /// The least time between two snapshots. Reading faster than this only makes the history finer;
-    /// the event stream carries at most four snapshots a second.
+    /// The time between two snapshots, and between two points of <see cref="History"/>: as often as a
+    /// number can change and still be read. Reading faster than this makes the statistics and what a
+    /// capture logs finer, not the view faster.
     /// </summary>
-    public static readonly TimeSpan SnapshotSpacing = TimeSpan.FromMilliseconds(250);
+    public static readonly TimeSpan SnapshotSpacing = TimeSpan.FromSeconds(1);
+
+    /// <summary>
+    /// Over how long a shown value is the mean of the readings. A processor's power and load jump
+    /// between two readings by more than they change in a minute; two seconds take half of that out
+    /// and are still a second behind at most.
+    /// </summary>
+    public static readonly TimeSpan ValueSpan = TimeSpan.FromSeconds(2);
 
     /// <summary>The shortest polling interval the settings accept.</summary>
     public const int MinimumPollingIntervalMs = 100;
@@ -79,11 +88,17 @@ public sealed class SensorHub : IAsyncDisposable
     public const int DefaultPollingIntervalMs = 250;
 
     /// <summary>
-    /// How much earlier than <see cref="SnapshotSpacing"/> a read may come and still be published. A
-    /// timer of 250 ms fires a little early now and then; without this every other snapshot would
-    /// be dropped at the default interval.
+    /// How much earlier than it is due a read may come and still be published. Timers fire a little
+    /// early now and then, and a read takes longer one time than the next; without this such a
+    /// snapshot would wait for the read after it. Less than the shortest polling interval.
     /// </summary>
-    private static readonly TimeSpan SnapshotTolerance = TimeSpan.FromMilliseconds(25);
+    private static readonly TimeSpan SnapshotTolerance = TimeSpan.FromMilliseconds(50);
+
+    /// <summary>
+    /// The kind of sensor whose value is a state or a ratio in steps, such as whether a power limit
+    /// holds the processor back. The mean of two states is none, so these are shown as last read.
+    /// </summary>
+    private const string StateSensorType = "factor";
 
     private readonly ITelemetrySource _source;
     private readonly DemandRegistry _demand;
@@ -101,11 +116,12 @@ public sealed class SensorHub : IAsyncDisposable
     private Action<SensorReadings>[] _readListenerSnapshot = [];
 
     private IReadOnlyList<SensorDescriptor>? _catalog;
+    private HashSet<string> _states = new(StringComparer.Ordinal);
     private string? _catalogError;
     private HashSet<string> _active = new(StringComparer.Ordinal);
     private ITimer? _timer;
     private TimeSpan _interval;
-    private DateTimeOffset _lastSnapshot = DateTimeOffset.MinValue;
+    private DateTimeOffset _snapshotDue = DateTimeOffset.MinValue;
     private int _reading;
     private bool _readFailed;
     private bool _disposed;
@@ -374,7 +390,10 @@ public sealed class SensorHub : IAsyncDisposable
         return true;
     }
 
-    /// <summary>What the sensors read over a window back from the latest reading.</summary>
+    /// <summary>
+    /// What the snapshots of a window back from the latest reading had, or would have had: a view that
+    /// opens beside a running capture draws its past as it draws what comes.
+    /// </summary>
     /// <param name="sensorIds">The sensors; <c>null</c> or empty for every sensor being read.</param>
     /// <param name="windowSeconds">How far back, in seconds; at most <see cref="LongestWindow"/>.</param>
     public SensorHistoryDto History(IReadOnlyCollection<string>? sensorIds, int windowSeconds)
@@ -384,7 +403,7 @@ public sealed class SensorHub : IAsyncDisposable
         lock (_gate)
         {
             IReadOnlyCollection<string> ids = sensorIds is { Count: > 0 } ? sensorIds : [.. _active];
-            var (times, series) = _history.Slice(ids, window);
+            var (times, series) = _history.Slice(ids, window, SnapshotSpacing, SnapshotTolerance, SpanOf);
 
             return new SensorHistoryDto(times, [.. series.Select(item => new SensorSeriesDto(item.Id, item.Values))]);
         }
@@ -465,6 +484,10 @@ public sealed class SensorHub : IAsyncDisposable
             {
                 var sensors = await _source.GetSensorsAsync(cancellationToken);
                 _catalogError = null;
+                Volatile.Write(ref _states, sensors
+                    .Where(sensor => string.Equals(sensor.Type, StateSensorType, StringComparison.OrdinalIgnoreCase))
+                    .Select(sensor => sensor.Id)
+                    .ToHashSet(StringComparer.Ordinal));
                 Volatile.Write(ref _catalog, sensors);
 
                 return sensors;
@@ -554,7 +577,7 @@ public sealed class SensorHub : IAsyncDisposable
                 _timer?.Dispose();
                 _timer = null;
                 _history.Clear();
-                _lastSnapshot = DateTimeOffset.MinValue;
+                _snapshotDue = DateTimeOffset.MinValue;
 
                 return;
             }
@@ -634,9 +657,13 @@ public sealed class SensorHub : IAsyncDisposable
                     _timer.Change(interval, interval);
                 }
 
-                if (_leases.Count > 0 && (forceSnapshot || now - _lastSnapshot >= SnapshotSpacing - SnapshotTolerance))
+                if (_leases.Count > 0 && (forceSnapshot || now + SnapshotTolerance >= _snapshotDue))
                 {
-                    _lastSnapshot = now;
+                    // Counted from when it was due, not from when it came, so one that came late
+                    // does not push back all that follow and the view keeps its beat.
+                    _snapshotDue = forceSnapshot || now - _snapshotDue >= SnapshotSpacing
+                        ? now + SnapshotSpacing
+                        : _snapshotDue + SnapshotSpacing;
                     snapshot = BuildSnapshot(now);
                 }
             }
@@ -695,7 +722,7 @@ public sealed class SensorHub : IAsyncDisposable
 
         foreach (var id in ordered)
         {
-            values.Add(new SensorValueDto(id, _history.Statistics(id, TimeSpan.Zero).Now));
+            values.Add(new SensorValueDto(id, _history.Mean(id, SpanOf(id))));
         }
 
         foreach (var seconds in windows)
@@ -713,6 +740,10 @@ public sealed class SensorHub : IAsyncDisposable
 
         return new SensorSnapshotDto(now, (int)_interval.TotalMilliseconds, values, blocks);
     }
+
+    /// <summary>Over how long a sensor's shown value is the mean of its readings.</summary>
+    private TimeSpan SpanOf(string sensorId) =>
+        Volatile.Read(ref _states).Contains(sensorId) ? TimeSpan.Zero : ValueSpan;
 
     /// <summary>
     /// The user's polling interval, unless a holder of a lease insists on a shorter one - the most

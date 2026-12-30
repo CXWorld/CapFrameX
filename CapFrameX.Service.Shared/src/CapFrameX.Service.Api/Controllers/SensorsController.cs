@@ -14,7 +14,7 @@ namespace CapFrameX.Service.Api.Controllers;
 /// <remarks>
 /// Live values are on demand. Nothing is read until a client takes a lease, and the values then
 /// arrive as <c>sensors.snapshot</c> on the event stream rather than in an answer here: the view
-/// already listens there, and a second stream for a few snapshots a second would only be a second
+/// already listens there, and a second stream for one snapshot a second would only be a second
 /// connection to keep alive. A lease ends unless it is renewed within
 /// <see cref="SensorHub.LeaseLifetime"/>, so a window that closed without releasing it stops the
 /// reading anyway.

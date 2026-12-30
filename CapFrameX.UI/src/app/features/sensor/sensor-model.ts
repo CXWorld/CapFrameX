@@ -163,15 +163,23 @@ export function formatValue(value: number | null | undefined, type: string): str
   return format.format(value);
 }
 
-/** A reading in a tile: large numbers without decimals, small ones with one at most. */
-export function formatTile(value: number | null | undefined, type: string): string {
+/** Below this a tile shows a decimal, if the kind of reading has any: 2.4 W and 2.9 W are not the same. */
+const TILE_DECIMAL_BELOW = 20;
+
+/**
+ * A reading in a tile. Whether it has a decimal is decided by the highest reading of the window and
+ * not by the value itself: a number that has one at 9.9 and none at 10 jumps back and forth between
+ * two widths. An amount of memory always has one. The table has the exact value.
+ */
+export function formatTile(value: number | null | undefined, type: string, highest: number | null = null): string {
   if (value === null || value === undefined || !Number.isFinite(value)) {
     return '—';
   }
 
-  const digits = Math.abs(value) >= 100 ? 0 : Math.min(digitsFor(type), 1);
+  const digits = type.toLowerCase() === 'data' || Math.max(value, highest ?? value) < TILE_DECIMAL_BELOW ? Math.min(digitsFor(type), 1) : 0;
 
-  return value.toFixed(digits);
+  // Adding zero turns the minus zero of a small negative reading into a zero.
+  return (Number(value.toFixed(digits)) + 0).toFixed(digits);
 }
 
 /** How many of a device's sensors captures log. */

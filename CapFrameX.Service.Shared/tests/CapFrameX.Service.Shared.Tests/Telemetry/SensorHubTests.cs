@@ -15,6 +15,8 @@ namespace CapFrameX.Service.Shared.Tests.Telemetry;
 /// </summary>
 public sealed class SensorHubTests : IAsyncLifetime
 {
+    private static readonly DateTimeOffset Start = new(2026, 12, 8, 12, 0, 0, TimeSpan.Zero);
+
     private static readonly TimeSpan Grace = TimeSpan.FromSeconds(5);
 
     private static readonly SensorDescriptor GpuTemp = new("/gpu/0/temperature/0", "GPU Core", "RTX", "°C", "gpu.temp")
@@ -40,7 +42,14 @@ public sealed class SensorHubTests : IAsyncLifetime
         LoggedByDefault = true,
     };
 
-    private readonly FakeTimeProvider _time = new(new DateTimeOffset(2026, 12, 8, 12, 0, 0, TimeSpan.Zero));
+    private static readonly SensorDescriptor PowerLimit = new("/cpu/0/factor/0", "Limit PL1", "Core Ultra", "")
+    {
+        HardwareId = "/cpu/0",
+        HardwareKind = SensorHardwareKinds.Cpu,
+        Type = "factor",
+    };
+
+    private readonly FakeTimeProvider _time = new(Start);
     private readonly RecordingPublisher _events = new();
     private readonly DemandRegistry _demand;
     private readonly FakeTelemetrySource _source;
@@ -76,6 +85,9 @@ public sealed class SensorHubTests : IAsyncLifetime
             _time.Advance(duration - passed < step ? duration - passed : step);
         }
     }
+
+    /// <summary>When the snapshots were taken, in milliseconds since the start.</summary>
+    private IEnumerable<double> SnapshotTimes => Snapshots.Select(snapshot => (snapshot.Timestamp - Start).TotalMilliseconds);
 
     private IEnumerable<SensorSnapshotDto> Snapshots => _events.Payloads<SensorSnapshotDto>(BridgeEventTypes.SensorsSnapshot);
 
@@ -195,25 +207,66 @@ public sealed class SensorHubTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task Snapshots_come_no_more_often_than_four_a_second_however_fast_the_sensors_are_read()
+    public async Task Snapshots_come_once_a_second_however_fast_the_sensors_are_read()
     {
         _settings = _settings with { PollingIntervalMs = 100 };
         await _hub.Acquire(new SensorLeaseRequest());
 
-        Run(TimeSpan.FromSeconds(2));
+        Run(TimeSpan.FromSeconds(5));
 
-        Assert.Equal(21, _source.Reads.Count);
-
-        // Every snapshot at least a quarter of a second after the one before - less the margin a
-        // timer that fires a little early needs - so a tenth of a second's reads ride along.
-        var times = Snapshots.Select(snapshot => snapshot.Timestamp).ToArray();
-
-        Assert.InRange(times.Length, 6, 9);
-        Assert.All(times.Zip(times.Skip(1)), pair => Assert.True(pair.Second - pair.First >= TimeSpan.FromMilliseconds(225)));
+        Assert.Equal(51, _source.Reads.Count);
+        Assert.Equal(new double[] { 0, 1000, 2000, 3000, 4000, 5000 }, SnapshotTimes);
     }
 
     [Fact]
-    public async Task A_snapshot_carries_the_latest_values_and_the_statistics_of_every_leased_window()
+    public async Task A_snapshot_that_came_late_does_not_push_back_the_ones_after_it()
+    {
+        // A machine whose sensors take longer to read than the interval lasts: a read misses its
+        // tick now and then, and the reads come 500 and 260 ms apart.
+        _settings = _settings with { PollingIntervalMs = SensorHub.MaximumPollingIntervalMs };
+        await _hub.Acquire(new SensorLeaseRequest());
+
+        foreach (var at in new[] { 500, 760, 1260, 1760, 2020, 2520, 3020, 3520, 3980 })
+        {
+            _time.Advance(TimeSpan.FromMilliseconds(at) - (_time.GetUtcNow() - Start));
+            await _hub.ReadNowAsync();
+        }
+
+        Assert.Equal(new double[] { 0, 1260, 2020, 3020, 3980 }, SnapshotTimes);
+    }
+
+    [Fact]
+    public async Task Where_the_sensors_are_read_less_often_every_read_is_a_snapshot()
+    {
+        _settings = _settings with { PollingIntervalMs = 2000 };
+        await _hub.Acquire(new SensorLeaseRequest());
+
+        Run(TimeSpan.FromSeconds(6));
+
+        Assert.Equal(new double[] { 0, 2000, 4000, 6000 }, SnapshotTimes);
+
+        // One reading in the last two seconds: shown as it is.
+        Assert.All(Snapshots.Last().Values, value => Assert.Equal(4, value.Value));
+    }
+
+    [Fact]
+    public async Task A_state_is_shown_as_it_was_read_last_and_not_as_the_mean_of_two_states()
+    {
+        var source = new FakeTelemetrySource(_time, GpuTemp, PowerLimit);
+        await using var hub = new SensorHub(source, _demand, _events, () => _settings, _time);
+        await hub.Acquire(new SensorLeaseRequest());
+
+        Run(TimeSpan.FromSeconds(2));
+
+        // Read n gives n, and the last eight of nine are in the last two seconds.
+        var values = Snapshots.Last().Values.ToDictionary(value => value.Id, value => value.Value);
+        Assert.Equal(9, values[PowerLimit.Id]);
+        Assert.Equal(5.5, values[GpuTemp.Id]);
+        Assert.Equal(new double?[] { 1, 5, 9 }, Assert.Single(hub.History([PowerLimit.Id], 30).Series).Values);
+    }
+
+    [Fact]
+    public async Task A_snapshot_carries_calm_values_and_the_statistics_of_every_leased_window()
     {
         // Read n gives n, so the window statistics can be worked out by hand.
         await _hub.Acquire(new SensorLeaseRequest([GpuTemp.Id], WindowSeconds: 1));
@@ -225,7 +278,9 @@ public sealed class SensorHubTests : IAsyncLifetime
         var latest = _source.Reads.Count;
 
         Assert.Equal(new[] { CpuPower.Id, GpuTemp.Id }, snapshot.Values.Select(value => value.Id));
-        Assert.All(snapshot.Values, value => Assert.Equal(latest, value.Value));
+
+        // The eight reads of the last two seconds; the one two seconds ago is over.
+        Assert.All(snapshot.Values, value => Assert.Equal(latest - 3.5, value.Value));
         Assert.Equal(new[] { 1, 120 }, snapshot.Windows.Select(window => window.Seconds));
 
         // One second at 250 ms holds the latest five reads; two minutes hold all of them.
@@ -330,12 +385,15 @@ public sealed class SensorHubTests : IAsyncLifetime
 
         var history = _hub.History([GpuTemp.Id], 2);
 
-        // Two seconds back from the latest read at 250 ms: nine ticks, both ends included.
-        Assert.Equal(9, history.Times.Count);
-        Assert.Equal(2000, history.Times[^1] - history.Times[0]);
+        // Two seconds back from the latest read, a point a second, both ends included.
+        Assert.Equal(new long[] { 0, 1000, 2000 }, history.Times.Select(time => time - history.Times[0]));
         var series = Assert.Single(history.Series);
         Assert.Equal(GpuTemp.Id, series.Id);
-        Assert.Equal(_source.Reads.Count, series.Values[^1]);
+
+        // They are the snapshots the view had, or would have had.
+        Assert.Equal(
+            Snapshots.TakeLast(3).Select(snapshot => snapshot.Values.Single(value => value.Id == GpuTemp.Id).Value),
+            series.Values);
     }
 
     [Fact]
@@ -409,6 +467,6 @@ public sealed class SensorHubTests : IAsyncLifetime
 
         Assert.NotNull(result.Lease);
         Assert.Equal(5, heard);
-        Assert.Equal(5, Snapshots.Count());
+        Assert.Equal(2, Snapshots.Count());
     }
 }
