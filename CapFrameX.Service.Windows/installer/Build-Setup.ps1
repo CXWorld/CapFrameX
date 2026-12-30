@@ -103,6 +103,8 @@ function Build-Payload {
 
     $licenses = New-Item -ItemType Directory -Path "$payload\licenses" -Force
     Copy-Item -LiteralPath "$repository\LICENSE" -Destination "$licenses\CapFrameX.txt"
+    # CapFrameX.ADLX.dll contains code of AMD's ADLX SDK.
+    Copy-Item -LiteralPath "$repository\source\CapFrameX.ADLX\SDK\LICENSE" -Destination "$licenses\ADLX.txt"
     $cef = "$repository\CapFrameX.UI\host\cef\package\$((Get-Content -LiteralPath "$repository\CapFrameX.UI\host\cef\pin.json" -Raw | ConvertFrom-Json).version)"
     Copy-Item -LiteralPath "$cef\LICENSE.txt" -Destination "$licenses\CEF.txt"
     Copy-Item -LiteralPath "$cef\CREDITS.html" -Destination "$licenses\Chromium.html"
@@ -119,7 +121,7 @@ function Test-Payload {
         'service\CapFrameX.IGCL.dll', 'service\CapFrameX.ADLX.dll', 'service\CapFrameX.Hwinfo.dll', 'service\vcruntime140.dll', 'service\vcruntime140_1.dll', 'service\msvcp140.dll'
         'service\cfx_osd_core.dll', 'service\hook\cfx_osd_hook.dll', 'service\hook\x86\cfx_osd_hook.dll'
         'service\vulkan\cfx_osd_vklayer.dll', 'service\vulkan\cfx_osd_vklayer.json', 'service\vulkan\x86\cfx_osd_vklayer.dll', 'service\vulkan\x86\cfx_osd_vklayer.json'
-        'service\PawnIo\PawnIO.sys', 'service\e_sqlite3.dll', 'licenses\CapFrameX.txt', 'licenses\CEF.txt')
+        'service\PawnIo\PawnIO.sys', 'service\e_sqlite3.dll', 'licenses\CapFrameX.txt', 'licenses\ADLX.txt', 'licenses\CEF.txt')
     $wrong = @($needed | Where-Object { -not (Test-Path -LiteralPath "$payload\$_" -PathType Leaf) } | ForEach-Object { "$_ is missing" })
     if (-not (Get-ChildItem -Path "$payload\service\PresentMon\*.exe" -ErrorAction SilentlyContinue)) { $wrong += 'PresentMon is missing' }
 
