@@ -51,6 +51,20 @@ register MR11 and was never affected. Tests: `PawnIoMemorySMBusTransportTest`
 without block reads; `IPawnIoModuleDevice` is the seam, and
 `MemoryGroup.CreateProvider` the discovery options the group uses).
 
+Some boards (reported for ASUS with Arrow Lake, controller 8086:7F23; PawnIO.Modules issue 187 and pull
+request 137) start with the semaphore of the i801 controller, INUSE_STS, set by the firmware and never
+cleared. Every transfer then ends in STATUS_IO_TIMEOUT after about 93 ms, also to an address without a
+device, and no DIMM is found. SmbusI801 up to 0.2.9 cleared the semaphore after such a timeout; since
+0.2.10 (`78dac3e`) it does so only when it took the semaphore itself. `I801FirmwareLock`, called by
+`PawnIoMemoryModuleSet` right after loading the i801 module, reads a byte at 0x50. Only when three reads
+time out, 100 ms apart, does it load the older signed module (`SmbusI801Unlock.bin`) for one transfer,
+which frees the controller until the next start of the PC. A free bus costs that one read. CapFrameX.log
+has a line for a freed bus and a warning when it did not help. Not covered: a firmware that sets the lock
+again while CapFrameX runs, after standby for example. Checked on real hardware (2026-12-30, controller
+8086:E422, not locked): the check takes 0.6 ms, and driver 2.2.0 loads the older module. The release
+itself is only tested on a simulated bus, not on such a board. When a module release goes on after the
+timeout itself (pull request 137), the class and the older module can go.
+
 Checked on the development PC (9800X3D, 2 × G.Skill DDR5 in slots 1 and 3, 2026-12-12): the same names
 and identifiers as with RAMSPDToolkit, 39 °C, a temperature read 0.6 to 0.7 ms (at most 1.2 ms), no
 HAWK service and no BlackSharp log folder. The discovery takes 634 ms instead of about 0.4 s: the library

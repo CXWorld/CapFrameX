@@ -7230,6 +7230,19 @@ Its exports of sensors are statistics, without rows that could shift. What is of
 
 **Known gap.** The new texts were seen with answers made up by the tests, not in the app with a real, empty database.
 
+## 2026-12-30 - Memory modules behind an SMBus the firmware left locked
+
+**Scope.** One commit of `release/1.9.4` (`61b136cb`), without the ones before it. `release/1.9.4` as a whole is merged up to `216905ad`.
+
+**A fault of 2.0, too.** The service reads the memory through the same code and the same PawnIO module. On ASUS boards with Arrow Lake the firmware leaves the Intel SMBus controller locked, every transfer times out, and the service finds no memory module.
+`I801FirmwareLock` frees the controller with one transfer of an older, signed module (`SmbusI801Unlock.bin`). How it works is in `.claude/rules/hardware/memory-modules.md`.
+
+**Modules touched.** The hardware copy through `sync-hardware-copy.py apply` (three files), and the service's project file by hand: it lists every PawnIO module, and one it leaves out is missing without an error. `EmbeddedMemoryModulesTests` checks that.
+
+**Verification.** `CapFrameX.Service.Windows.sln` builds, and all its tests pass (3,022, 45 skipped). 1.9 builds in this line; its 540 sensor tests pass, among them the ones with a simulated locked bus. `sync-hardware-copy.py check` finds no difference.
+
+**Known gap.** Not tested on an affected board. The temperature of the Intel chipset (`aceb5db2`) is not in 2.0: it needs the mainboard sensors of 1.9.4.
+
 ## Documentation Rules For Future Steps
 
 For every meaningful backend/frontend migration step, update this log with:

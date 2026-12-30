@@ -6,7 +6,9 @@
 using System;
 using System.Collections.Generic;
 using System.Reflection;
+using System.Threading;
 using BlackSharp.Driver.Synchronization;
+using Serilog;
 
 namespace CapFrameX.Service.Monitoring.PawnIo.Memory;
 
@@ -46,10 +48,13 @@ internal sealed class PawnIoMemoryModuleSet : IDisposable
 
         try
         {
-            device = PawnIo.LoadModuleFromResource(assembly, $"CapFrameX.Service.Monitoring.Resources.PawnIO.{fileName}");
+            device = LoadModule(assembly, fileName);
 
-            if (!device.IsLoaded)
+            if (device == null)
                 return;
+
+            if (kind == PawnIoMemoryModuleKind.IntelI801)
+                ReleaseFirmwareLock(assembly, device);
 
             if (piix4Port is int port && !TrySelectPiix4Port(device, port))
             {
@@ -71,6 +76,33 @@ internal sealed class PawnIoMemoryModuleSet : IDisposable
         finally
         {
             device?.Close();
+        }
+    }
+
+    private static PawnIo LoadModule(Assembly assembly, string fileName)
+    {
+        PawnIo device = PawnIo.LoadModuleFromResource(assembly, $"CapFrameX.Service.Monitoring.Resources.PawnIO.{fileName}");
+        return device.IsLoaded ? device : null;
+    }
+
+    private static void ReleaseFirmwareLock(Assembly assembly, PawnIo device)
+    {
+        try
+        {
+            switch (I801FirmwareLock.Release(device, () => LoadModule(assembly, "SmbusI801Unlock.bin"), Thread.Sleep))
+            {
+                case I801FirmwareLockResult.Released:
+                    Log.Information("Memory: the firmware had left the Intel SMBus controller locked; it is free now");
+                    break;
+                case I801FirmwareLockResult.StillLocked:
+                    Log.Warning("Memory: every transfer of the Intel SMBus controller times out, and unlocking it did not help");
+                    break;
+            }
+        }
+        catch (Exception ex)
+        {
+            // The discovery runs with the module as it is.
+            Log.Warning(ex, "Memory: the lock of the Intel SMBus controller could not be checked");
         }
     }
 

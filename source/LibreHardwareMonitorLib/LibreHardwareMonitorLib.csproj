@@ -84,6 +84,8 @@
     <EmbeddedResource Include="Resources\PawnIo\AMDFamily10.bin" />
     <EmbeddedResource Include="Resources\PawnIo\AMDFamily17.bin" />
     <EmbeddedResource Include="Resources\PawnIO\SmbusI801.bin" />
+    <!-- The signed SmbusI801 module of the releases before 0.2.10, for I801FirmwareLock only. -->
+    <EmbeddedResource Include="Resources\PawnIO\SmbusI801Unlock.bin" />
     <EmbeddedResource Include="Resources\PawnIO\SmbusIntelSkylakeIMC.bin" />
     <EmbeddedResource Include="Resources\PawnIO\SmbusNCT6793.bin" />
     <EmbeddedResource Include="Resources\PawnIO\SmbusPIIX4.bin" />

@@ -45,6 +45,7 @@
     <None Remove="Resources\PawnIO\Nvidia.bin" />
     <None Remove="Resources\PawnIO\RyzenSMU.bin" />
     <None Remove="Resources\PawnIO\SmbusI801.bin" />
+    <None Remove="Resources\PawnIO\SmbusI801Unlock.bin" />
     <None Remove="Resources\PawnIO\SmbusIntelSkylakeIMC.bin" />
     <None Remove="Resources\PawnIO\SmbusNCT6793.bin" />
     <None Remove="Resources\PawnIO\SmbusPIIX4.bin" />
@@ -92,6 +93,7 @@
     <EmbeddedResource Include="Resources\PawnIO\Nvidia.bin" LogicalName="CapFrameX.Service.Monitoring.Resources.PawnIO.Nvidia.bin" />
     <EmbeddedResource Include="Resources\PawnIO\RyzenSMU.bin" LogicalName="CapFrameX.Service.Monitoring.Resources.PawnIO.RyzenSMU.bin" />
     <EmbeddedResource Include="Resources\PawnIO\SmbusI801.bin" LogicalName="CapFrameX.Service.Monitoring.Resources.PawnIO.SmbusI801.bin" />
+    <EmbeddedResource Include="Resources\PawnIO\SmbusI801Unlock.bin" LogicalName="CapFrameX.Service.Monitoring.Resources.PawnIO.SmbusI801Unlock.bin" />
     <EmbeddedResource Include="Resources\PawnIO\SmbusIntelSkylakeIMC.bin" LogicalName="CapFrameX.Service.Monitoring.Resources.PawnIO.SmbusIntelSkylakeIMC.bin" />
     <EmbeddedResource Include="Resources\PawnIO\SmbusNCT6793.bin" LogicalName="CapFrameX.Service.Monitoring.Resources.PawnIO.SmbusNCT6793.bin" />
     <EmbeddedResource Include="Resources\PawnIO\SmbusPIIX4.bin" LogicalName="CapFrameX.Service.Monitoring.Resources.PawnIO.SmbusPIIX4.bin" />

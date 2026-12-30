@@ -21,6 +21,10 @@ download the release's `release_<x>.zip`, compare its SHA-256 with the digest Gi
 IntelOOBMSM, Nvidia, RyzenSMU, the four SMBus modules of the DIMMs (`PawnIoMemoryModuleSet`: I801,
 PIIX4, NCT6793, IntelSkylakeIMC) and, with the motherboard group (off in CapFrameX), LpcIO and
 LpcACPIEC; the others are embedded but never loaded.
+`SmbusI801Unlock.bin` is the exception to 0.2.12: the signed SmbusI801 of June 2026, whose source is the
+same from 0.2.7 to 0.2.9. It frees an SMBus controller the firmware left locked ("DIMMs" in
+`memory-modules.md`); an update of the modules leaves it alone, and
+`TheUnlockModuleIsEmbeddedAndNotTheCurrentOne` checks that.
 
 `PawnIo.Execute`, and so `IntelMsr.ReadMsr`, returns zeros and no error when the module is not loaded
 (no administrator rights) or refuses a call (an MSR off its allow-list, a #GP). Where 0 is a valid
