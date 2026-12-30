@@ -33,6 +33,7 @@ all the same, so that a row without it stands out.
 | `GET /api/capabilities` | says what works on this PC, and why something does not | - | 6 |
 | `GET /api/app/version` | says its version | - | 6 |
 | `GET /api/app/paths` | says where its folders are; every program of the user can look them up | - | 6 |
+| `GET /api/app/system` | says whether resizable BAR, hardware scheduling and the game mode are on, which every program of the user can look up; reads that once | - | 6 |
 | `GET /api/app/autostart` | says whether it starts with Windows | - | 6 |
 | `PUT /api/app/autostart` | switches the trigger of its own scheduled task. The task's program is the one that asks, and it is refused where the user could replace that | yes or no | 1, 4, 6 |
 | `POST /api/app/shutdown` | ends the service in order: a running capture is stored. Any program of the user may do that, as it may end the window. The next start needs no prompt | - | 6, 9 |

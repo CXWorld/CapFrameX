@@ -65,6 +65,24 @@ public sealed class SystemInformation
     /// <summary>Begins to read, if nobody has. Returns at once.</summary>
     public void Prepare() => _ = EnsureAsync();
 
+    /// <summary>The PC as it is now, for somebody who looks at it: with what the user can change meanwhile, and without a long wait.</summary>
+    /// <returns>What is known, and whether that is all there will be.</returns>
+    public async Task<(SystemDescription Description, bool Complete)> LookAsync()
+    {
+        var reading = EnsureAsync();
+
+        try
+        {
+            await reading.WaitAsync(Patience, _time);
+        }
+        catch (TimeoutException)
+        {
+            // He is told what there is, and may ask again.
+        }
+
+        return (WithChanging(Describe(null, null)), reading.IsCompleted);
+    }
+
     /// <summary>The PC for a record that is about to be written.</summary>
     /// <param name="gpuName">The GPU the game presented on, as its driver names it; <c>null</c> where nobody knows.</param>
     /// <param name="gpuDriver">The version of its driver, where the frame source knows it.</param>
@@ -79,8 +97,11 @@ public sealed class SystemInformation
             _logger.LogWarning("The PC has not said everything about itself yet; the capture is written with what is known.");
         }
 
-        var description = Describe(gpuName, gpuDriver);
+        return WithChanging(Describe(gpuName, gpuDriver));
+    }
 
+    private SystemDescription WithChanging(SystemDescription description)
+    {
         try
         {
             return _provider is null ? description : description.With(_provider.ReadChanging());

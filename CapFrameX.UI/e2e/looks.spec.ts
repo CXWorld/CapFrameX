@@ -45,6 +45,28 @@ test.describe('looks', () => {
     await picture(page, testInfo, 'windows');
   });
 
+  test('the status bar says what of the PC changes a measurement, where there is room', async ({ page }, testInfo) => {
+    await stubService(page, { desktop: { desktop: 'windows', titleBar: 'custom' } });
+    await page.route('**/api/app/system', (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ resizableBar: 'Enabled', hardwareScheduling: 'Enabled', gameMode: 'Disabled', complete: true }),
+      }),
+    );
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto('/analysis');
+
+    const switches = page.locator('cx-status-bar .switches');
+    await expect(switches.locator('> span')).toHaveText(['ReBAR: on', 'HAGS: on', 'Game Mode: off'], { timeout: 10_000 });
+    await expect(switches.getByTitle('Hardware-accelerated GPU scheduling: on')).toBeVisible();
+    await picture(page, testInfo, 'status-bar');
+
+    await page.setViewportSize({ width: 700, height: 800 });
+    await expect(switches).toBeHidden();
+    await expect(page.locator('cx-status-bar .mode')).toBeVisible();
+  });
+
   test('the window buttons sit where the desktop keeps them, in its order', async ({ page }, testInfo) => {
     // GNOME set to "close,minimize,maximize:" - the buttons on the left, close first.
     await stubService(page, {

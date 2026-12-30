@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using CapFrameX.Service.Api.Services;
 using CapFrameX.Service.Application.Capture;
+using CapFrameX.Service.Contracts.App;
 using CapFrameX.Service.Contracts.Bridge;
 using CapFrameX.Service.Contracts.Capabilities;
 using CapFrameX.Service.Contracts.Capture;
@@ -74,6 +75,11 @@ public sealed class CaptureEndpointTests : IAsyncLifetime
 
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
     }
+
+    [Fact]
+    public async Task What_the_PC_does_not_know_of_itself_is_not_made_up() =>
+        // This host has nobody to ask, and says so instead of failing.
+        Assert.Equal(new SystemSwitchesDto(null, null, null, true), await GetAsync<SystemSwitchesDto>("/api/app/system"));
 
     [Fact]
     public async Task The_capability_says_the_capture_is_available_and_which_metrics_its_source_delivers()

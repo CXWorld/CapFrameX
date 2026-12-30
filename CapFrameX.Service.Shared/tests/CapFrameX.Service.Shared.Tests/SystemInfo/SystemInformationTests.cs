@@ -138,6 +138,27 @@ public sealed class SystemInformationTests
     }
 
     [Fact]
+    public async Task Whoever_looks_is_told_what_there_is_and_whether_it_is_all()
+    {
+        var provider = new Provider(new SystemDescription { ResizableBar = "Enabled" }, Board with { HardwareScheduling = "Enabled" })
+        {
+            Waits = new TaskCompletionSource(), Changing = new SystemDescription { GameMode = "Disabled" },
+        };
+        var system = Create(provider, Cpu);
+
+        var asked = system.LookAsync();
+        await Eventually.True(() => system.Now().ResizableBar is not null);
+        _time.Advance(SystemInformation.Patience);
+        var (first, complete) = await asked.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.Equal(("Enabled", null, "Disabled", false), (first.ResizableBar, first.HardwareScheduling, first.GameMode, complete));
+
+        provider.Waits.SetResult();
+        provider.Changing = new SystemDescription { GameMode = "Enabled" };
+        (first, complete) = await system.LookAsync();
+        Assert.Equal(("Enabled", "Enabled", "Enabled", true), (first.ResizableBar, first.HardwareScheduling, first.GameMode, complete));
+    }
+
+    [Fact]
     public async Task What_the_user_can_change_is_asked_for_every_time()
     {
         var provider = new Provider(Board with { GameMode = "Enabled" }) { Changing = new SystemDescription { GameMode = "Enabled" } };

@@ -6,6 +6,7 @@ import { Skin } from '../host/skin';
 import { ErrorSurface } from '../http/error-surface';
 import { Icon } from '../../ui/icon/icon';
 import { ServiceStatus } from '../service/service-status';
+import { SystemSwitches } from '../service/system-switches';
 import { Updates } from '../updates/updates';
 import { AppMode } from './app-mode';
 
@@ -19,7 +20,8 @@ import { AppMode } from './app-mode';
  * window that leaves views out should say that it does. A compact window keeps these two and
  * nothing else.
  *
- * And it says when there is a newer version, which is the way to its page in the settings.
+ * And it says when there is a newer version, which is the way to its page in the settings, and what of this PC changes a
+ * measurement (`SystemSwitches`), where there is room for it.
  *
  * GNOME applications have no status bar. There the state of the service is a pill in the header
  * bar, and this component only floats the failures over the bottom of the window, the way a
@@ -63,6 +65,16 @@ import { AppMode } from './app-mode';
       </a>
     }
 
+    @if (system.switches(); as switches) {
+      @if (switches.length > 0) {
+        <span class="switches">
+          @for (item of switches; track item.name) {
+            <span [attr.title]="item.title">{{ item.name }}: <b>{{ item.state }}</b></span>
+          }
+        </span>
+      }
+    }
+
     <span class="mode">
       <cx-icon [name]="mode.profile().icon" [size]="13" />
       Mode: <b>{{ mode.profile().label }}</b>
@@ -98,6 +110,7 @@ import { AppMode } from './app-mode';
     :host(.floating) .start,
     :host(.floating) .update,
     :host(.floating) .spacer,
+    :host(.floating) .switches,
     :host(.floating) .mode {
       display: none;
     }
@@ -142,6 +155,29 @@ import { AppMode } from './app-mode';
       gap: 5px;
       color: var(--cx-text-accent);
       white-space: nowrap;
+    }
+
+    .switches {
+      display: inline-flex;
+      gap: var(--cx-space-5);
+      padding-right: var(--cx-space-3);
+      white-space: nowrap;
+    }
+
+    .switches b {
+      color: var(--cx-text);
+      font-weight: var(--cx-weight-medium);
+    }
+
+    /* A compact window, and one in which a failure needs the room. */
+    @media (max-width: 860px) {
+      .switches {
+        display: none;
+      }
+    }
+
+    .error ~ .switches {
+      display: none;
     }
 
     .mode {
@@ -197,6 +233,7 @@ import { AppMode } from './app-mode';
 export class StatusBar {
   protected readonly skin = inject(Skin);
   protected readonly status = inject(ServiceStatus);
+  protected readonly system = inject(SystemSwitches);
   protected readonly window = inject(HostWindow);
   protected readonly errors = inject(ErrorSurface);
   protected readonly mode = inject(AppMode);

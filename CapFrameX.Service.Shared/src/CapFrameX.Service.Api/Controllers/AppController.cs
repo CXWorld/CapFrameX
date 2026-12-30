@@ -1,5 +1,6 @@
 using System.Reflection;
 using System.Runtime.Versioning;
+using CapFrameX.Service.Application.SystemInfo;
 using CapFrameX.Service.Contracts.App;
 using CapFrameX.Service.Core.Platform;
 using Microsoft.AspNetCore.Http;
@@ -71,6 +72,17 @@ public sealed class AppController : ControllerBase
             Installation = installation.Kind.ToString().ToLowerInvariant(),
             Packaging = installation.Packaging,
         });
+
+    /// <summary>What is switched on or off on this PC and changes what a game measures there.</summary>
+    /// <remarks>Reads what it does not know yet, which takes up to two seconds the first time.</remarks>
+    /// <param name="system">What is known of this PC.</param>
+    [HttpGet("system")]
+    public async Task<ActionResult<SystemSwitchesDto>> GetSystem([FromServices] SystemInformation system)
+    {
+        var (now, complete) = await system.LookAsync();
+
+        return Ok(new SystemSwitchesDto(now.ResizableBar, now.HardwareScheduling, now.GameMode, complete));
+    }
 
     /// <summary>Whether the service starts with the system, and why that cannot be chosen where it cannot.</summary>
     [HttpGet("autostart")]
