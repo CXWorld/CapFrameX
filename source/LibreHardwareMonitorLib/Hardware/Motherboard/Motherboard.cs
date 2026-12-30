@@ -79,7 +79,7 @@ public class Motherboard : IHardware
         // The embedded controller first: it is only read on boards it is known for, so of two sensors with the same
         // meaning its one gets the plain name.
         var names = new MainboardSensorNames();
-        EmbeddedController embeddedController = findControllers ? EmbeddedController.Create(Model, names, superIO.Count, settings, sensorConfig) : null;
+        EmbeddedController embeddedController = findControllers ? EmbeddedController.Create(identity, names, superIO.Count, settings, sensorConfig) : null;
         var subHardware = new List<IHardware>();
 
         for (int position = 0; position < superIO.Count; position++)

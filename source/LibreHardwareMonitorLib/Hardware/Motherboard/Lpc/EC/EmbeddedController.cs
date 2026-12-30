@@ -36,7 +36,7 @@ internal abstract partial class EmbeddedController : Hardware
     private long _restsUntil = long.MinValue;
     private int _timeouts;
 
-    protected EmbeddedController(IEnumerable<EmbeddedControllerSource> sources, MainboardSensorNames names, int chipPosition, ISettings settings, ISensorConfig sensorConfig, Func<long> clockMilliseconds = null)
+    protected EmbeddedController(IEnumerable<EmbeddedControllerSource> sources, MainboardSensorNames names, int chipPosition, ISettings settings, ISensorConfig sensorConfig, Func<long> clockMilliseconds = null, bool areEstimates = false)
         : base("Embedded Controller", new Identifier("lpc", "ec"), settings)
     {
         _clockMilliseconds = clockMilliseconds ?? (() => Environment.TickCount64);
@@ -54,7 +54,7 @@ internal abstract partial class EmbeddedController : Hardware
             indices[source.Type] = index + 1;
 
             string unified = MainboardSensorNames.Unify(source.Type, source.Name);
-            _sensors[i] = new Sensor(names.Claim(source.Type, unified, false), index, source.Type, this, settings)
+            _sensors[i] = new Sensor(names.Claim(source.Type, unified, areEstimates), index, source.Type, this, settings)
             {
                 PresentationSortKey = MainboardSensorNames.SortKey(source.Type, unified, chipPosition, index)
             };
@@ -76,12 +76,13 @@ internal abstract partial class EmbeddedController : Hardware
     public override HardwareType HardwareType => HardwareType.EmbeddedController;
 
     /// <summary>
-    /// The controller of a board model, or null if none is known for it. An unknown board is never probed: selecting a
-    /// register bank writes to the controller.
+    /// The controller of a board, or null if none is known for it. An unknown board is never probed: selecting a register
+    /// bank writes to the controller.
     /// </summary>
-    internal static EmbeddedController Create(Model model, MainboardSensorNames names, int chipPosition, ISettings settings, ISensorConfig sensorConfig)
+    internal static EmbeddedController Create(MainboardIdentity identity, MainboardSensorNames names, int chipPosition, ISettings settings, ISensorConfig sensorConfig)
     {
-        if (!TryGetBoard(model, out BoardInfo board) || Environment.OSVersion.Platform != PlatformID.Win32NT)
+        MainboardAddition addition = MainboardAdditions.Find(identity);
+        if (!TryGetBoard(addition?.ControllerOf ?? identity.Model, out BoardInfo board) || Environment.OSVersion.Platform != PlatformID.Win32NT)
             return null;
 
         if (board.Family == BoardFamily.CrOS)
@@ -97,7 +98,24 @@ internal abstract partial class EmbeddedController : Hardware
             }
         }
 
-        return new WindowsEmbeddedController(GetSources(board), names, chipPosition, settings, sensorConfig, !_familiesWithoutBanks.Contains(board.Family));
+        return new WindowsEmbeddedController(GetSources(identity),
+                                             names,
+                                             chipPosition,
+                                             settings,
+                                             sensorConfig,
+                                             !_familiesWithoutBanks.Contains(board.Family),
+                                             addition != null);
+    }
+
+    /// <summary>
+    /// The registers known for a board, by its model or by an entry of our own.
+    /// </summary>
+    internal static IReadOnlyList<EmbeddedControllerSource> GetSources(MainboardIdentity identity)
+    {
+        MainboardAddition addition = MainboardAdditions.Find(identity);
+        return addition == null
+            ? GetSources(identity.Model)
+            : GetSources(addition.ControllerOf).Where(source => addition.ControllerSensors.Contains(source.Name)).ToArray();
     }
 
     /// <summary>

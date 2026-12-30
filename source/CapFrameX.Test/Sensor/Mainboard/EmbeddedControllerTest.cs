@@ -340,6 +340,27 @@ namespace CapFrameX.Test.Sensor.Mainboard
             Assert.IsGreaterThan(100, sensors);
         }
 
+        /// <summary>
+        /// The values HWiNFO shows on the board of issue 541. Its entry follows from another board, which the names tell.
+        /// </summary>
+        [TestMethod]
+        public void AReportedBoardIsReadLikeItsRelativesAndMarked()
+        {
+            _chip[0x0033] = 42;
+            _chip[0x0109] = 29;
+            var sources = EmbeddedController.GetSources(MainboardIdentity.Create("ASUSTeK COMPUTER INC.", "ROG MAXIMUS Z790 APEX ENCORE"));
+            _controller = new TestController(sources, _config, _chip, true, () => _now, true);
+            Poll();
+            Assert.AreEqual(0, _chip.Accesses);
+
+            using (ChooseAll())
+                Poll();
+
+            Assert.AreEqual(42f, Value("Mainboard VRM (est.)"));
+            Assert.AreEqual(29f, Value("Mainboard T Sensor (est.)"));
+            CollectionAssert.AreEquivalent(new[] { 0x0033, 0x0109 }, _chip.Reads.ToArray());
+        }
+
         private EmbeddedController Create(bool hasBanks, params EmbeddedControllerSource[] sources)
         {
             if (sources.Length == 0)
@@ -376,8 +397,8 @@ namespace CapFrameX.Test.Sensor.Mainboard
 
         private ISensor Find(string name) => _controller.Sensors.Single(sensor => sensor.Name == name);
 
-        private sealed class TestController(IEnumerable<EmbeddedControllerSource> sources, SensorConfig config, SimulatedController chip, bool hasBanks, Func<long> clock)
-            : EmbeddedController(sources, new MainboardSensorNames(), 0, CreateSettings(), config, clock)
+        private sealed class TestController(IEnumerable<EmbeddedControllerSource> sources, SensorConfig config, SimulatedController chip, bool hasBanks, Func<long> clock, bool areEstimates = false)
+            : EmbeddedController(sources, new MainboardSensorNames(), 0, CreateSettings(), config, clock, areEstimates)
         {
             protected override IEmbeddedControllerIO AcquireIOInterface()
                 => chip.IsHeld ? throw new WindowsEmbeddedControllerIO.BusMutexLockingFailedException() : new WindowsEmbeddedControllerIO(chip, hasBanks);

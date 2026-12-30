@@ -275,6 +275,14 @@ internal static class MainboardSensorCatalog
             return true;
         }
 
+        if (MainboardAdditions.Find(board)?.Names.TryGetValue((input.Type, input.Index), out string reported) == true)
+        {
+            name = MainboardSensorNames.Unify(input.Type, reported);
+            origin = MainboardSensorOrigin.Estimate;
+            evidence = "report of a user";
+            return true;
+        }
+
         if (input.Type != SensorType.Temperature || !IsNuvoton(superIO.Chip) || input.Index < NuvotonCommonTemperatures)
         {
             name = Estimate(others, input.Type, input.Index, GetChipset(board.ProductName), out evidence);
@@ -311,6 +319,12 @@ internal static class MainboardSensorCatalog
 
         SuperIoSource source = superIO.GetTemperatureSource(input.Index);
         name = source.Kind == SuperIoSourceKind.Unknown ? $"Temperature #{input.Index + 1}" : source.Name;
+
+        // Not the header T_SENSOR of ASUS' boards, which their embedded controller reads: the pin of the chip is mostly
+        // open there and shows some other value (issue 541). The tables call it a thermistor, too.
+        if (name == "TSENSOR")
+            name = "Thermistor";
+
         return source.Kind != SuperIoSourceKind.Internal;
     }
 

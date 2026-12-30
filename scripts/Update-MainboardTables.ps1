@@ -13,7 +13,8 @@
 
     Never edit these files by hand, the next run overwrites them. Everything that reads hardware, names the
     sensors for CapFrameX or decides when to read (LpcIO, the chip classes, SuperIOHardware,
-    MainboardSensorCatalog) is CapFrameX's own and not touched. A table that needs a chip or a register
+    MainboardSensorCatalog) is CapFrameX's own and not touched, nor are the boards users reported
+    (MainboardAdditions). A table that needs a chip or a register
     source the chip classes do not know fails the build or MainboardSensorCatalogTest.
 
 .PARAMETER Upstream

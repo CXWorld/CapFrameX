@@ -96,7 +96,10 @@ Code that looks for a part of a sensor name must leave out "Mainboard …": boar
    with the same socket (3, 80 %), else all of the maker (10, 90 %) use the input this way. The votes come from the
    tables at run time, so an import improves them. The socket matters most: ASUS has the VRM on CPUTIN on AM5 (all
    seven named boards), ASRock on AUXTIN1 on AM4 only.
-4. The name of the pin ("AUXTIN1") or a number.
+4. The name of the pin ("AUXTIN1") or a number. The pin TSENSOR is "Thermistor", as in the tables: a user took it for the
+   header T_SENSOR of his ASUS board, which the embedded controller reads (issue 541).
+
+Before the estimate comes what a user reported, see "Boards users reported".
 
 Unknown boards only list temperatures that read 1 to 110 °C at the start, and voltages with a divider inside the
 chip (3.3 V, standby, battery) plus the core voltage. "CPU Termination" is left out there: the tables have it with and
@@ -104,7 +107,8 @@ without a divider. A voltage the chip is not set up to measure is no sensor (`IS
 monitor of an NCT6798D can be off). An input that only reads 0 at the start is one, as a fan or a graphics unit at rest:
 a sensor that is missing once drops out of the profile of the user. The NCT6683D counts as foreign
 firmware for MSI too: the tables have the NCT67xx layout for it, whose Vcore is the +12 V input of this chip. An unknown board's embedded controller is never read:
-selecting its bank writes to it. So on ASUS a T_Sensor or water sensor needs an entry in the tables.
+selecting its bank writes to it. So on ASUS a T_Sensor, water or VRM sensor of the controller needs an entry in the tables or
+in `MainboardAdditions`.
 
 `MainboardSensorEstimateTest` treats every known board as unknown. Share of right estimates on 2026-12-29:
 
@@ -117,6 +121,17 @@ selecting its bank writes to it. So on ASUS a T_Sensor or water sensor needs an 
 
 The log has every input at the start: value, pin, name and why (`Mainboard: …`). A user's log is enough to
 correct a name.
+
+## Boards users reported
+
+`MainboardAdditions` holds boards the tables do not have, since the import replaces the tables. An entry names a board of the
+tables whose embedded controller has the same registers, which of its sensors this board has, too, and names of inputs
+the other boards do not agree on. Its sensors are marked "(est.)" until the user has compared them; then the mark has to
+go, for which there is no switch yet. `MainboardAdditionsTest` fails once the tables have the board.
+
+| Board | Basis | Open |
+|---|---|---|
+| ROG MAXIMUS Z790 APEX ENCORE (NCT6798D, issue 541) | Screenshot beside HWiNFO, 2026-12-29: controller with VRM 42 °C and T_Sensor 29 °C, W_PUMP+ 4873 RPM | The registers 0x33 and 0x109 (as on all Z790 boards of the tables) and input 5 of the pump (as on the Dark Hero) are not confirmed. Vcore showed 1.248 V, HWiNFO 1.376 V; his log lines decide |
 
 ## Taking over new tables
 
@@ -138,7 +153,8 @@ the second ITE chip of Gigabyte's AM5 boards from every program until the next b
 
 Compared with HWiNFO on one real board on 2026-12-29 (ASUS ROG STRIX Z790-A GAMING WIFI D4, NCT6798D, not in the
 tables): System, chipset, CPU fan, 3.3 V, AVCC and standby agree. "CPU #2 (est.)" is CPUTIN; HWiNFO lists neither AUXTIN1
-to 4 nor TSENSOR, probably open headers. Everything else has only been simulated:
+to 4 nor TSENSOR, probably open headers. On a second board (issue 541, see above) System
+and chipset agree. Everything else has only been simulated:
 
 - `SimulatedNct6798D`: one chip down to the port accesses (`MainboardSensorDemandTest`).
 - `SimulatedSuperIoBoard`: chips by their registers behind 0x2E and 0x4E, with the bridge IT8883 and the banks of
