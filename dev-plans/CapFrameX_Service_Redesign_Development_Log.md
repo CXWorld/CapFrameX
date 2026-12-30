@@ -7232,16 +7232,40 @@ Its exports of sensors are statistics, without rows that could shift. What is of
 
 ## 2026-12-30 - Memory modules behind an SMBus the firmware left locked
 
-**Scope.** One commit of `release/1.9.4` (`61b136cb`), without the ones before it. `release/1.9.4` as a whole is merged up to `216905ad`.
+**Scope.** One commit of `release/1.9.4` (`61b136cb`), without the ones before it. The rest follows in the next entry.
 
 **A fault of 2.0, too.** The service reads the memory through the same code and the same PawnIO module. On ASUS boards with Arrow Lake the firmware leaves the Intel SMBus controller locked, every transfer times out, and the service finds no memory module.
 `I801FirmwareLock` frees the controller with one transfer of an older, signed module (`SmbusI801Unlock.bin`). How it works is in `.claude/rules/hardware/memory-modules.md`.
 
-**Modules touched.** The hardware copy through `sync-hardware-copy.py apply` (three files), and the service's project file by hand: it lists every PawnIO module, and one it leaves out is missing without an error. `EmbeddedMemoryModulesTests` checks that.
+**Modules touched.** The hardware copy through `sync-hardware-copy.py apply` (three files), and the service's project file by hand: it lists every PawnIO module, and one it leaves out is missing without an error. `EmbeddedModulesTests` checks that.
 
 **Verification.** `CapFrameX.Service.Windows.sln` builds, and all its tests pass (3,022, 45 skipped). 1.9 builds in this line; its 540 sensor tests pass, among them the ones with a simulated locked bus. `sync-hardware-copy.py check` finds no difference.
 
-**Known gap.** Not tested on an affected board. The temperature of the Intel chipset (`aceb5db2`) is not in 2.0: it needs the mainboard sensors of 1.9.4.
+**Known gap.** Not tested on an affected board.
+
+## 2026-12-30 - What 1.9.4 changed on the 29th and 30th, in 2.0
+
+**Scope.** `release/1.9.4` (`aceb5db2`) merged: 22 commits. The conflicts were the prebuilt designer, its README and the rule of the PawnIO modules. Controls and the design model were built anew from the 2.0 line of the OSD repository (`7334276`), the hardware code was brought over with `sync-hardware-copy.py apply` (48 files), and the service ships PresentMon 2.6.3. Then every change was held against 2.0.
+
+**New in 2.0: the mainboard.** Temperatures, fans and voltages of the monitoring chips and the temperature of the Intel chipset, a trial as in 1.9.4, with the switch `LhmTelemetrySource.AreMainboardSensorsEnabled`. None is logged by default.
+- *Read only when asked for.* `LhmTelemetrySource` has always read only the hardware somebody has a sensor of. New is `SensorDescriptor.OnlyWhenChosen`: a mainboard's embedded controller is reached by writing to it while the firmware uses it. The live view of the sensors page asks for every sensor and does not wake it; the overlay, a capture and whoever names it do (`SensorHub.Acquire`).
+- *Names.* "Mainboard VRM (est.)" is an estimate that new tables may confirm. Designs and captures find the sensor without that note, as in 1.9.4 (`SensorIdentity`). A tile is labelled "VRM" (`OverlaySources.LabelOf`).
+- *Volts and revolutions on a tile.* A new tile took its unit from the sensor, but no decimals, and a bar for a fan ended at 100. The model of 1.9.4 decides that now (`OsdReadingDefaults.ApplyNew`), also when a tile gets another sensor.
+
+**Corrected in 2.0, too.** *No frames, and no word about it.* The trace session a crashed Intel service leaves behind blocks PresentMon, and the list of programs stayed empty without a reason. `PresentMonFrameSource` notices that Windows drops PresentMon's events, says what it is and which command ends it, and PresentMon needs no new start afterwards. 1.9.4 has a button for it, 2.0 has not.
+
+**Taken over.** The setup brings the license of AMD's ADLX SDK (`licenses\ADLX.txt`).
+
+**Not a fault of 2.0.**
+- *Frame values gone while PresentMon delivers late.* `OverlayFrameMetrics` measures its windows and a pause by the frames' own time and has no limit by the clock.
+- *Deselected sensors back after an update.* The settings hold what the user changed, sensor by sensor; a new sensor resets nothing.
+- *0 for a sensor nobody reads.* A sensor without a value has none in the API, in the overlay and in captures.
+- *A hotkey between rows and tiles.* 2.0 has no such switch: every profile is a design, and the hotkeys go through the profiles.
+
+**Verification.** From clean copies of the commit both solutions build and all their tests pass: Windows 3,044 (45 skipped), Linux 2,746 (7 skipped), run on Windows. 1.9 builds in this line; of its 5,547 unit tests one failed once, `IqrAxis_BuildsTheFrametimeWindowOnce`, while everything ran at once. Its code is that of 1.9.4, and it passed in 11 repetitions, 6 of them under load. The cause was not found. `sync-hardware-copy.py check` finds no difference.
+On a notebook (Core Ultra X7 358H) the telemetry source found the chipset sensor and read 40 to 41 °C, each read below 1 ms after the first.
+
+**Known gaps.** No desktop board was read with 2.0. The blockade was only simulated. A value of the embedded controller shows on the sensors page only while something else has it read, and the page does not say why. A capture's sensor statistics call every chip of the mainboard by the name of the board.
 
 ## Documentation Rules For Future Steps
 
