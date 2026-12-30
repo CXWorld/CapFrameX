@@ -1,6 +1,8 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
+using System.Security.Cryptography;
 using System.Text;
 using BlackSharp.Hardware.Memory.Access;
 using BlackSharp.Hardware.Memory.Enums;
@@ -115,6 +117,90 @@ namespace CapFrameX.Test.Sensor
             Assert.IsFalse(transport.SelectFirstSpdPage(1, out _));
         }
 
+        [TestMethod]
+        public void ABusTheFirmwareLeftLockedIsFreedAndTheModulesAreFound()
+        {
+            // ASUS boards with Arrow Lake: every transfer times out from the start of the PC on.
+            var i801 = SimulatedModule.I801(0x51, 0x53);
+            i801.IsLocked = true;
+            Assert.AreEqual(0, Discover(i801).Count, "DDR4 modules found on the locked bus");
+
+            var unlock = new UnlockModule(i801);
+            var waits = new List<TimeSpan>();
+
+            Assert.AreEqual(I801FirmwareLockResult.Released, I801FirmwareLock.Release(i801, () => unlock, waits.Add));
+            Assert.AreEqual(1, unlock.Transfers);
+            Assert.IsTrue(unlock.IsClosed);
+            Assert.AreEqual(I801FirmwareLock.ProbeCount - 1, waits.Count);
+
+            AssertFindsBothModules(Discover(i801));
+            Assert.AreEqual(0, i801.SpdWrites, "nothing may write an SPD EEPROM");
+        }
+
+        [TestMethod]
+        public void AFreeBusCostsOneTransferAndNeverLoadsTheUnlockModule()
+        {
+            // No module answers at the address of the check in the first case, one does in the second.
+            foreach (SimulatedModule i801 in new[] { SimulatedModule.I801(0x51, 0x53), SimulatedModule.I801(0x50) })
+            {
+                Assert.AreEqual(I801FirmwareLockResult.NotLocked, I801FirmwareLock.Release(i801, FailUnlock, FailWait));
+                Assert.AreEqual(1, i801.Transfers.Count);
+                CollectionAssert.AreEqual(new long[] { 0x50, 1, 0, 2 }, i801.Transfers[0].Take(4).ToArray(), "a byte read of the first SPD address");
+            }
+        }
+
+        [TestMethod]
+        public void ALockTheFirmwareReleasesItselfIsLeftAlone()
+        {
+            var i801 = SimulatedModule.I801(0x51, 0x53);
+            i801.IsLocked = true;
+
+            Assert.AreEqual(I801FirmwareLockResult.NotLocked, I801FirmwareLock.Release(i801, FailUnlock, _ => i801.IsLocked = false));
+            Assert.AreEqual(2, i801.Transfers.Count);
+        }
+
+        [TestMethod]
+        public void ALockThatCannotBeReleasedIsReported()
+        {
+            var i801 = SimulatedModule.I801(0x51, 0x53);
+            i801.IsLocked = true;
+
+            Assert.AreEqual(I801FirmwareLockResult.StillLocked, I801FirmwareLock.Release(i801, () => null, _ => { }), "the module does not load");
+
+            var unlock = new UnlockModule(i801) { ReleasesLock = false };
+            Assert.AreEqual(I801FirmwareLockResult.StillLocked, I801FirmwareLock.Release(i801, () => unlock, _ => { }));
+            Assert.IsTrue(unlock.IsClosed);
+
+            unlock = new UnlockModule(i801) { Throws = true };
+            Assert.ThrowsExactly<InvalidOperationException>(() => I801FirmwareLock.Release(i801, () => unlock, _ => { }));
+            Assert.IsTrue(unlock.IsClosed, "the module is closed after a failure as well");
+        }
+
+        [TestMethod]
+        public void TheUnlockModuleIsEmbeddedAndNotTheCurrentOne()
+        {
+            byte[] current = ReadModule("SmbusI801.bin");
+            byte[] unlock = ReadModule("SmbusI801Unlock.bin");
+
+            // An update of the PawnIO modules must not replace it: newer releases no longer free the bus.
+            Assert.AreEqual("C561FD4A2669EC4E52676FDC6905F54EDF70C7308EFC93B4126AD644AC00A319", Convert.ToHexString(SHA256.HashData(unlock)));
+            CollectionAssert.AreNotEqual(current, unlock);
+        }
+
+        private static byte[] ReadModule(string fileName)
+        {
+            using Stream stream = typeof(PawnIoMemoryModuleSet).Assembly.GetManifestResourceStream($"LibreHardwareMonitor.Resources.PawnIO.{fileName}");
+            Assert.IsNotNull(stream, fileName);
+
+            using var memory = new MemoryStream();
+            stream.CopyTo(memory);
+            return memory.ToArray();
+        }
+
+        private static IPawnIoModuleDevice FailUnlock() => throw new AssertFailedException("the unlock module was loaded");
+
+        private static void FailWait(TimeSpan _) => throw new AssertFailedException("waited for a second attempt");
+
         private static void AssertFindsBothModules(IReadOnlyList<MemoryHardware> modules)
         {
             Assert.AreEqual(2, modules.Count, "DDR4 modules found");
@@ -146,6 +232,37 @@ namespace CapFrameX.Test.Sensor
         }
 
         /// <summary>
+        /// The i801 module as it was before release 0.2.10: its transfer times out on a locked bus too, and it
+        /// clears the lock afterwards.
+        /// </summary>
+        private sealed class UnlockModule(SimulatedModule bus) : IPawnIoModuleDevice
+        {
+            public bool ReleasesLock { get; init; } = true;
+
+            public bool Throws { get; init; }
+
+            public int Transfers { get; private set; }
+
+            public bool IsClosed { get; private set; }
+
+            public int ExecuteHr(string name, long[] inBuffer, uint inSize, long[] outBuffer, uint outSize, out uint returnSize)
+            {
+                if (Throws)
+                    throw new InvalidOperationException();
+
+                Transfers++;
+                int result = bus.ExecuteHr(name, inBuffer, inSize, outBuffer, outSize, out returnSize);
+
+                if (ReleasesLock)
+                    bus.IsLocked = false;
+
+                return result;
+            }
+
+            public void Close() => IsClosed = true;
+        }
+
+        /// <summary>
         /// A PawnIO SMBus module and the bus behind it. The EE1004 EEPROMs of DDR4 modules share one page:
         /// a write to SPA0 (0x36) selects page 0, to SPA1 (0x37) page 1; a receive byte from RPA (0x36) is
         /// acknowledged on page 0 only. The modules carry no thermal sensor.
@@ -155,6 +272,8 @@ namespace CapFrameX.Test.Sensor
             // HRESULT_FROM_WIN32 of what the driver's STATUS_NO_SUCH_DEVICE and STATUS_NOT_SUPPORTED become.
             private const int NoSuchDevice = unchecked((int)0x80070002);
             private const int NotSupported = unchecked((int)0x80070032);
+            // STATUS_IO_TIMEOUT.
+            private const int SemaphoreTimeout = unchecked((int)0x80070079);
 
             private readonly string _name;
             private readonly bool _supportsReceiveByte;
@@ -176,6 +295,9 @@ namespace CapFrameX.Test.Sensor
 
             /// <summary>An EE1004 may switch pages and NACK the trailing byte of the selector command.</summary>
             public bool NacksSelectorData { get; set; }
+
+            /// <summary>The firmware holds the controller: every transfer times out, whatever the address.</summary>
+            public bool IsLocked { get; set; }
 
             public int SpdWrites { get; private set; }
 
@@ -210,7 +332,7 @@ namespace CapFrameX.Test.Sensor
                         return 0;
                     case "ioctl_smbus_xfer":
                         Transfers.Add(inBuffer.Take((int)inSize).ToArray());
-                        return Transfer(inBuffer, outBuffer, ref returnSize);
+                        return IsLocked ? SemaphoreTimeout : Transfer(inBuffer, outBuffer, ref returnSize);
                     default:
                         return NotSupported;
                 }
