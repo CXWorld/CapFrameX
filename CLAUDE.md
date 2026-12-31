@@ -192,6 +192,7 @@ Files under `.claude/rules/`:
 - `hardware/mainboard-sensors.md`: Super I/O and embedded controller: read only when chosen, names, estimates, import of the tables
 - `hardware/memory-modules.md`: SPD and temperatures through BlackSharp, SPD pages, vendor names
 - `hardware/cpu-load-sensors.md`: Where "CPU Total" and the thread loads come from, false zeros in old records
+- `hardware/intel-core-clocks.md`: When the core clocks are read, one wait for all cores, why every second reading was missed
 - `hardware/intel-performance-limits.md`: MSR 0x64F as limit sensors
 - `hardware/intel-gpu-temperature.md`: Temperature of integrated Intel graphics from the PMT telemetry
 - `hardware/resizable-bar.md`: One status for the selected adapter from PCI, Direct3D and Vulkan
