@@ -35,6 +35,9 @@ export interface UpdatesDto {
 
   /** Every other version that can be installed, the newest first. */
   releases: UpdateReleaseDto[] | null;
+
+  /** Whether the update server answered the last look: nothing before the first one has ended, and unchanged while the next one runs. */
+  serverReachable: boolean | null;
 }
 
 /** Whether the service looks for updates by itself, and for which. */

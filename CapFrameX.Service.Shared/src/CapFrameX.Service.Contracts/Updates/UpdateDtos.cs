@@ -56,6 +56,10 @@ public sealed record UpdateReleaseDto(
 /// <param name="Percent">While it is downloaded: how much of it is here.</param>
 /// <param name="CheckedAt">When the list of releases was read last.</param>
 /// <param name="Releases">Every other version that can be installed, the newest first, older ones included.</param>
+/// <param name="ServerReachable">
+/// Whether the update server answered the last look: <c>null</c> before the first one has ended, and unchanged while the next one runs. A list that came and
+/// was refused is an answer; an error in the place of a list is none.
+/// </param>
 public sealed record UpdatesDto(
     string State,
     string Installed,
@@ -63,7 +67,8 @@ public sealed record UpdatesDto(
     UpdateReleaseDto? Release = null,
     int? Percent = null,
     DateTimeOffset? CheckedAt = null,
-    IReadOnlyList<UpdateReleaseDto>? Releases = null);
+    IReadOnlyList<UpdateReleaseDto>? Releases = null,
+    bool? ServerReachable = null);
 
 /// <summary>Names a release.</summary>
 /// <param name="Version">Its version, as the list has it.</param>

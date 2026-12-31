@@ -27,8 +27,10 @@ constexpr std::array<std::pair<std::string_view, std::string_view>, 10> kTypes{{
     {".json", "application/json"}, {".woff2", "font/woff2"}, {".png", "image/png"}, {".webp", "image/webp"}, {".txt", "text/plain"},
 }};
 
-// The website, its support page and the source, as CapFrameX 1.9 links them. In the way Chromium writes them, with the slash behind a host.
-constexpr std::array<std::string_view, 3> kLinks{"https://www.capframex.com/", "https://www.capframex.com/support", "https://github.com/CXWorld/CapFrameX"};
+// The website, its support page and the source, as CapFrameX 1.9 links them, and the two download pages the updates page names (updates-page.ts). In the way
+// Chromium writes them, with the slash behind a host.
+constexpr std::array<std::string_view, 5> kLinks{"https://www.capframex.com/", "https://www.capframex.com/support", "https://github.com/CXWorld/CapFrameX",
+                                                 "https://www.capframex.com/download", "https://github.com/CXWorld/CapFrameX/releases/latest"};
 
 }  // namespace
 

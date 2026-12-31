@@ -29,7 +29,8 @@ export interface StubUpdates {
  */
 export async function answerUpdates(page: Page, start: object = {}, refusal?: string): Promise<StubUpdates> {
   let now: Record<string, unknown> = {
-    state: 'available', installed: '2.0.1.0', detail: null, release: NEWER, percent: null, checkedAt: '2026-12-26T09:30:00+00:00', releases: [BETA, NEWER, OLDER], ...start,
+    state: 'available', installed: '2.0.1.0', detail: null, release: NEWER, percent: null, checkedAt: '2026-12-26T09:30:00+00:00', releases: [BETA, NEWER, OLDER],
+    serverReachable: true, ...start,
   };
   const asked: string[] = [];
 

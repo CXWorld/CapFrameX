@@ -49,6 +49,9 @@ public sealed class UpdateServer : HttpMessageHandler, IUpdateInstaller, IBridge
     /// <summary>What answers instead of the list.</summary>
     public Func<HttpResponseMessage>? List { get; set; }
 
+    /// <summary>Takes the request for the list and never says anything, as a network does that drops it.</summary>
+    public bool Silent { get; set; }
+
     /// <summary>What answers instead of the setup.</summary>
     public Func<HttpResponseMessage>? Package { get; set; }
 
@@ -94,7 +97,7 @@ public sealed class UpdateServer : HttpMessageHandler, IUpdateInstaller, IBridge
 
     public Task SetAsync(UpdateSettingsPatch patch) => Settings.ApplyAsync(new AppSettingsPatch(Updates: patch));
 
-    protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+    protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
         lock (Asked)
         {
@@ -102,6 +105,12 @@ public sealed class UpdateServer : HttpMessageHandler, IUpdateInstaller, IBridge
         }
 
         cancellationToken.ThrowIfCancellationRequested();
+
+        if (Silent)
+        {
+            await Task.Delay(Timeout.Infinite, cancellationToken);
+        }
+
         var answer = request.RequestUri == AppUpdates.Address
             ? List?.Invoke() ?? Json(new JsonObject
             {
@@ -110,7 +119,7 @@ public sealed class UpdateServer : HttpMessageHandler, IUpdateInstaller, IBridge
             : Package?.Invoke() ?? new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(Setup) };
         answer.RequestMessage ??= request;
 
-        return Task.FromResult(answer);
+        return answer;
     }
 
     public static HttpResponseMessage Json(string text) => new(HttpStatusCode.OK) { Content = new StringContent(text, Encoding.UTF8, "application/json") };

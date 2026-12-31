@@ -7379,6 +7379,23 @@ The readings were counted through the driver calls of the service, since what it
 
 **Known gaps.** The comparison was made with 1.9.4; 2.0 has not run on this board. The capture and overlay window tests were left out, as a service was running on the PC.
 
+## 2026-12-31 - Updates: whether the update server can be reached, and other download pages
+
+**Scope.** Strato filters whole networks abroad and does not lift that for the update server (issue 547). The owner stays there because of the cost and has the program name other download pages instead. The same as in 1.9.4 (`83fa6adc`), with its wording.
+
+**Built.** `UpdatesDto.ServerReachable`, set by `AppUpdates` with every look that ends. The page Updates shows it beside the status, and while the server did not answer, one sentence and the links to the downloads on GitHub and capframex.com. The desktop program opens them: its list of links (`host/app/rules.cpp`) has five addresses now.
+
+**Decisions.**
+- *What counts as an answer.* A list that came, also one that is refused. No answer are a timeout, a refused connection, a list that breaks off and an HTTP error or redirect in its place, where the status says "could not be reached" as before.
+- *While the server is asked again* the last answer stays in the DTO. The page leaves the state out until the next one is there, since the status says "Looking for updates…", and keeps the links.
+- *Opening the page* asks the server unless its last look had an answer, also with "Look by itself" off. It does not while a look, a download or an installation is going on. When the service looks by itself has not changed.
+- *A look that is broken off* by whoever asked says nothing about the server.
+- The patience for the list runs on the service's clock now, as that for the download did, so a test does not wait 15 s for it.
+
+**Verification.** Service: shared 1,156 passed (7 skipped), API 330, application 283, analysis 236, data 81, records 81, platform 368 (18 skipped), telemetry 104, power measurement 8, setup actions 48, Linux 610. UI: lint, 459 unit tests, 453 browser tests (7 skipped, which need a service on port 4200) and those of the kit page. The host's tests of its rules. A browser test compares the links of the page with the host's list, since a link that is not on it does nothing and says nothing. The page was looked at in light and dark, 1280 and 360 wide.
+
+**Known gaps.** The links were not clicked in the desktop program itself: there is no CEF package in the checkout this was built in. Nobody has seen the page from a network that is filtered. The link to GitHub leads to its latest release, 1.9.3 today, and GitHub leaves pre-releases out there: as long as 2.0 is one, or has no release, whoever follows it is offered 1.9. The capture, input and overlay window tests were left out, as a service was running on the PC.
+
 ## Documentation Rules For Future Steps
 
 For every meaningful backend/frontend migration step, update this log with:

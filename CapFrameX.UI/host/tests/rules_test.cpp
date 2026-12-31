@@ -21,10 +21,13 @@ int main() {
     // Before there is a service nobody may be asked.
     CHECK(!MayLoad("http://127.0.0.1:0/", 0) && !MayLoad("http://127.0.0.1:17337/", 0));
 
-    for (const char* good : {"https://www.capframex.com/", "https://www.capframex.com/support", "https://github.com/CXWorld/CapFrameX"}) CHECK_FOR(good, ExternalLink(good) == good);
+    for (const char* good : {"https://www.capframex.com/", "https://www.capframex.com/support", "https://github.com/CXWorld/CapFrameX", "https://www.capframex.com/download",
+                             "https://github.com/CXWorld/CapFrameX/releases/latest"})
+        CHECK_FOR(good, ExternalLink(good) == good);
     // Nothing the page has put together, not even around an address of the list.
     for (const char* bad : {"https://www.capframex.com/?x=token", "https://www.capframex.com/#token", "https://www.capframex.com/token", "https://www.capframex.com/support/token", "https://www.capframex.com/support?token",
                             "https://token.capframex.com/", "https://www.capframex.com.evil/", "https://www.capframex.com:444/", "https://token@www.capframex.com/", "https://github.com/CXWorld/CapFrameX/issues/new?body=token",
+                            "https://www.capframex.com/download/token", "https://www.capframex.com/download?token", "https://github.com/CXWorld/CapFrameX/releases/latest?token", "https://github.com/CXWorld/CapFrameX/releases/token",
                             "https://github.com/", "https://example.com/", "http://www.capframex.com/", "https://www.capframex.com", "HTTPS://WWW.CAPFRAMEX.COM/", " https://www.capframex.com/", "https://www.capframex.com/ ",
                             "https://", "https://www.capframex.co", "file:///C:/Windows/System32/calc.exe", "ms-settings:", "mailto:a@b", "javascript:1", "C:\\x.exe", ""})
         CHECK_FOR(bad, !ExternalLink(bad));

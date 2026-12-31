@@ -10,7 +10,7 @@ import { Updates } from './updates';
 
 const RELEASE: UpdateReleaseDto = { version: '2.1.0.0', beta: false, releasedAt: null, summary: null, highlights: [], size: 1, older: false };
 const now = (state: UpdateState, release: UpdateReleaseDto | null = RELEASE, percent: number | null = null): UpdatesDto => ({
-  state, installed: '2.0.0.0', detail: null, release, percent, checkedAt: null, releases: [],
+  state, installed: '2.0.0.0', detail: null, release, percent, checkedAt: null, releases: [], serverReachable: true,
 });
 
 describe('Updates', () => {

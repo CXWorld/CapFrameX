@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, inject, signal, untracked } from '@angular/core';
 
 import { Updates } from '../../core/updates/updates';
 import { UpdateReleaseDto } from '../../data-access/updates';
@@ -12,10 +12,23 @@ import { SettingsPageHeader } from './settings-page-header';
 import { SettingsStore } from './settings-store';
 
 /**
+ * Where CapFrameX is offered beside the update server, for whoever cannot reach that.
+ *
+ * Its host filters whole networks abroad, so neither may move there. The desktop program opens no address that is not on its own list
+ * (`host/app/rules.cpp`): a new one needs a line there.
+ */
+const DOWNLOAD_PAGES = [
+  { name: 'GitHub', address: 'https://github.com/CXWorld/CapFrameX/releases/latest' },
+  { name: 'capframex.com/download', address: 'https://www.capframex.com/download' },
+] as const;
+
+/**
  * Updates: whether there is a newer CapFrameX, what is new in it, and the two steps to it.
  *
  * Downloading and installing are two buttons on purpose: the second one closes the window and ends capture and overlay, and who has a game open
  * decides that later. Where CapFrameX does not update itself the page says who does, and nothing else.
+ *
+ * Whether the update server can be reached stands beside the status, and while it cannot, where else there is a CapFrameX.
  */
 @Component({
   selector: 'cx-updates-page',
@@ -29,7 +42,25 @@ import { SettingsStore } from './settings-store';
       <div class="cards">
         <cx-card [heading]="'CapFrameX ' + now.installed">
           <div class="body">
-            <p class="status" role="status">{{ status() }}</p>
+            <div class="status" role="status">
+              <p>{{ status() }}</p>
+              @if (server() !== null) {
+                <p class="server" [class.reachable]="server()">
+                  <span class="dot" aria-hidden="true"></span>
+                  {{ server() ? 'Update server reachable' : 'Update server not reachable' }}
+                </p>
+              }
+            </div>
+            @if (now.serverReachable === false) {
+              <div>
+                <p>Not every network can reach the update server. You can also download the latest version here:</p>
+                <p class="pages">
+                  @for (page of downloadPages; track page.address) {
+                    <a class="cx-link" target="_blank" rel="noopener noreferrer" [href]="page.address" [title]="page.address">{{ page.name }}</a>
+                  }
+                </p>
+              </div>
+            }
             @if (works()) {
               <button type="button" class="cx-button" [disabled]="busy()" (click)="updates.check()">
                 <cx-icon name="refresh" [size]="15" />
@@ -182,6 +213,41 @@ import { SettingsStore } from './settings-store';
       color: var(--cx-text-muted);
     }
 
+    .status {
+      align-self: stretch;
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: var(--cx-space-5);
+      text-wrap: balance;
+    }
+
+    .server {
+      flex: none;
+      display: flex;
+      align-items: center;
+      gap: var(--cx-space-3);
+    }
+
+    .dot {
+      flex: none;
+      width: 7px;
+      height: 7px;
+      border-radius: var(--cx-radius-pill);
+      background: var(--cx-alert);
+    }
+
+    .server.reachable .dot {
+      background: var(--cx-good);
+    }
+
+    .pages {
+      display: flex;
+      flex-wrap: wrap;
+      gap: var(--cx-space-2) var(--cx-space-5);
+      margin-top: var(--cx-space-2);
+    }
+
     .facts {
       display: flex;
       flex-wrap: wrap;
@@ -228,12 +294,20 @@ import { SettingsStore } from './settings-store';
 export class UpdatesPage {
   protected readonly updates = inject(Updates);
   protected readonly store = inject(SettingsStore);
+  protected readonly downloadPages = DOWNLOAD_PAGES;
 
   /** Whether CapFrameX updates itself here. */
   protected readonly works = computed(() => (this.updates.current()?.state ?? 'unavailable') !== 'unavailable');
 
   /** Whether something is going on that nothing else may come in between. */
   protected readonly busy = computed(() => ['checking', 'downloading', 'installing'].includes(this.updates.current()?.state ?? ''));
+
+  /** Whether the update server answered the last look; nothing before the first one, and while it is asked again. */
+  protected readonly server = computed(() => {
+    const now = this.updates.current();
+
+    return now?.state === 'checking' ? null : (now?.serverReachable ?? null);
+  });
 
   /** Every version that can be had but the one the page is about. */
   protected readonly others = computed(() => (this.updates.current()?.releases ?? []).filter(({ version }) => version !== this.updates.current()?.release?.version));
@@ -262,6 +336,21 @@ export class UpdatesPage {
     }
   });
 
+  constructor() {
+    // Once each time the page is opened, as soon as the service has said how it is: whoever opens it wants to know whether the server is there now.
+    const opened = effect(() => {
+      const now = this.updates.current();
+
+      if (now) {
+        opened.destroy();
+
+        if (now.serverReachable !== true) {
+          untracked(() => this.lookAgain());
+        }
+      }
+    });
+  }
+
   protected facts({ releasedAt, size }: UpdateReleaseDto): string {
     return [releasedAt ? `Released ${dateOf(releasedAt)}` : null, `${Math.max(1, Math.round(size / 1e6))} MB`].filter((part) => part !== null).join(' · ');
   }
@@ -273,10 +362,7 @@ export class UpdatesPage {
   /** What is offered depends on it, so it is looked again. */
   protected async offerBetas(betas: boolean): Promise<void> {
     await this.store.save({ updates: { betas } });
-
-    if (!this.busy()) {
-      await this.updates.check();
-    }
+    await this.lookAgain();
   }
 
   protected async reset(): Promise<void> {
@@ -284,6 +370,12 @@ export class UpdatesPage {
 
     if (updates) {
       await this.store.save({ updates });
+    }
+  }
+
+  private async lookAgain(): Promise<void> {
+    if (this.works() && !this.busy()) {
+      await this.updates.check();
     }
   }
 }

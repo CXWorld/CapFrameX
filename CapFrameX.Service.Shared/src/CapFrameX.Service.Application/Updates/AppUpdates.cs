@@ -24,6 +24,11 @@ public sealed class UpdateRefusedException(string message) : Exception(message);
 /// announced as (<see cref="IUpdateInstaller"/>). The arguments the list names for 1.x' packages are not used: how a setup is run is this service's to say.
 /// </para>
 /// <para>Nothing about the user or the PC is sent, and nothing at all before somebody or <see cref="UpdateWatch"/> looks for the first time.</para>
+/// <para>
+/// Not every network reaches the server: its host filters whole ones abroad and does not lift that. So it is told whether the last look had an answer
+/// (<see cref="UpdatesDto.ServerReachable"/>), and the page names other places to download from while it had none. Nothing is sent to find that out but the
+/// request for the list.
+/// </para>
 /// </remarks>
 public sealed class AppUpdates : IDisposable
 {
@@ -51,6 +56,7 @@ public sealed class AppUpdates : IDisposable
     private string? _detail;
     private int? _percent;
     private DateTimeOffset? _checkedAt;
+    private bool? _reachable;
     private CancellationTokenSource? _download;
 
     /// <summary>Creates it. Nothing is asked of anybody yet.</summary>
@@ -100,7 +106,8 @@ public sealed class AppUpdates : IDisposable
                         _release?.Describe(_installed),
                         _percent,
                         _checkedAt,
-                        [.. _releases.Where(release => release.Version != _installed).Select(release => release.Describe(_installed))]);
+                        [.. _releases.Where(release => release.Version != _installed).Select(release => release.Describe(_installed))],
+                        _reachable);
             }
         }
     }
@@ -142,6 +149,7 @@ public sealed class AppUpdates : IDisposable
             {
                 _releases = releases;
                 _checkedAt = _time.GetUtcNow();
+                _reachable = true;
             }
 
             // An older version that waits is one somebody chose; it is not taken from them because a day has passed.
@@ -156,6 +164,12 @@ public sealed class AppUpdates : IDisposable
         catch (Exception exception) when (IsOfTheServer(exception))
         {
             _logger.LogWarning(exception, "The list of releases could not be read from '{Address}'.", Address);
+
+            lock (_gate)
+            {
+                // What came and was refused came from the server all the same.
+                _reachable = exception is InvalidDataException;
+            }
 
             // What is here already can be installed all the same.
             return here is null
@@ -391,8 +405,8 @@ public sealed class AppUpdates : IDisposable
 
     private async Task<IReadOnlyList<UpdateRelease>> ReadListAsync(CancellationToken cancellationToken)
     {
-        using var patience = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        patience.CancelAfter(ListPatience);
+        using var over = new CancellationTokenSource(ListPatience, _time);
+        using var patience = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, over.Token);
 
         try
         {

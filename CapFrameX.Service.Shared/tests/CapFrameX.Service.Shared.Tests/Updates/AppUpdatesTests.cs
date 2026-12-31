@@ -135,6 +135,9 @@ public sealed class AppUpdatesTests
         var now = await server.Updates.CheckAsync();
 
         Assert.Equal((UpdateStates.Failed, "The update server sent a list this version cannot read."), (now.State, now.Detail));
+
+        // It was there all the same.
+        Assert.True(now.ServerReachable);
     }
 
     [Theory]
@@ -152,6 +155,87 @@ public sealed class AppUpdatesTests
 
         Assert.Equal((UpdateStates.Failed, "The update server could not be reached."), (now.State, now.Detail));
         Assert.Single(server.Asked);
+    }
+
+    [Fact]
+    public async Task Whether_the_server_answers_is_told_from_the_first_look_on()
+    {
+        using var server = new UpdateServer();
+        server.Release("2.1.0.0");
+        Assert.Null(server.Updates.Current.ServerReachable);
+
+        Assert.True((await server.Updates.CheckAsync()).ServerReachable);
+
+        // Nobody claims anything before the first answer, and nothing else was asked for to learn it.
+        Assert.Equal([(UpdateStates.Checking, null), (UpdateStates.Available, true)], server.Told.Select(told => (told.State, told.ServerReachable)));
+        Assert.Equal([AppUpdates.Address], server.Asked);
+    }
+
+    [Fact]
+    public async Task A_server_that_says_nothing_is_not_reachable_once_patience_ends()
+    {
+        using var server = new UpdateServer { Silent = true };
+        var look = server.Updates.CheckAsync();
+
+        server.Time.Advance(TimeSpan.FromSeconds(14));
+        await Task.Delay(100);
+        Assert.False(look.IsCompleted);
+        Assert.Null(server.Updates.Current.ServerReachable);
+
+        server.Time.Advance(TimeSpan.FromSeconds(1));
+        var now = await look.WaitAsync(TimeSpan.FromSeconds(10));
+
+        Assert.Equal((UpdateStates.Failed, "The update server could not be reached.", false), (now.State, now.Detail, now.ServerReachable));
+    }
+
+    public static TheoryData<string, Func<HttpResponseMessage>> NoAnswers => new()
+    {
+        { "a refused connection", () => throw new HttpRequestException(HttpRequestError.ConnectionError, "No connection could be made.") },
+        { "a name nobody knows", () => throw new HttpRequestException(HttpRequestError.NameResolutionError, "No such host is known.") },
+        { "a list that breaks off", () => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StreamContent(new Broken()) } },
+        { "an error instead of a list", () => new HttpResponseMessage(HttpStatusCode.BadGateway) },
+    };
+
+    [Theory]
+    [MemberData(nameof(NoAnswers))]
+    public async Task A_server_without_a_list_is_not_reachable(string what, Func<HttpResponseMessage> list)
+    {
+        using var server = new UpdateServer { List = list };
+
+        var now = await server.Updates.CheckAsync();
+
+        Assert.True(now.ServerReachable is false, what);
+        Assert.Equal((UpdateStates.Failed, "The update server could not be reached."), (now.State, now.Detail));
+    }
+
+    [Fact]
+    public async Task What_the_last_look_found_counts_until_the_next_one_has_ended()
+    {
+        using var server = new UpdateServer { List = () => throw new HttpRequestException("No connection could be made.") };
+        server.Release("2.1.0.0");
+        Assert.False((await server.Updates.CheckAsync()).ServerReachable);
+
+        // Asked again, it is still the one that did not answer, also when somebody loses patience before it does.
+        server.Silent = true;
+        using (var end = new CancellationTokenSource())
+        {
+            var look = server.Updates.CheckAsync(end.Token);
+            Assert.Equal((UpdateStates.Checking, false), State(server.Updates.Current));
+            await end.CancelAsync();
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => look);
+            Assert.Equal((UpdateStates.Unknown, false), State(server.Updates.Current));
+        }
+
+        (server.Silent, server.List) = (false, null);
+        Assert.Equal((UpdateStates.Available, true), State(await server.Updates.CheckAsync()));
+
+        // The other way round as well, and with a package that is here already.
+        await server.Updates.Download("2.1.0.0").Done;
+        server.List = () => throw new HttpRequestException("No connection could be made.");
+        Assert.Equal((UpdateStates.Ready, false), State(await server.Updates.CheckAsync()));
+        Assert.Equal((UpdateStates.Checking, true), State(server.Told[^2]));
+
+        static (string, bool?) State(UpdatesDto now) => (now.State, now.ServerReachable);
     }
 
     [Fact]
@@ -342,6 +426,7 @@ public sealed class AppUpdatesTests
         server.Release("2.1.0.0");
 
         Assert.Equal((UpdateStates.Unavailable, "The package manager does."), (server.Updates.Current.State, server.Updates.Current.Detail));
+        Assert.Null(server.Updates.Current.ServerReachable);
         await Assert.ThrowsAsync<UpdateRefusedException>(() => server.Updates.CheckAsync());
         Assert.Throws<UpdateRefusedException>(() => server.Updates.Download("2.1.0.0"));
         Assert.Throws<UpdateRefusedException>(() => server.Updates.Install("2.1.0.0"));
@@ -427,6 +512,12 @@ public sealed class AppUpdatesTests
     private sealed class Unmeasured(byte[] content) : MemoryStream(content)
     {
         public override bool CanSeek => false;
+    }
+
+    /// <summary>A stream whose connection is gone.</summary>
+    private sealed class Broken : MemoryStream
+    {
+        public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default) => throw new IOException("The connection was closed.");
     }
 
     /// <summary>A stream that stops in the middle until somebody loses patience.</summary>

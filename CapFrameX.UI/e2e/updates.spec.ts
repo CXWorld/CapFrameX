@@ -1,3 +1,6 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
 import { Page, TestInfo, expect, test } from '@playwright/test';
 
 import { expectNoViolations } from './axe';
@@ -7,6 +10,14 @@ import { stubService } from './stub-service';
 import { BETA, NEWER, OLDER, StubUpdates, answerUpdates } from './updates-stub';
 
 /** Updates of CapFrameX by itself: the hint in the status bar and the page in the settings. */
+
+/** As the service says it when the server did not answer. */
+const NO_ANSWER = { state: 'failed', detail: 'The update server could not be reached.', release: null, releases: [], checkedAt: null, serverReachable: false };
+
+const DOWNLOAD_PAGES = [
+  ['GitHub', 'https://github.com/CXWorld/CapFrameX/releases/latest'],
+  ['capframex.com/download', 'https://www.capframex.com/download'],
+];
 
 async function picture(page: Page, testInfo: TestInfo, name: string): Promise<void> {
   const path = testInfo.outputPath(`${name}.png`);
@@ -121,6 +132,84 @@ test.describe('updates', () => {
     await expect(page.locator('cx-updates-page').getByRole('switch')).toHaveCount(0);
   });
 
+  test('opening the page asks the server while nobody has, and says whether it answered', async ({ page }) => {
+    const updates = await open(page, { state: 'unknown', release: null, releases: [], checkedAt: null, serverReachable: null });
+    const body = page.locator('cx-updates-page');
+
+    await expect.poll(() => updates.asked).toEqual(['POST /check']);
+    await expect(body).not.toContainText('Update server');
+    await updates.say({ state: 'checking' });
+    await expect(body).toContainText('Looking for updates…');
+    await expect(body).not.toContainText('Update server');
+
+    await updates.say({ state: 'current', checkedAt: '2026-12-26T09:30:00+00:00', serverReachable: true });
+    await expect(body.getByRole('status').first()).toContainText('Update server reachable');
+    await expect(body.getByRole('link')).toHaveCount(0);
+
+    // It has answered, so whoever comes back asks nobody.
+    await page.getByRole('link', { name: 'About' }).click();
+    await expect(page.locator('cx-about-page')).toBeVisible();
+    await page.getByRole('link', { name: 'Updates' }).click();
+    await expect(body).toContainText('Update server reachable');
+    expect(updates.asked).toEqual(['POST /check']);
+  });
+
+  test('a server that cannot be reached is named, and other pages to download from until it answers', async ({ page }, testInfo) => {
+    const updates = await open(page, NO_ANSWER);
+    const body = page.locator('cx-updates-page');
+    const links = body.getByRole('link');
+
+    await expect(body.getByRole('status').first()).toContainText('Update server not reachable');
+    await expect(body).toContainText('Not every network can reach the update server. You can also download the latest version here:');
+    await expect(links).toHaveText(DOWNLOAD_PAGES.map(([name]) => name));
+    await expect.poll(() => updates.asked).toEqual(['POST /check']);
+    await picture(page, testInfo, 'updates-not-reachable');
+
+    // Asked again: what it is now nobody knows, and the links stay.
+    await updates.say({ state: 'checking', detail: null });
+    await expect(body.getByRole('status').first()).toHaveText('Looking for updates…');
+    await expect(links).toHaveCount(2);
+
+    // Once for each time the page is opened, and again by the button.
+    await updates.say(NO_ANSWER);
+    await page.getByRole('link', { name: 'About' }).click();
+    await expect(page.locator('cx-about-page')).toBeVisible();
+    await page.getByRole('link', { name: 'Updates' }).click();
+    await expect.poll(() => updates.asked).toEqual(['POST /check', 'POST /check']);
+    await page.getByRole('button', { name: 'Check for updates' }).click();
+    await expect.poll(() => updates.asked).toHaveLength(3);
+
+    await updates.say({ state: 'current', detail: null, serverReachable: true });
+    await expect(body.getByRole('status').first()).toContainText('Update server reachable');
+    await expect(links).toHaveCount(0);
+  });
+
+  test('a download that runs is not asked into, whatever the server said last', async ({ page }) => {
+    const updates = await open(page, { state: 'downloading', percent: 42, serverReachable: false });
+
+    await expect(page.locator('cx-updates-page').getByRole('link')).toHaveCount(2);
+    await expect(page.locator('cx-card.release').getByRole('progressbar')).toBeVisible();
+    expect(updates.asked).toEqual([]);
+  });
+
+  test('the other download pages open beside the window, and the desktop program lets them', async ({ page, context }) => {
+    await context.route(/^https:/, (route) => route.fulfill({ contentType: 'text/html', body: 'A page of the web.' }));
+    await open(page, NO_ANSWER);
+
+    // The program opens the addresses of its own list and no other, and says nothing on the page where it refuses one.
+    const allowed = /kLinks\{([^}]*)\}/.exec(readFileSync(join(__dirname, '../host/app/rules.cpp'), 'utf8'))?.[1];
+
+    for (const [name, address] of DOWNLOAD_PAGES) {
+      const opened = page.waitForEvent('popup');
+
+      await page.locator('cx-updates-page').getByRole('link', { name }).click();
+      expect((await opened).url()).toBe(address);
+      expect(allowed).toContain(`"${address}"`);
+    }
+
+    await expect(page).toHaveURL(/\/settings\/updates$/);
+  });
+
   for (const look of LOOKS) {
     test(`${nameOf(look)}: every state fits a narrow window and can be read`, async ({ page }, testInfo) => {
       await stubService(page, stubOptionsOf(look));
@@ -141,6 +230,12 @@ test.describe('updates', () => {
       await updates.say({ state: 'ready', detail: 'The setup was cancelled. Nothing was changed.' });
       await picture(page, testInfo, `updates-${look.desktop}-${look.theme}`);
       await expectNoViolations(page, testInfo, `updates-${look.desktop}-${look.theme}`);
+
+      await updates.say(NO_ANSWER);
+      await expect(page.locator('cx-updates-page').getByRole('link')).toHaveCount(2);
+      await expectNoSidewaysScroll(page);
+      await picture(page, testInfo, `updates-not-reachable-${look.desktop}-${look.theme}`);
+      await expectNoViolations(page, testInfo, `updates-not-reachable-${look.desktop}-${look.theme}`);
     });
   }
 });
