@@ -1076,66 +1076,17 @@ internal sealed class IntelCpu : GenericCpu
         bool shouldPollImcSensors = ShouldEvaluateImcSensors();
         bool shouldPollFabricClocks = ShouldEvaluateFabricClocks();
 
+        // Asked once per update and kept: GetSensorEvaluate permits the first read of a sensor only once.
+        bool shouldPollEffectiveClocks = _hasAperfMperf && ShouldEvaluateEffectiveClocks();
+
         if (HasTimeStampCounter && _timeStampCounterMultiplier > 0)
         {
-            double newBusClock = 0;
-            for (int i = 0; i < _coreClocks.Length; i++)
-            {
-                System.Threading.Thread.Sleep(1);
-                if (_msrModule.ReadMsr(IA32_PERF_STATUS, out eax, out _, _cpuId[i][0].Affinity))
-                {
-                    newBusClock = TimeStampCounterFrequency / _timeStampCounterMultiplier;
-                    switch (_microArchitecture)
-                    {
-                        case MicroArchitecture.Nehalem:
-                            _coreClocks[i].Value = (float)((eax & 0xff) * newBusClock);
-                            break;
-                        case MicroArchitecture.Airmont:
-                        case MicroArchitecture.AlderLake:
-                        case MicroArchitecture.ArrowLake:
-                        case MicroArchitecture.BartlettLake:
-                        case MicroArchitecture.Broadwell:
-                        case MicroArchitecture.CannonLake:
-                        case MicroArchitecture.CometLake:
-                        case MicroArchitecture.EmeraldRapids:
-                        case MicroArchitecture.Goldmont:
-                        case MicroArchitecture.GoldmontPlus:
-                        case MicroArchitecture.Haswell:
-                        case MicroArchitecture.IceLake:
-                        case MicroArchitecture.IvyBridge:
-                        case MicroArchitecture.JasperLake:
-                        case MicroArchitecture.KabyLake:
-                        case MicroArchitecture.LunarLake:
-                        case MicroArchitecture.PantherLake:
-                        case MicroArchitecture.NovaLake:
-                        case MicroArchitecture.WildcatLake:
-                        case MicroArchitecture.MeteorLake:
-                        case MicroArchitecture.RaptorLake:
-                        case MicroArchitecture.RocketLake:
-                        case MicroArchitecture.SandyBridge:
-                        case MicroArchitecture.Silvermont:
-                        case MicroArchitecture.Skylake:
-                        case MicroArchitecture.TigerLake:
-                        case MicroArchitecture.SapphireRapids:
-                        case MicroArchitecture.ElkhartLake:
-                        case MicroArchitecture.Tremont:
-                            _coreClocks[i].Value = (float)(((eax >> 8) & 0xff) * newBusClock);
-                            break;
-                        default:
-                            _coreClocks[i].Value = (float)((((eax >> 8) & 0x1f) + (0.5 * ((eax >> 14) & 1))) * newBusClock);
-                            break;
-                    }
-                }
-                else
-                {
-                    // if IA32_PERF_STATUS is not available, assume TSC frequency
-                    _coreClocks[i].Value = (float)TimeStampCounterFrequency;
-                }
-            }
+            double newBusClock = TimeStampCounterFrequency / _timeStampCounterMultiplier;
 
-            _maxClock.Value = _coreClocks.Max(clk => clk.Value);
-            foreach (CoreTypeClockSensor aggregate in _coreTypeMaxClocks)
-                aggregate.Update();
+            // The effective clocks are limited to the clock of their core. Do not short-circuit,
+            // the core clocks have to be registered in the same update.
+            if (ShouldEvaluateCoreClocks() | shouldPollEffectiveClocks)
+                UpdateCoreClocks(newBusClock);
 
             if (newBusClock > 0)
             {
@@ -1261,7 +1212,6 @@ internal sealed class IntelCpu : GenericCpu
 
         if (_hasAperfMperf)
         {
-            bool shouldPollEffectiveClocks = ShouldEvaluateEffectiveClocks();
             if (shouldPollEffectiveClocks)
             {
                 if (_effectiveClockPollingActive)
@@ -1363,6 +1313,70 @@ internal sealed class IntelCpu : GenericCpu
         }
     }
 
+    private void UpdateCoreClocks(double busClock)
+    {
+        // One wait for all cores, so that the clocks are not those the reads above woke the cores
+        // to. It used to be one per core: Windows makes up to 15.6 ms of a millisecond, which is
+        // 250 ms with 16 cores, the whole polling interval.
+        System.Threading.Thread.Sleep(1);
+
+        for (int i = 0; i < _coreClocks.Length; i++)
+        {
+            if (_msrModule.ReadMsr(IA32_PERF_STATUS, out uint eax, out _, _cpuId[i][0].Affinity))
+            {
+                switch (_microArchitecture)
+                {
+                    case MicroArchitecture.Nehalem:
+                        _coreClocks[i].Value = (float)((eax & 0xff) * busClock);
+                        break;
+                    case MicroArchitecture.Airmont:
+                    case MicroArchitecture.AlderLake:
+                    case MicroArchitecture.ArrowLake:
+                    case MicroArchitecture.BartlettLake:
+                    case MicroArchitecture.Broadwell:
+                    case MicroArchitecture.CannonLake:
+                    case MicroArchitecture.CometLake:
+                    case MicroArchitecture.EmeraldRapids:
+                    case MicroArchitecture.Goldmont:
+                    case MicroArchitecture.GoldmontPlus:
+                    case MicroArchitecture.Haswell:
+                    case MicroArchitecture.IceLake:
+                    case MicroArchitecture.IvyBridge:
+                    case MicroArchitecture.JasperLake:
+                    case MicroArchitecture.KabyLake:
+                    case MicroArchitecture.LunarLake:
+                    case MicroArchitecture.PantherLake:
+                    case MicroArchitecture.NovaLake:
+                    case MicroArchitecture.WildcatLake:
+                    case MicroArchitecture.MeteorLake:
+                    case MicroArchitecture.RaptorLake:
+                    case MicroArchitecture.RocketLake:
+                    case MicroArchitecture.SandyBridge:
+                    case MicroArchitecture.Silvermont:
+                    case MicroArchitecture.Skylake:
+                    case MicroArchitecture.TigerLake:
+                    case MicroArchitecture.SapphireRapids:
+                    case MicroArchitecture.ElkhartLake:
+                    case MicroArchitecture.Tremont:
+                        _coreClocks[i].Value = (float)(((eax >> 8) & 0xff) * busClock);
+                        break;
+                    default:
+                        _coreClocks[i].Value = (float)((((eax >> 8) & 0x1f) + (0.5 * ((eax >> 14) & 1))) * busClock);
+                        break;
+                }
+            }
+            else
+            {
+                // if IA32_PERF_STATUS is not available, assume TSC frequency
+                _coreClocks[i].Value = (float)TimeStampCounterFrequency;
+            }
+        }
+
+        _maxClock.Value = _coreClocks.Max(clk => clk.Value);
+        foreach (CoreTypeClockSensor aggregate in _coreTypeMaxClocks)
+            aggregate.Update();
+    }
+
     private void UpdatePerfLimitReasons()
     {
         if (!SensorPolling.ShouldEvaluateAny(_sensorConfig, _perfLimitReasonSensors))
@@ -1386,6 +1400,14 @@ internal sealed class IntelCpu : GenericCpu
         evaluate |= SensorPolling.ShouldEvaluate(_sensorConfig, _coreAvg);
         evaluate |= SensorPolling.ShouldEvaluateAny(_sensorConfig, _coreTemperatures);
         evaluate |= SensorPolling.ShouldEvaluateAny(_sensorConfig, _distToTjMaxTemperatures);
+        return evaluate;
+    }
+
+    private bool ShouldEvaluateCoreClocks()
+    {
+        bool evaluate = SensorPolling.ShouldEvaluateAny(_sensorConfig, _coreClocks);
+        evaluate |= SensorPolling.ShouldEvaluate(_sensorConfig, _maxClock);
+        evaluate |= SensorPolling.ShouldEvaluateAny(_sensorConfig, _coreTypeMaxClocks.Select(aggregate => aggregate.Sensor));
         return evaluate;
     }
 

@@ -7303,7 +7303,7 @@ On a notebook (Core Ultra X7 358H) the telemetry source found the chipset sensor
 **Found.** A minute of what the service sent was recorded on the owner's PC (Core Ultra X7 358H, 162 sensors).
 
 - The view changed with every read, and showed the one reading that happened to be the last: the processor's power went 2.2, 2.0, 9.9, 3.6 W within two seconds.
-- The interval was 250 ms, but the snapshots came 500 ms apart and now and then 260. Reading the processor takes longer than the interval, so ticks are left out. `IntelCpu.Update` sleeps a millisecond before each core's clock, which without a finer system timer is 15 of them, and with 16 cores 250 ms, whether a clock is wanted or not. The Arc GPU's reading does not fit into the interval either; why was not looked into.
+- The interval was 250 ms, but the snapshots came 500 ms apart and now and then 260. Reading the processor takes longer than the interval, so ticks are left out. `IntelCpu.Update` sleeps a millisecond before each core's clock, which without a finer system timer is 15 of them, and with 16 cores 250 ms, whether a clock is wanted or not.
 - The value axes followed the highest and lowest reading of the window. The sparklines did so as well, so one degree filled the tile's height, and a short history was pressed together a little more with every reading.
 
 **Decision.**
@@ -7317,7 +7317,26 @@ On a notebook (Core Ultra X7 358H) the telemetry source found the chipset sensor
 
 **Verification.** The recorded minute was played into the page before and after: changes a second 2 and 1, numbers changed a second 24 and 11, pixels changed a second 3.7 % and 0.9 % of the live tab, main thread 14.2 and 12.4 ms a second. Both solutions build. Service tests: 3,286 passed (13 skipped). The page: lint, 459 unit tests, build (387.97 KB of its 400), 449 browser tests (7 skipped) and the 7 of the kit. Left out, because the owner's service was running and tracing, were the capture tests, and those of the overlay, which open windows; neither has changed code below it.
 
-**Known gaps.** The new service itself was not run on the hardware yet, which needs administrator rights. The reading still misses every second tick on such a processor. That is so for captures as well, whose sensor log then has a value every 500 ms. The fix belongs into `source/LibreHardwareMonitorLib`, from where the service's copy is made, and so into 1.9 too.
+**Known gaps.** The new service itself was not run on the hardware yet, which needs administrator rights. The reading still misses every second tick on such a processor. That is so for captures as well, whose sensor log then has a value every 500 ms. The next entry deals with it.
+
+## 2026-12-31 - Every reading of an Intel processor in time
+
+**Scope.** `source/LibreHardwareMonitorLib/Hardware/Cpu/IntelCpu.cs` and the service's copy of it (`sync-hardware-copy.py`), `IntelCoreClockReadingTest` (new), the rule `hardware/intel-core-clocks.md` (new). The library belongs to 1.9 as well, which gets the same change with it.
+
+**Found.** Every read of any sensor of the processor waited a millisecond before each core's clock. `Thread.Sleep(1)` took 15.62 ms on the owner's PC (median of 100) and 16 of them 249.93 ms, which is the polling interval. So a lease on nothing but a load came at 500 ms, and so did the sensors in a capture. The wait is as old as the clocks themselves (Open Hardware Monitor, 2010-02-14), and the commit does not say what it is for.
+
+The Arc GPU, suspected the day before, is not to blame: its telemetry call takes 0.4 ms, and a lease on any of its sensors is answered every 250 ms. The service goes on reading a sensor for some seconds after its lease has ended, and in the first count the processor was still read beside the GPU.
+
+**Decision.**
+
+- *The cores are read only for a clock*: of a core, the maximum, that of a core type, or an effective clock, which is limited by its core's. The bus clock never needed a core.
+- *One wait for all cores* instead of one for each. It stays, as the likely reason is a good one: the temperatures are read just before, and that wakes the cores.
+- `Amd0FCpu` keeps its wait per core: it is for AMD processors of 2003 to 2008, which have few of them, and none was here. `Amd10Cpu` has the same loop, but nothing creates it.
+
+**Verification.** The new tests fail against the old library (4,010 ms for 256 cores, now about 16) and pass against the new one. 1.9: 720 sensor tests. The service: solution builds, 104 telemetry, 404 platform (6 skipped) and 8 power measurement tests. The order of reads that an update makes, timed on the owner's PC without administrator rights: 250 ms with a wait per core, 18.5 with one, 4 without.
+
+**Known gaps.** The clocks themselves were not compared yet, before and after, as that needs administrator rights. Neither has the service run with the change.
+
 
 ## Documentation Rules For Future Steps
 
