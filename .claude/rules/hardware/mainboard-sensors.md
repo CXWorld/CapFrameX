@@ -137,7 +137,7 @@ correct a name.
 ## Boards users reported
 
 `MainboardAdditions` holds boards the tables do not have, since the import replaces the tables. An entry names a board of the
-tables whose embedded controller has the same registers, which of its sensors this board has, too, and the inputs of the chip
+tables whose embedded controller has the same registers (`Model.Unknown` for none), which of its sensors this board has, too, and the inputs of the chip
 whose name or divider is known. Its sensors are marked "(est.)" until the user has compared them; then `IsConfirmed` goes to
 true. `ControllerEstimates` names those of the controller that stay marked, as the headers with nothing connected. The order of
 `ControllerSensors` numbers them in their identifiers, unlike on the boards of the tables, where the register does: a new one
@@ -147,8 +147,9 @@ the board.
 | Board | Basis | Open |
 |---|---|---|
 | ROG MAXIMUS Z790 APEX ENCORE (NCT6798D, issue 541) | Confirmed with three screenshots beside HWiNFO, 2026-12-30: VRM, T_Sensor, W_PUMP+ and System agree. Fans and voltages follow from his log and the ranges in HWiNFO | CPU Fan and AIO Pump stay estimates, nothing is connected there, and so do Water In, Water Out, Water Flow and CPU Optional Fan of the controller: ASUS lists the headers, HWiNFO shows none, the registers are those of the Hero and of Linux. He plans water blocks for GPU and RAM. Nobody has compared the voltages in CapFrameX yet |
+| ROG STRIX Z790-A GAMING WIFI D4 (NCT6798D) | Confirmed in CapFrameX beside HWiNFO, 51 readings at the same time, 2026-12-31: the voltages, System, chipset and the three connected fans agree; Vcore by its steps and range, as it changes faster than both programs read | `Model.Unknown`, so the controller is not read: its registers are not known. "CPU #2 (est.)" (CPUTIN) stays an estimate, as HWiNFO does not show it: its "CPU" moves with the load and CPUTIN hardly does. AUXTIN1 to 4 and the thermistor are not in HWiNFO either |
 
-To find a divider, compare the values of HWiNFO with the steps of the chip (8 mV): on this board 1.341, 1.350, 1.368, 1.376 and
+To find a divider, compare the values of HWiNFO with the steps of the chip (8 mV): on the Apex Encore 1.341, 1.350, 1.368, 1.376 and
 1.385 V are 151, 152, 154, 155 and 156 steps times 1.11, and no other factor fits all of them. With the log lines of the user,
 which have the value of every input, this gave one factor for each of his 15 inputs. The same value alone proves nothing: his
 "IVR VCCSA" (input 13) and our Vcore without its divider (input 0) both read 1.248 V, and he took one for the other.
@@ -190,8 +191,8 @@ channels of the NCT668X to the chip's supplies; here such a channel is read only
 Detection needs upstream's state of 2026-12-27 or later: before its pull request 2659, probing port 0x4E could hide
 the second ITE chip of Gigabyte's AM5 boards from every program until the next boot.
 
-Compared with HWiNFO on one real board on 2026-12-29 (ASUS ROG STRIX Z790-A GAMING WIFI D4, NCT6798D, not in the
-tables): System, chipset, CPU fan, 3.3 V, AVCC and standby agree. "CPU #2 (est.)" is CPUTIN; HWiNFO lists neither AUXTIN1
+Compared with HWiNFO on one real board on 2026-12-29 (ASUS ROG STRIX Z790-A GAMING WIFI D4, NCT6798D, then without
+an entry): System, chipset, CPU fan, 3.3 V, AVCC and standby agree. "CPU #2 (est.)" is CPUTIN; HWiNFO lists neither AUXTIN1
 to 4 nor TSENSOR, probably open headers. On a second board (issue 541, see above) System,
 chipset, the fans and two sensors of the embedded controller agree. Everything else has only been simulated:
 
@@ -199,7 +200,7 @@ chipset, the fans and two sensors of the embedded controller agree. Everything e
 - `SimulatedSuperIoBoard`: chips by their registers behind 0x2E and 0x4E, with the bridge IT8883 and the banks of
   ITE (`MainboardChipsTest`: IT8689E, IT8792E, NCT6686D, NCT6687D, from the detection to the value).
 - `EmbeddedControllerTest`: the protocol of the ACPI controller, its banks and every board of the tables.
-- `MainboardAdditionsTest`: the board of issue 541 with the values of its log.
+- `MainboardAdditionsTest`: the reported boards with the values of their logs.
 
 Without a test: NCT6701D and the other register maps of `Nct677X`, Fintek, Winbond, the controller of Framework
 laptops, and the driver modules in `PawnIo/`, which only real hardware can check.

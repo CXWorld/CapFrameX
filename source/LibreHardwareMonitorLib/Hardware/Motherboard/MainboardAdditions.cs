@@ -16,7 +16,7 @@ namespace LibreHardwareMonitor.Hardware.Motherboard;
 /// </summary>
 /// <param name="ProductName">The board as it reports itself.</param>
 /// <param name="IsConfirmed">Whether somebody compared the sensors of the entry in CapFrameX with another program on this board. Until then they are marked as estimates.</param>
-/// <param name="ControllerOf">A board whose embedded controller has the same registers.</param>
+/// <param name="ControllerOf">A board whose embedded controller has the same registers; <see cref="Model.Unknown" /> leaves the controller alone.</param>
 /// <param name="ControllerSensors">Those of its sensors that this board has, too, by their names in the tables. Their order numbers them in their identifiers, so a new one goes to the end: otherwise it is selected for captures instead of the one that had its number.</param>
 /// <param name="ControllerEstimates">Those of <paramref name="ControllerSensors" /> nobody could compare yet. They stay marked as estimates on a confirmed board, too.</param>
 /// <param name="Inputs">Inputs of the Super I/O chip whose meaning or divider is known on this board.</param>
@@ -67,6 +67,28 @@ internal static class MainboardAdditions
                 new(SensorType.Voltage, 10, "IMC VDD", 122, 100),
                 new(SensorType.Voltage, 11, "CPU L2", 1),
                 new(SensorType.Voltage, 12, "PCH"),
+                new(SensorType.Voltage, 13, "CPU System Agent", 1),
+                new(SensorType.Voltage, 14, "CPU Input Auxiliary", 1)
+            ]),
+
+        // Compared in CapFrameX with HWiNFO on 2026-12-31. HWiNFO has no meaning for the inputs 5, 6, 12 and 15. The
+        // registers of its embedded controller are not known, so it is not read.
+        new("ROG STRIX Z790-A GAMING WIFI D4",
+            true,
+            Model.Unknown,
+            [],
+            [],
+            [
+                new(SensorType.Temperature, 2, "Motherboard"),
+                new(SensorType.Fan, 1, "CPU Fan"),
+                new(SensorType.Fan, 2, "Chassis Fan #2"),
+                new(SensorType.Fan, 4, "Chassis Fan #4"),
+                new(SensorType.Voltage, 0, "Vcore", 11, 100),
+                new(SensorType.Voltage, 1, "+5V", 4),
+                new(SensorType.Voltage, 4, "+12V", 11),
+                new(SensorType.Voltage, 9, "CPU Termination", 1),
+                new(SensorType.Voltage, 10, "DRAM", 122, 100),
+                new(SensorType.Voltage, 11, "CPU L2", 1),
                 new(SensorType.Voltage, 13, "CPU System Agent", 1),
                 new(SensorType.Voltage, 14, "CPU Input Auxiliary", 1)
             ])
