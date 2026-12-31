@@ -20,6 +20,12 @@ is 250 ms with 16 cores for every reading of any sensor of the processor, its lo
 the default polling interval of 250 ms every second reading was missed, in captures as well. Never put a wait
 into a loop over the cores.
 
+Measured with administrator rights on a Core Ultra X7 358H (16 cores, 134 sensors) on 2026-12-31, one update of
+the processor: 250 ms before, whatever was wanted; now 0.2 to 2.4 ms without a clock and 18 to 20 ms with the
+clocks or everything. With one wait per core, one for all and none, the clocks did not differ by more than they
+scatter (11 rounds each with 0, 2, 6 and 16 busy threads, while other work ran on the PC), so the wait is a
+precaution and not a proven need.
+
 The wait per core came with the first clocks of Open Hardware Monitor (`f10c7cb5`, 2010-02-14), whose commit
 gives no reason, and LibreHardwareMonitor still has it. `Amd0FCpu` waits per core too, but such a processor has
 few of them. `Amd10Cpu` does as well; `CpuGroup` does not create it.

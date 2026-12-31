@@ -7317,7 +7317,7 @@ On a notebook (Core Ultra X7 358H) the telemetry source found the chipset sensor
 
 **Verification.** The recorded minute was played into the page before and after: changes a second 2 and 1, numbers changed a second 24 and 11, pixels changed a second 3.7 % and 0.9 % of the live tab, main thread 14.2 and 12.4 ms a second. Both solutions build. Service tests: 3,286 passed (13 skipped). The page: lint, 459 unit tests, build (387.97 KB of its 400), 449 browser tests (7 skipped) and the 7 of the kit. Left out, because the owner's service was running and tracing, were the capture tests, and those of the overlay, which open windows; neither has changed code below it.
 
-**Known gaps.** The new service itself was not run on the hardware yet, which needs administrator rights. The reading still misses every second tick on such a processor. That is so for captures as well, whose sensor log then has a value every 500 ms. The next entry deals with it.
+**Known gaps.** The reading still misses every second tick on such a processor. That is so for captures as well, whose sensor log then has a value every 500 ms. The next entry deals with it.
 
 ## 2026-12-31 - Every reading of an Intel processor in time
 
@@ -7335,7 +7335,18 @@ The Arc GPU, suspected the day before, is not to blame: its telemetry call takes
 
 **Verification.** The new tests fail against the old library (4,010 ms for 256 cores, now about 16) and pass against the new one. 1.9: 720 sensor tests. The service: solution builds, 104 telemetry, 404 platform (6 skipped) and 8 power measurement tests. The order of reads that an update makes, timed on the owner's PC without administrator rights: 250 ms with a wait per core, 18.5 with one, 4 without.
 
-**Known gaps.** The clocks themselves were not compared yet, before and after, as that needs administrator rights. Neither has the service run with the change.
+On the owner's PC with administrator rights:
+
+| What | Before | After |
+|---|---|---|
+| one update of the processor for its load, temperatures or power | 251 to 266 ms | 0.2 to 2.4 ms |
+| for the core clocks, or all 134 sensors | 250 and 255 ms | 18 and 20 ms |
+| the service's readings a second at an interval of 250 ms | 2 | 4.0, with core clocks too |
+| mean clock of the P, E and LPE cores, idle (load 5 to 6 %) | 1,853, 1,720 and 1,339 MHz (the evening before) | 1,475 to 1,664, 1,486 to 1,596 and 1,231 to 1,309 MHz |
+
+The readings were counted through the driver calls of the service, since what it publishes is a mean per second. With one wait per core, one for all and none the clocks did not differ by more than they scatter, at 0, 2, 6 and 16 busy threads. The sensor view, watched for 24 s against this service in a hidden browser, changed 24 times, a second apart (752 to 1,246 ms), without an error on the page. That is the run the entry before was missing.
+
+**Known gaps.** No capture was taken with it. Checked on one processor; 1.9 was not started with the change.
 
 
 ## Documentation Rules For Future Steps
