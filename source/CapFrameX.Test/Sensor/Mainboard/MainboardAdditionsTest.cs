@@ -15,6 +15,7 @@ namespace CapFrameX.Test.Sensor.Mainboard
     {
         private const string Asus = "ASUSTeK COMPUTER INC.";
         private const string ApexEncore = "ROG MAXIMUS Z790 APEX ENCORE";
+        private const string StrixD4 = "ROG STRIX Z790-A GAMING WIFI D4";
 
         [TestMethod]
         public void EveryEntryIsNeededAndPointsToSensorsThatExist()
@@ -47,9 +48,10 @@ namespace CapFrameX.Test.Sensor.Mainboard
             CollectionAssert.AreEqual(new[] { "VRM", "T Sensor" }, sources.Select(source => source.Name).Where(name => !MainboardAdditions.Find(identity).IsEstimate(name)).ToArray());
         }
 
-        // Looking for a controller writes to it.
+        // Looking for a controller writes to it. Other boards have names that begin like a reported one.
         [TestMethod]
-        [DataRow("ROG STRIX Z790-A GAMING WIFI D4")]
+        [DataRow("ROG STRIX Z790-A GAMING WIFI")]
+        [DataRow("ROG STRIX Z790-A GAMING WIFI II")]
         [DataRow("ROG MAXIMUS Z790 APEX")]
         [DataRow("")]
         public void TheControllerOfAnyOtherUnknownBoardStaysUnknown(string product)
@@ -73,7 +75,8 @@ namespace CapFrameX.Test.Sensor.Mainboard
         [TestMethod]
         [DataRow(ApexEncore, "Mainboard Water Pump")]
         [DataRow("rog maximus z790 apex encore ", "Mainboard Water Pump")]
-        [DataRow("ROG STRIX Z790-A GAMING WIFI D4", "Mainboard Fan #6")]
+        [DataRow("ROG STRIX Z790-TEST", "Mainboard Fan #6")]
+        [DataRow(StrixD4, "Mainboard Fan #6")]
         public void ThePumpHeaderHasItsNameOnTheReportedBoardOnly(string product, string name)
         {
             var sensors = MainboardSensorCatalog.Create(new FakeSuperIO(Chip.NCT6798D), MainboardIdentity.Create(Asus, product), 0, 0, new MainboardSensorNames(), out bool isKnown);
@@ -121,6 +124,54 @@ namespace CapFrameX.Test.Sensor.Mainboard
             // Nothing is connected to these headers, so nobody could compare them.
             Assert.IsTrue(sensors.ContainsKey((SensorType.Fan, "Mainboard CPU Fan (est.)")));
             Assert.IsTrue(sensors.ContainsKey((SensorType.Fan, "Mainboard AIO Pump (est.)")));
+        }
+
+        /// <summary>
+        /// The inputs of a log of 2026-12-29. HWiNFO showed the steps of 8 mV times 1.11 as Vcore, 1.190 to 1.243 V, and the
+        /// other expected values as they are, except CPU L2, which moves with the load in steps of 16 mV.
+        /// </summary>
+        [TestMethod]
+        public void TheStrixZ790AShowsWhatHwinfoShows()
+        {
+            var chip = new SimulatedNct6798D()
+                .Temperature(0x073, 0x100, 16, 46).Temperature(0x075, 0x200, 2, 39).Temperature(0x077, 0x300, 1, 36)
+                .Fan(0, 0).Fan(1, 2360).Fan(2, 661).Fan(3, 0).Fan(4, 649).Fan(5, 0).Fan(6, 0)
+                .Voltage(0, 1.1121).Voltage(1, 1.0001).Voltage(2, 1.7041).Voltage(3, 1.6481).Voltage(4, 0.9921).Voltage(5, 0.6401)
+                .Voltage(6, 0.0321).Voltage(7, 1.7041).Voltage(9, 0.5201).Voltage(10, 0.5281).Voltage(11, 0.3441).Voltage(12, 1.0561)
+                .Voltage(13, 0.5041).Voltage(14, 0.8961).Voltage(15, 0.8161);
+            var board = MainboardSensorDemandTest.CreateBoard(chip, null, Asus, StrixD4);
+            foreach (var hardware in board.SubHardware)
+                hardware.Update();
+
+            var sensors = board.SubHardware.SelectMany(hardware => hardware.Sensors).ToDictionary(sensor => (sensor.SensorType, sensor.Name), sensor => sensor.Value);
+
+            foreach (var (name, volts) in new[]
+            {
+                ("Vcore", 1.234f), ("+5V", 5.000f), ("AVCC", 3.408f), ("+3.3V", 3.296f), ("+12V", 11.904f), ("+3V Standby", 3.408f),
+                ("CPU Termination", 1.040f), ("DRAM", 1.172f), ("CPU L2", 0.688f), ("CPU System Agent", 1.008f), ("CPU Input Auxiliary", 1.792f)
+            })
+                Assert.AreEqual(volts, sensors[(SensorType.Voltage, "Mainboard " + name)].Value, 0.001f, name);
+            Assert.AreEqual(11, sensors.Keys.Count(key => key.SensorType == SensorType.Voltage), "HWiNFO has no meaning for the inputs 5, 6, 12 and 15 either, and the battery is not simulated.");
+
+            Assert.AreEqual(36f, sensors[(SensorType.Temperature, "Mainboard System")]);
+            Assert.AreEqual(2360f, sensors[(SensorType.Fan, "Mainboard CPU Fan")].Value, 5f);
+            Assert.AreEqual(661f, sensors[(SensorType.Fan, "Mainboard Chassis Fan #2")].Value, 2f);
+            Assert.AreEqual(649f, sensors[(SensorType.Fan, "Mainboard Chassis Fan #4")].Value, 2f);
+
+            // Nothing is connected to these headers, so nobody could compare them.
+            Assert.IsTrue(sensors.ContainsKey((SensorType.Fan, "Mainboard Chassis Fan #1 (est.)")));
+            Assert.IsTrue(sensors.ContainsKey((SensorType.Fan, "Mainboard AIO Pump (est.)")));
+        }
+
+        // Its registers are not known, and reading them writes to the controller.
+        [TestMethod]
+        public void TheControllerOfTheStrixZ790AIsNotRead()
+        {
+            var identity = MainboardIdentity.Create(Asus, StrixD4);
+
+            Assert.IsNotNull(MainboardAdditions.Find(identity));
+            Assert.IsEmpty(EmbeddedController.GetSources(identity));
+            Assert.IsNull(EmbeddedController.Create(identity, new MainboardSensorNames(), 1, null, null));
         }
 
         [TestMethod]

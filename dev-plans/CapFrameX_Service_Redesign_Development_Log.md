@@ -7367,6 +7367,18 @@ The readings were counted through the driver calls of the service, since what it
 
 **Known gaps.** 2.0 has not read a desktop board yet, these included. The capture and overlay window tests were left out, as a service was running on the PC. The ROG Strix Z790-A Gaming WiFi D4 (`ce6d0f6a`) came into 1.9.4 later the same day and is not part of this.
 
+## 2026-12-31 - Mainboards of 1.9.4: the ROG Strix Z790-A Gaming WiFi D4
+
+**Scope.** `release/1.9.4` up to `c5dd3520` merged, which is pull request 546 (`ce6d0f6a`). No conflicts. The hardware code was brought over with `sync-hardware-copy.py apply` (one file).
+
+**New in 2.0 through the copy.** The board has the names of its three connected fans and the dividers of eight voltages, Vcore among them. Its contributor compared them in CapFrameX with HWiNFO. The registers of its embedded controller are not known, so it is not read.
+
+**Held against 2.0.** Nothing of its own code had to change. "Fan #3" and "Fan #5" of this board are "Chassis Fan #2" and "Chassis Fan #4" now. 2.0 finds a sensor by its name (`SensorIdentity`), so who has chosen one of them has to choose it again, as in 1.9.4.
+
+**Verification.** `CapFrameX.Service.Windows.sln` builds. Its telemetry (104), platform (404, 6 skipped), application (283) and shared (1,149, 7 skipped) tests pass, and so do the 745 sensor tests of 1.9 in this line. `sync-hardware-copy.py check` finds no difference.
+
+**Known gaps.** The comparison was made with 1.9.4; 2.0 has not run on this board. The capture and overlay window tests were left out, as a service was running on the PC.
+
 ## Documentation Rules For Future Steps
 
 For every meaningful backend/frontend migration step, update this log with:

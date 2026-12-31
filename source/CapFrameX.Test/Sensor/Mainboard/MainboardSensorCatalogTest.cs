@@ -104,7 +104,7 @@ namespace CapFrameX.Test.Sensor.Mainboard
         {
             foreach (var chip in new[] { Chip.NCT6798D, Chip.NCT6799D, Chip.NCT6701D })
             {
-                var sensors = Create(new FakeSuperIO(chip), "ASUSTeK COMPUTER INC.", "ROG STRIX Z790-A GAMING WIFI D4", out bool isKnown);
+                var sensors = Create(new FakeSuperIO(chip), "ASUSTeK COMPUTER INC.", "ROG STRIX Z790-TEST", out bool isKnown);
                 Assert.IsFalse(isKnown);
                 Assert.IsFalse(sensors.Any(sensor => sensor.Name.Contains("Termination") || sensor.Name.Contains("Vcore")), chip.ToString());
                 AssertHas(sensors, SensorType.Voltage, "Mainboard +3.3V");
@@ -115,7 +115,7 @@ namespace CapFrameX.Test.Sensor.Mainboard
         /// All ASUS boards of the tables have the same dividers in front of these two, on every platform.
         /// </summary>
         [TestMethod]
-        [DataRow("ROG STRIX Z790-A GAMING WIFI D4", Chip.NCT6798D)]
+        [DataRow("ROG STRIX Z790-TEST", Chip.NCT6798D)]
         [DataRow("PRIME B850-TEST WIFI", Chip.NCT6799D)]
         [DataRow("PRIME Z890-TEST", Chip.NCT6701D)]
         [DataRow("SOMETHING NEW", Chip.NCT6799D)]
@@ -150,7 +150,7 @@ namespace CapFrameX.Test.Sensor.Mainboard
             chip.Voltages[4] = twelve;
             chip.Voltages[1] = five;
 
-            var sensors = Create(chip, "ASUSTeK COMPUTER INC.", "ROG STRIX Z790-A GAMING WIFI D4", out _);
+            var sensors = Create(chip, "ASUSTeK COMPUTER INC.", "ROG STRIX Z790-TEST", out _);
 
             Assert.AreEqual(twelve == 1f, sensors.Any(sensor => sensor.Name.Contains("+12V")));
             Assert.AreEqual(five == 1f, sensors.Any(sensor => sensor.Name.Contains("+5V")));
@@ -174,7 +174,7 @@ namespace CapFrameX.Test.Sensor.Mainboard
             => AssertHas(Create(new FakeSuperIO(Chip.NCT6687D), "Micro-Star International Co., Ltd.", "MAG TEST (MS-0000)", out _), SensorType.Voltage, "Mainboard Vcore");
 
         [TestMethod]
-        [DataRow("ASUSTeK COMPUTER INC.", "ROG STRIX Z790-A GAMING WIFI D4", Chip.NCT6798D, 8)]
+        [DataRow("ASUSTeK COMPUTER INC.", "ROG STRIX Z790-TEST", Chip.NCT6798D, 8)]
         [DataRow("Micro-Star International Co., Ltd.", "MAG TEST (MS-0000)", Chip.NCT6687D, 13)]
         [DataRow("Gigabyte Technology Co., Ltd.", "B650E AORUS MASTER", Chip.IT8689E, 1)]
         public void AVoltageTheChipDoesNotMeasureIsNoSensor(string maker, string product, object chipType, int input)
