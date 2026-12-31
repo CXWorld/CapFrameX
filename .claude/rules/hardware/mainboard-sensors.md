@@ -37,6 +37,8 @@ otherwise. `ISuperIO.Update` and `EmbeddedController` tell the demand whether th
 showed the same six numbers as long as the bus was held. A controller that
 does not take a byte in time ends the read at once, and the second time in a row it rests for 30 s, as all other sensors
 wait for it: with the five retries of upstream one register took 19 s. A failed port is an error and not a zero (`TryReadPort`).
+A temperature header with nothing connected reads -40, -60 or -62, depending on the generation of the controller (Linux,
+asus-ec-sensors); the tables only have -40, `EmbeddedController.IsBlank` takes all three.
 
 What must not wake it is a consumer that wants a few sensors and asks for all. The Info tab did
 (`EvaluateAllSensors` had a setter for it, now gone) and thereby also read drives and performance counters while it
@@ -102,6 +104,13 @@ Code that looks for a part of a sensor name must leave out "Mainboard …": boar
 
 Before the estimate comes what a user reported, see "Boards users reported".
 
++5 V and +12 V of the power supply are the only voltages with a divider on the board that are estimated (owner, 2026-12-31):
+`EstimateSupply` takes name and divider when at least 10 boards of the maker have the input and 90 % agree, and the sensor is
+listed only if the value at the start is within 10 % of 5 or 12 V. A wrong divider shows there, which it does not for any other
+voltage. Of the makers with chips of Nuvoton only ASUS agrees: input 1 with the factor 5 on 40 of 40 boards, input 4 with 12 on
+39 of 40, and the value rejects the ROG Zenith II Extreme (7). ASRock has other dividers with almost every chipset, MSI too few
+boards. Chips of other makers (ITE) are left out. Test: `TheVoltagesOfThePowerSupplyAreRight`.
+
 Unknown boards only list temperatures that read 1 to 110 °C at the start, and voltages with a divider inside the
 chip (3.3 V, standby, battery). "CPU Termination" and, on the chips of Nuvoton except the NCT668X, "Vcore" are left out there:
 the tables have both with and without a divider. Of the 77 boards of the tables with such a chip and a Vcore 30 have one (factor
@@ -130,15 +139,19 @@ correct a name.
 `MainboardAdditions` holds boards the tables do not have, since the import replaces the tables. An entry names a board of the
 tables whose embedded controller has the same registers, which of its sensors this board has, too, and the inputs of the chip
 whose name or divider is known. Its sensors are marked "(est.)" until the user has compared them; then `IsConfirmed` goes to
-true. Inputs without an entry get their names as on any unknown board. `MainboardAdditionsTest` fails once the tables have
+true. `ControllerEstimates` names those of the controller that stay marked, as the headers with nothing connected. The order of
+`ControllerSensors` numbers them in their identifiers, unlike on the boards of the tables, where the register does: a new one
+goes to the end, or it takes the number of another one and is recorded in its place. Inputs without an entry get their names as on any unknown board. `MainboardAdditionsTest` fails once the tables have
 the board.
 
 | Board | Basis | Open |
 |---|---|---|
-| ROG MAXIMUS Z790 APEX ENCORE (NCT6798D, issue 541) | Confirmed with three screenshots beside HWiNFO, 2026-12-30: VRM, T_Sensor, W_PUMP+ and System agree. The fans follow from his log and the ranges in HWiNFO | CPU Fan and AIO Pump stay estimates, nothing is connected there |
+| ROG MAXIMUS Z790 APEX ENCORE (NCT6798D, issue 541) | Confirmed with three screenshots beside HWiNFO, 2026-12-30: VRM, T_Sensor, W_PUMP+ and System agree. Fans and voltages follow from his log and the ranges in HWiNFO | CPU Fan and AIO Pump stay estimates, nothing is connected there, and so do Water In, Water Out, Water Flow and CPU Optional Fan of the controller: ASUS lists the headers, HWiNFO shows none, the registers are those of the Hero and of Linux. He plans water blocks for GPU and RAM. Nobody has compared the voltages in CapFrameX yet |
 
 To find a divider, compare the values of HWiNFO with the steps of the chip (8 mV): on this board 1.341, 1.350, 1.368, 1.376 and
-1.385 V are 151, 152, 154, 155 and 156 steps times 1.11, and no other factor fits all of them.
+1.385 V are 151, 152, 154, 155 and 156 steps times 1.11, and no other factor fits all of them. With the log lines of the user,
+which have the value of every input, this gave one factor for each of his 15 inputs. The same value alone proves nothing: his
+"IVR VCCSA" (input 13) and our Vcore without its divider (input 0) both read 1.248 V, and he took one for the other.
 
 ## Temperature of the Intel chipset
 

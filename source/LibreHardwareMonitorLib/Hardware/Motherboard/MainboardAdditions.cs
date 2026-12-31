@@ -17,9 +17,10 @@ namespace LibreHardwareMonitor.Hardware.Motherboard;
 /// <param name="ProductName">The board as it reports itself.</param>
 /// <param name="IsConfirmed">Whether somebody compared the sensors of the entry in CapFrameX with another program on this board. Until then they are marked as estimates.</param>
 /// <param name="ControllerOf">A board whose embedded controller has the same registers.</param>
-/// <param name="ControllerSensors">Those of its sensors that this board has, too, by their names in the tables.</param>
+/// <param name="ControllerSensors">Those of its sensors that this board has, too, by their names in the tables. Their order numbers them in their identifiers, so a new one goes to the end: otherwise it is selected for captures instead of the one that had its number.</param>
+/// <param name="ControllerEstimates">Those of <paramref name="ControllerSensors" /> nobody could compare yet. They stay marked as estimates on a confirmed board, too.</param>
 /// <param name="Inputs">Inputs of the Super I/O chip whose meaning or divider is known on this board.</param>
-internal sealed record MainboardAddition(string ProductName, bool IsConfirmed, Model ControllerOf, string[] ControllerSensors, IReadOnlyList<MainboardAddition.Input> Inputs)
+internal sealed record MainboardAddition(string ProductName, bool IsConfirmed, Model ControllerOf, string[] ControllerSensors, string[] ControllerEstimates, IReadOnlyList<MainboardAddition.Input> Inputs)
 {
     /// <summary>
     /// One input of the Super I/O chip.
@@ -32,26 +33,42 @@ internal sealed record MainboardAddition(string ProductName, bool IsConfirmed, M
     internal sealed record Input(SensorType Type, int Index, string Name, float Ri = 0, float Rf = 1);
 
     public Input GetInput(SensorType type, int index) => Inputs.FirstOrDefault(input => input.Type == type && input.Index == index);
+
+    /// <summary>
+    /// Whether a sensor of the embedded controller is marked as an estimate.
+    /// </summary>
+    public bool IsEstimate(string controllerSensor) => !IsConfirmed || ControllerEstimates.Contains(controllerSensor);
 }
 
 internal static class MainboardAdditions
 {
     public static IReadOnlyList<MainboardAddition> All { get; } =
     [
-        // Issue 541, compared with HWiNFO on 2026-12-30. All values HWiNFO shows for Vcore are steps of 8 mV times 1.11,
-        // and so is the voltage its VRM reports. HWiNFO shows no water sensors of the controller. "AIO Pump" and "CPU Fan"
-        // stay estimates: nothing is connected there.
+        // Issue 541, compared with HWiNFO on 2026-12-30. The dividers follow from the inputs in his log and all values HWiNFO
+        // shows for them, which are steps of 8 mV times one factor each; no other factor fits. The board has headers for
+        // water sensors and an optional fan of the processor (specification of ASUS). HWiNFO shows none of them, as nothing
+        // is connected, so they stay estimates like "AIO Pump" and "CPU Fan" of the chip.
         new("ROG MAXIMUS Z790 APEX ENCORE",
             true,
             Model.ROG_MAXIMUS_Z790_HERO,
-            ["VRM", "T Sensor"],
+            ["VRM", "T Sensor", "Water In", "Water Out", "Water Flow", "CPU Optional Fan"],
+            ["Water In", "Water Out", "Water Flow", "CPU Optional Fan"],
             [
                 new(SensorType.Temperature, 2, "Motherboard"),
                 new(SensorType.Fan, 0, "Chassis Fan #1"),
                 new(SensorType.Fan, 2, "Chassis Fan #2"),
                 new(SensorType.Fan, 3, "Extra Flow Fan"),
                 new(SensorType.Fan, 5, "Water Pump"),
-                new(SensorType.Voltage, 0, "Vcore", 11, 100)
+                new(SensorType.Voltage, 0, "Vcore", 11, 100),
+                new(SensorType.Voltage, 1, "+5V", 4),
+                new(SensorType.Voltage, 4, "+12V", 11),
+                new(SensorType.Voltage, 5, "IVR Atom L2 Cluster #1"),
+                new(SensorType.Voltage, 9, "CPU Termination", 1),
+                new(SensorType.Voltage, 10, "IMC VDD", 122, 100),
+                new(SensorType.Voltage, 11, "CPU L2", 1),
+                new(SensorType.Voltage, 12, "PCH"),
+                new(SensorType.Voltage, 13, "CPU System Agent", 1),
+                new(SensorType.Voltage, 14, "CPU Input Auxiliary", 1)
             ])
     ];
 

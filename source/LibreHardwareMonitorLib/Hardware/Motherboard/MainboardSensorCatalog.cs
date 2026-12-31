@@ -30,6 +30,12 @@ internal static class MainboardSensorCatalog
     internal const double MinimumShareOfPlatform = 0.8;
     internal const double MinimumShareOfMaker = 0.9;
 
+    // Only these two show by themselves whether the divider is right: the power supply keeps them within 5 %. Two dividers
+    // that differ by less than 1 % are the same, the tables have 12 and 11.98 for the same rail.
+    private static readonly IReadOnlyDictionary<string, float> SupplyVoltages = new Dictionary<string, float> { ["+12V"] = 12, ["+5V"] = 5 };
+    private const float SupplyTolerance = 0.1f;
+    private const float DividerTolerance = 0.01f;
+
     // An input without a sensor reads far off or at a limit of the register.
     private const float LowestPlausibleTemperature = 1;
     private const float HighestPlausibleTemperature = 110;
@@ -85,6 +91,8 @@ internal static class MainboardSensorCatalog
 
                 if (TryResolveOnUnknownBoard(superIO, board, input, others, out string name, out MainboardSensorOrigin origin, out string evidence))
                     resolved.Add((input, name, origin, evidence));
+                else if (TryEstimateSupply(superIO, input, others, out Input supply, out evidence))
+                    resolved.Add((supply, supply.Name, MainboardSensorOrigin.Estimate, evidence));
             }
         }
 
@@ -155,6 +163,32 @@ internal static class MainboardSensorCatalog
         }
 
         return null;
+    }
+
+    /// <summary>
+    /// The input as +12 V or +5 V of the power supply, with the divider the boards of the maker have there, or null if they
+    /// do not agree on both. ASUS has the same ones on every platform, ASRock another one with almost every chipset.
+    /// </summary>
+    internal static Input EstimateSupply(IReadOnlyList<BoardInputs> boards, int index, out string evidence)
+    {
+        evidence = null;
+        Input[] inputs = GetNamedInputs(boards, SensorType.Voltage, index).Where(input => input.Vf == 0).ToArray();
+        if (inputs.Length < MinimumBoardsOfMaker)
+            return null;
+
+        Input divider = inputs.GroupBy(input => (Name: MainboardSensorNames.Unify(input.Type, input.Name), input.Ri, input.Rf))
+            .OrderByDescending(group => group.Count())
+            .ThenBy(group => group.Key.Name, StringComparer.Ordinal)
+            .ThenBy(group => group.Key.Ri)
+            .Select(group => new Input(SensorType.Voltage, index, group.Key.Name, false, group.Key.Ri, group.Key.Rf, 0))
+            .First();
+
+        if (!SupplyVoltages.ContainsKey(divider.Name))
+            return null;
+
+        int agreeing = inputs.Count(input => MainboardSensorNames.Unify(input.Type, input.Name) == divider.Name && Math.Abs((GetFactor(input) / GetFactor(divider)) - 1) < DividerTolerance);
+        evidence = $"{agreeing} of {inputs.Length} all boards";
+        return agreeing >= MinimumShareOfMaker * inputs.Length ? divider : null;
     }
 
     /// <summary>
@@ -313,6 +347,23 @@ internal static class MainboardSensorCatalog
         return TryNameByInput(superIO, input, out name);
     }
 
+    // An unknown board can still have another divider. Then the value is far from what the power supply delivers.
+    private static bool TryEstimateSupply(ISuperIO superIO, Input input, IReadOnlyList<BoardInputs> others, out Input supply, out string evidence)
+    {
+        supply = null;
+        evidence = null;
+        if (input.Type != SensorType.Voltage || !IsNuvoton(superIO.Chip) || IsNotMeasured(superIO, input))
+            return false;
+
+        supply = EstimateSupply(others, input.Index, out evidence);
+        return supply != null && IsSupply(supply.Name, superIO.Voltages[input.Index] * GetFactor(supply));
+    }
+
+    internal static bool IsSupply(string name, float? voltage)
+        => voltage != null && SupplyVoltages.TryGetValue(name, out float nominal) && Math.Abs((voltage.Value / nominal) - 1) <= SupplyTolerance;
+
+    private static float GetFactor(Input input) => 1 + (input.Ri / input.Rf);
+
     // The name of an input nobody knows the meaning of: that of the chip's documentation, else its number.
     private static bool TryNameByInput(ISuperIO superIO, Input input, out string name)
     {
@@ -352,11 +403,12 @@ internal static class MainboardSensorCatalog
             .Concat(Enumerable.Range(0, superIO.Voltages.Length).Select(index => Get(SensorType.Voltage, index)));
     }
 
-    private static string[] GetNames(IEnumerable<BoardInputs> boards, SensorType type, int index) => boards
+    private static string[] GetNames(IEnumerable<BoardInputs> boards, SensorType type, int index)
+        => GetNamedInputs(boards, type, index).Select(input => MainboardSensorNames.Unify(type, input.Name)).ToArray();
+
+    private static IEnumerable<Input> GetNamedInputs(IEnumerable<BoardInputs> boards, SensorType type, int index) => boards
         .Select(board => board.Inputs.FirstOrDefault(input => input.Type == type && input.Index == index))
-        .Where(input => input != null && !input.Hidden && !MainboardSensorNames.IsUnnamed(input.Name) && !MainboardSensorNames.IsRelayed(input.Name))
-        .Select(input => MainboardSensorNames.Unify(type, input.Name))
-        .ToArray();
+        .Where(input => input != null && !input.Hidden && !MainboardSensorNames.IsUnnamed(input.Name) && !MainboardSensorNames.IsRelayed(input.Name));
 
     private static string Vote(string[] names, double minimumShare, string group, out string evidence)
     {

@@ -111,6 +111,51 @@ namespace CapFrameX.Test.Sensor.Mainboard
             }
         }
 
+        /// <summary>
+        /// All ASUS boards of the tables have the same dividers in front of these two, on every platform.
+        /// </summary>
+        [TestMethod]
+        [DataRow("ROG STRIX Z790-A GAMING WIFI D4", Chip.NCT6798D)]
+        [DataRow("PRIME B850-TEST WIFI", Chip.NCT6799D)]
+        [DataRow("PRIME Z890-TEST", Chip.NCT6701D)]
+        [DataRow("SOMETHING NEW", Chip.NCT6799D)]
+        public void AnUnknownAsusBoardHasTheVoltagesOfThePowerSupply(string product, object chipType)
+        {
+            var chip = new FakeSuperIO((Chip)chipType);
+            chip.Voltages[1] = 1.008f;
+            chip.Voltages[4] = 1.008f;
+
+            var sensors = Create(chip, "ASUSTeK COMPUTER INC.", product, out bool isKnown);
+
+            Assert.IsFalse(isKnown);
+            var rail = AssertHas(sensors, SensorType.Voltage, "Mainboard +12V (est.)");
+            Assert.AreEqual(4, rail.Index);
+            Assert.AreEqual(12.096f, rail.ToVoltage(1.008f), 0.001f);
+            Assert.AreEqual(MainboardSensorOrigin.Estimate, rail.Origin);
+            StringAssert.EndsWith(rail.Evidence, "all boards");
+            rail = AssertHas(sensors, SensorType.Voltage, "Mainboard +5V (est.)");
+            Assert.AreEqual(1, rail.Index);
+            Assert.AreEqual(5.04f, rail.ToVoltage(1.008f), 0.001f);
+        }
+
+        // With another divider the value is off at once. The ROG Zenith II Extreme has a factor of 7 for +12 V: 1.71 V.
+        [TestMethod]
+        [DataRow(1.71f, 1f)]
+        [DataRow(1f, 1.67f)]
+        [DataRow(0.85f, 0f)]
+        [DataRow(null, null)]
+        public void AVoltageFarFromThatOfThePowerSupplyIsNotListed(float? twelve, float? five)
+        {
+            var chip = new FakeSuperIO(Chip.NCT6798D);
+            chip.Voltages[4] = twelve;
+            chip.Voltages[1] = five;
+
+            var sensors = Create(chip, "ASUSTeK COMPUTER INC.", "ROG STRIX Z790-A GAMING WIFI D4", out _);
+
+            Assert.AreEqual(twelve == 1f, sensors.Any(sensor => sensor.Name.Contains("+12V")));
+            Assert.AreEqual(five == 1f, sensors.Any(sensor => sensor.Name.Contains("+5V")));
+        }
+
         // The tables have the divider of the board, or that there is none.
         [TestMethod]
         [DataRow("TUF GAMING B760M-PLUS WIFI D4", 1.11f)]

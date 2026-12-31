@@ -36,25 +36,32 @@ internal abstract partial class EmbeddedController : Hardware
     private long _restsUntil = long.MinValue;
     private int _timeouts;
 
-    protected EmbeddedController(IEnumerable<EmbeddedControllerSource> sources, MainboardSensorNames names, int chipPosition, ISettings settings, ISensorConfig sensorConfig, Func<long> clockMilliseconds = null, bool areEstimates = false)
+    protected EmbeddedController(IEnumerable<EmbeddedControllerSource> sources, MainboardSensorNames names, int chipPosition, ISettings settings, ISensorConfig sensorConfig, Func<long> clockMilliseconds = null, MainboardAddition addition = null)
         : base("Embedded Controller", new Identifier("lpc", "ec"), settings)
     {
         _clockMilliseconds = clockMilliseconds ?? (() => Environment.TickCount64);
 
         // Sorted by address and so by bank, which keeps the bank switches few. The order also numbers the sensors in
-        // their identifiers, as in LibreHardwareMonitor.
-        _sources = sources.OrderBy(source => source.Register).ToArray();
+        // their identifiers, as in LibreHardwareMonitor. On a board users reported the order of its entry does: a sensor
+        // that is added later must not take the number of another one.
+        EmbeddedControllerSource[] given = sources.ToArray();
+        _sources = given.OrderBy(source => source.Register).ToArray();
         _sensors = new Sensor[_sources.Length];
 
+        // By position, as some boards of the tables have a sensor twice.
+        IEnumerable<int> positions = Enumerable.Range(0, _sources.Length);
+        if (addition != null)
+            positions = positions.OrderBy(position => Array.IndexOf(given, _sources[position]));
+
         var indices = new Dictionary<SensorType, int>();
-        for (int i = 0; i < _sources.Length; i++)
+        foreach (int i in positions)
         {
             EmbeddedControllerSource source = _sources[i];
             int index = indices.GetValueOrDefault(source.Type);
             indices[source.Type] = index + 1;
 
             string unified = MainboardSensorNames.Unify(source.Type, source.Name);
-            _sensors[i] = new Sensor(names.Claim(source.Type, unified, areEstimates), index, source.Type, this, settings)
+            _sensors[i] = new Sensor(names.Claim(source.Type, unified, addition?.IsEstimate(source.Name) == true), index, source.Type, this, settings)
             {
                 PresentationSortKey = MainboardSensorNames.SortKey(source.Type, unified, chipPosition, index)
             };
@@ -104,7 +111,7 @@ internal abstract partial class EmbeddedController : Hardware
                                              settings,
                                              sensorConfig,
                                              !_familiesWithoutBanks.Contains(board.Family),
-                                             addition is { IsConfirmed: false });
+                                             addition);
     }
 
     /// <summary>
@@ -115,7 +122,10 @@ internal abstract partial class EmbeddedController : Hardware
         MainboardAddition addition = MainboardAdditions.Find(identity);
         return addition == null
             ? GetSources(identity.Model)
-            : GetSources(addition.ControllerOf).Where(source => addition.ControllerSensors.Contains(source.Name)).ToArray();
+            : GetSources(addition.ControllerOf)
+                .Where(source => addition.ControllerSensors.Contains(source.Name))
+                .OrderBy(source => Array.IndexOf(addition.ControllerSensors, source.Name))
+                .ToArray();
     }
 
     /// <summary>
@@ -180,7 +190,7 @@ internal abstract partial class EmbeddedController : Hardware
             EmbeddedControllerSource source = _sources[i];
             int? value = DecodeRawSensorValue(source, data, offset);
             offset += source.Size;
-            _sensors[i].Value = value.HasValue && value.Value != source.Blank ? (value.Value * source.Factor) + source.Offset : null;
+            _sensors[i].Value = value.HasValue && !IsBlank(source, value.Value) ? (value.Value * source.Factor) + source.Offset : null;
         }
     }
 
@@ -228,6 +238,10 @@ internal abstract partial class EmbeddedController : Hardware
 
         return r.ToString();
     }
+
+    // What a temperature header shows with nothing connected depends on the generation of the controller: Linux
+    // (asus-ec-sensors) knows these three values, the tables only -40.
+    private static bool IsBlank(EmbeddedControllerSource source, int value) => source.Blank != int.MaxValue && (value == source.Blank || value is -62 or -60 or -40);
 
     /// <summary>
     /// Opens the way to the controller for one read. The caller disposes it.
