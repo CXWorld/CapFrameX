@@ -27,6 +27,11 @@ namespace CapFrameX.ViewModel
 	/// </summary>
 	public class UpdateViewModel : BindableBase
 	{
+		/// <summary>Where the packages are offered besides the update server, for whoever cannot reach that.</summary>
+		public const string GitHubDownloadUrl = "https://github.com/CXWorld/CapFrameX/releases/latest";
+
+		public const string WebsiteDownloadUrl = "https://www.capframex.com/download";
+
 		private readonly IUpdateService _updateService;
 		private readonly IAppConfiguration _appConfiguration;
 		private readonly IAppVersionProvider _appVersionProvider;
@@ -138,6 +143,16 @@ namespace CapFrameX.ViewModel
 
 		public bool IsChecking => _status.State == EUpdateState.Checking;
 
+		/// <summary>False until the first check has ended, and while another one asks the server again.</summary>
+		public bool HasServerState => !IsChecking && _updateService.IsServerReachable.HasValue;
+
+		/// <summary>Offers the other download pages. Stays true while the server is asked again.</summary>
+		public bool IsServerUnreachable => _updateService.IsServerReachable == false;
+
+		public string ServerStateText => CxLang.T(IsServerUnreachable
+			? "UpdateViewModel_ServerNotReachable"
+			: "UpdateViewModel_ServerReachable");
+
 		public bool IsDownloading => _status.State == EUpdateState.Downloading;
 
 		public bool IsUpdateAvailable => _status.State == EUpdateState.UpdateAvailable;
@@ -220,6 +235,9 @@ namespace CapFrameX.ViewModel
 
 		public ICommand OpenReleaseNotesCommand { get; }
 
+		/// <summary>Opens the download page given as the parameter.</summary>
+		public ICommand OpenDownloadPageCommand { get; }
+
 		public ICommand InstallSelectedVersionCommand { get; }
 
 		/// <summary>
@@ -270,12 +288,14 @@ namespace CapFrameX.ViewModel
 			CancelDownloadCommand = cancelDownloadCommand;
 			InstallSelectedVersionCommand = installSelectedVersionCommand;
 			OpenReleaseNotesCommand = new DelegateCommand(OnOpenReleaseNotes, () => HasReleaseNotesLink);
+			OpenDownloadPageCommand = new DelegateCommand<string>(OnOpenDownloadPage);
 
 			CxLang.Instance.PropertyChanged += (_, __) =>
 			{
 				Action apply = () =>
 				{
 					RaisePropertyChanged(nameof(StatusText));
+					RaisePropertyChanged(nameof(ServerStateText));
 					RaisePropertyChanged(nameof(VersionSelectionActionText));
 					RaisePropertyChanged(nameof(UpdateDialogTitle));
 					RaisePropertyChanged(nameof(ConfirmActionText));
@@ -304,6 +324,16 @@ namespace CapFrameX.ViewModel
 				_dispatcher.BeginInvoke(new Action(() => _ = CheckForUpdateAsync()),
 					DispatcherPriority.ApplicationIdle);
 			}
+		}
+
+		/// <summary>
+		/// Called when the update page opens: it shows whether the server can be reached, so it asks unless
+		/// the last check already got an answer.
+		/// </summary>
+		public void CheckServerUnlessReachable()
+		{
+			if (IsUpdateServerConfigured && !IsChecking && _updateService.IsServerReachable != true)
+				_ = CheckForUpdateAsync();
 		}
 
 		private async Task CheckForUpdateAsync()
@@ -467,6 +497,12 @@ namespace CapFrameX.ViewModel
 				_logger.LogError("Unable to open the release notes at {releaseNotesUri}.", releaseNotesUri);
 		}
 
+		private void OnOpenDownloadPage(string url)
+		{
+			if (!LinkLauncher.Open(url))
+				_logger.LogError("Unable to open the download page at {downloadUrl}.", url);
+		}
+
 		private void ApplyStatus(UpdateStatus status)
 		{
 			_status = status ?? new UpdateStatus(EUpdateState.Unknown);
@@ -477,6 +513,9 @@ namespace CapFrameX.ViewModel
 
 			RaisePropertyChanged(nameof(StatusText));
 			RaisePropertyChanged(nameof(IsChecking));
+			RaisePropertyChanged(nameof(HasServerState));
+			RaisePropertyChanged(nameof(IsServerUnreachable));
+			RaisePropertyChanged(nameof(ServerStateText));
 			RaisePropertyChanged(nameof(IsDownloading));
 			RaisePropertyChanged(nameof(IsUpdateAvailable));
 			RaisePropertyChanged(nameof(IsUpdateReadyToInstall));

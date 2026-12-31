@@ -434,6 +434,7 @@
     "ColorbarView_MinimizeToTray": "Сворачивать в область уведомлений",
     "ColorbarView_MoreCloselyReflectsDisplayedFrames": "Ближе к кадрам на экране и рекомендуется при генерации кадров.",
     "ColorbarView_NetworkTarget": "Сетевая цель",
+    "ColorbarView_NotEveryNetworkReachesThe": "Сервер обновлений доступен не из каждой сети. Последнюю версию можно скачать и здесь:",
     "ColorbarView_NumberOfPresentEventsPresentMon": "Сколько событий представления PresentMon держит в кольцевом буфере (--set_circular_buffer_size). Увеличьте, если на очень высоком FPS теряются кадры; у PresentMon по умолчанию 2048.\nИзменение перезапускает службу захвата. Пока служба остановлена или идёт захват, параметр заблокирован.",
     "ColorbarView_OSDHTTPURL": "HTTP-адрес OSD",
     "ColorbarView_OSDLanguage": "Язык OSD",
@@ -1712,6 +1713,9 @@
     "UpdateViewModel_RestartingToInstall": "CapFrameX закрывается для установки версии {0}...",
     "UpdateViewModel_RollBack": "ОТКАТИТЬ",
     "UpdateViewModel_RollBackCapFrameX": "Откат CapFrameX",
+    // State of the update server beside the update status, in the upper right corner of its box
+    "UpdateViewModel_ServerNotReachable": "Сервер обновлений недоступен",
+    "UpdateViewModel_ServerReachable": "Сервер обновлений доступен",
     "UpdateViewModel_TheUpdateCheckFailed": "Не удалось проверить обновления.",
     "UpdateViewModel_TheUpdateCheckWasCancelled": "Проверка обновлений была отменена.",
     "UpdateViewModel_TheUpdateServerCouldNotBeReached": "Не удалось связаться с сервером обновлений.",

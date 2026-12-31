@@ -468,6 +468,7 @@
     "ColorbarView_MinimizeToTray": "트레이로 최소화",
     "ColorbarView_MoreCloselyReflectsDisplayedFrames": "실제로 표시되는 프레임을 더 잘 반영하며, 프레임 생성 사용 시 권장됩니다.",
     "ColorbarView_NetworkTarget": "네트워크 대상",
+    "ColorbarView_NotEveryNetworkReachesThe": "일부 네트워크에서는 업데이트 서버에 연결할 수 없습니다. 최신 버전은 여기에서도 다운로드할 수 있습니다:",
     "ColorbarView_NumberOfPresentEventsPresentMon": "PresentMon이 순환 버퍼에 보관할 Present 이벤트 수입니다(--set_circular_buffer_size). 매우 높은 프레임 레이트에서 프레임이 누락되면 이 값을 높이세요. PresentMon의 기본값은 2048입니다.\n변경하면 캡처 서비스를 다시 시작하므로 잠시 시간이 걸립니다. 서비스가 중지되어 있거나 캡처 중일 때는 설정을 변경할 수 없습니다.",
     "ColorbarView_OSDHTTPURL": "OSD HTTP URL",
     "ColorbarView_OSDLanguage": "OSD 언어",
@@ -1896,6 +1897,9 @@
     "UpdateViewModel_RestartingToInstall": "버전 {0}을(를) 설치하기 위해 CapFrameX를 종료합니다...",
     "UpdateViewModel_RollBack": "롤백",
     "UpdateViewModel_RollBackCapFrameX": "CapFrameX 롤백",
+    // State of the update server beside the update status, in the upper right corner of its box
+    "UpdateViewModel_ServerNotReachable": "업데이트 서버 연결 불가",
+    "UpdateViewModel_ServerReachable": "업데이트 서버 연결 가능",
     "UpdateViewModel_TheUpdateCheckFailed": "업데이트 확인에 실패했습니다.",
     // Status message when update check is cancelled by user
     "UpdateViewModel_TheUpdateCheckWasCancelled": "업데이트 확인이 취소되었습니다.",

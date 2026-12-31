@@ -86,6 +86,15 @@ Version comparison is normalized to `Major.Minor.Build`: assembly versions carry
 that manifests do not, and `Version` sorts an unset component below zero, so `1.9.1` would otherwise
 look older than `1.9.1.0`.
 
+Strato, where the update server runs, filters whole networks abroad and does not lift that (its support, December
+2026). On 2026-12-31, 29 of 64 networks measured could not reach it, mostly home providers in Latin America and Asia,
+over IPv6 neither; GitHub and the server of capframex.com answered all 64. So the UPDATE page says beside the update status
+whether the server answered the last check (`IUpdateService.IsServerReachable`), and while it did not, it names the
+download pages on GitHub and capframex.com (`UpdateViewModel.GitHubDownloadUrl`, `WebsiteDownloadUrl`). There is no ping
+of its own: the state is the answer to the catalog request, and opening the page asks again unless the last check had an answer
+(`CheckServerUnlessReachable`), also with "Check on start" off. **Neither page may move to the Strato server**, or
+those who need it cannot open it. Tests: `UpdatePageTest`, `UpdateViewModelTest`, `UpdateServiceTimeoutTest`.
+
 One shared `UpdateViewModel` singleton backs all three surfaces: the indicator on the right of the
 status bar (`StateView`), the UPDATE tab in the options popup (`ColorbarView`), and the embedded
 dialog. The dialog's `DialogHost` sits in `Shell.xaml`, not in the options popup — a `DialogHost`

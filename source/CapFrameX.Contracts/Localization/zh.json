@@ -467,6 +467,7 @@
     "ColorbarView_MinimizeToTray": "最小化到托盘",
     "ColorbarView_MoreCloselyReflectsDisplayedFrames": "更贴近实际显示的帧，推荐在使用帧生成 (Frame Generation) 时选用。",
     "ColorbarView_NetworkTarget": "网络目标",
+    "ColorbarView_NotEveryNetworkReachesThe": "并非所有网络都能连接到更新服务器。也可以从以下页面下载最新版本：",
     "ColorbarView_NumberOfPresentEventsPresentMon": "PresentMon 在其环形缓冲区中保留的 present 事件数量 (--set_circular_buffer_size)。如果在极高帧率下出现丢帧，请调大此值；PresentMon 自身的默认值为 2048。\n更改此项会重启捕获服务，需要片刻时间。服务停止或正在捕获时，此设置将被锁定。",
     "ColorbarView_OSDHTTPURL": "OSD HTTP URL",
     "ColorbarView_OSDLanguage": "OSD 语言",
@@ -1895,6 +1896,9 @@
     "UpdateViewModel_RestartingToInstall": "CapFrameX 将关闭以安装版本 {0}...",
     "UpdateViewModel_RollBack": "回滚",
     "UpdateViewModel_RollBackCapFrameX": "回滚 CapFrameX",
+    // State of the update server beside the update status, in the upper right corner of its box
+    "UpdateViewModel_ServerNotReachable": "更新服务器无法连接",
+    "UpdateViewModel_ServerReachable": "更新服务器可以连接",
     "UpdateViewModel_TheUpdateCheckFailed": "检查更新失败。",
     // Status message when update check is cancelled by user
     "UpdateViewModel_TheUpdateCheckWasCancelled": "检查更新已取消。",

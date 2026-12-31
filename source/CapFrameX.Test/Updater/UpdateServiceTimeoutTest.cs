@@ -68,7 +68,57 @@ namespace CapFrameX.Test.Updater
 			Assert.AreEqual(EUpdateState.Failed, status.State);
 			Assert.AreEqual("UpdateViewModel_TheUpdateServerCouldNotBeReached", status.LocalizedMessage.Key);
 			Assert.AreSame(status, service.CurrentStatus);
+			Assert.IsFalse(service.IsServerReachable);
 			AssertSingleError(CatalogUri, ShortTimeout);
+		}
+
+		[TestMethod]
+		public async Task CheckForUpdate_KnowsWhetherTheServerAnswered()
+		{
+			var service = NewService(NoTimeout, NoTimeout);
+			Assert.IsNull(service.IsServerReachable, "Nobody has asked the server yet.");
+
+			_server.Failure = new HttpRequestException("No route to the host.");
+			var status = await service.CheckForUpdateAsync().WaitAsync(TestLimit);
+			Assert.AreEqual("UpdateViewModel_TheUpdateServerCouldNotBeReached", status.LocalizedMessage.Key);
+			Assert.IsFalse(service.IsServerReachable);
+
+			_server.Failure = null;
+			_server.AnswersTheCatalog = true;
+			await service.CheckForUpdateAsync().WaitAsync(TestLimit);
+			Assert.IsTrue(service.IsServerReachable);
+		}
+
+		// The catalog is refused, but the server is there: other download pages would be no answer to that.
+		[TestMethod]
+		public async Task CheckForUpdate_RejectedCatalog_IsAReachableServer()
+		{
+			_server.AnswersTheCatalog = true;
+			_server.CatalogSchemaVersion = 3;
+			var service = NewService(NoTimeout, NoTimeout);
+
+			var status = await service.CheckForUpdateAsync().WaitAsync(TestLimit);
+
+			Assert.AreEqual(EUpdateState.Failed, status.State);
+			Assert.IsTrue(service.IsServerReachable);
+		}
+
+		// The status is what the view model listens to, so the answer has to be there with it.
+		[TestMethod]
+		public async Task CheckForUpdate_TheStatusComesAfterTheStateOfTheServer()
+		{
+			var service = NewService(ShortTimeout, NoTimeout);
+			bool? withTheStatus = null;
+			using (service.StatusStream.Subscribe(status =>
+			{
+				if (status.State == EUpdateState.Failed)
+					withTheStatus = service.IsServerReachable;
+			}))
+			{
+				await service.CheckForUpdateAsync().WaitAsync(TestLimit);
+			}
+
+			Assert.IsFalse(withTheStatus);
 		}
 
 		[TestMethod]
@@ -99,6 +149,7 @@ namespace CapFrameX.Test.Updater
 
 				Assert.AreEqual(EUpdateState.Unknown, status.State);
 				Assert.AreEqual("UpdateViewModel_TheUpdateCheckWasCancelled", status.LocalizedMessage.Key);
+				Assert.IsNull(service.IsServerReachable, "A cancelled check says nothing about the server.");
 				AssertNoError();
 			}
 		}
@@ -196,12 +247,20 @@ namespace CapFrameX.Test.Updater
 
 			public bool AnswersTheCatalog { get; set; }
 
+			public int CatalogSchemaVersion { get; set; } = 2;
+
+			/// <summary>What every request ends in, if set.</summary>
+			public Exception Failure { get; set; }
+
 			/// <summary>Completes once a request waits for data that never comes.</summary>
 			public Task Stalled => _stalled.Task;
 
 			protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request,
 				CancellationToken cancellationToken)
 			{
+				if (Failure != null)
+					throw Failure;
+
 				HttpContent content;
 				if (request.RequestUri.AbsoluteUri == PackageUri)
 				{
@@ -222,10 +281,10 @@ namespace CapFrameX.Test.Updater
 				return new HttpResponseMessage(HttpStatusCode.OK) { RequestMessage = request, Content = content };
 			}
 
-			private static string CatalogJson()
+			private string CatalogJson()
 				=> JsonConvert.SerializeObject(new UpdateCatalogManifest
 				{
-					SchemaVersion = 2,
+					SchemaVersion = CatalogSchemaVersion,
 					MinimumVersion = "1.9.0.0",
 					LatestRelease = "1.9.1.0",
 					Releases = new[]

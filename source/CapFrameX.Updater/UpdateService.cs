@@ -48,6 +48,8 @@ namespace CapFrameX.Updater
 
 		public bool IsConfigured => _catalogUri != null;
 
+		public bool? IsServerReachable { get; private set; }
+
 		public Version MinimumRollbackVersion => UpdatePolicy.MinimumRollbackVersion;
 
 		public IReadOnlyList<UpdatePackageInfo> AvailablePackages => _availablePackages;
@@ -116,6 +118,8 @@ namespace CapFrameX.Updater
 					catalog = await DownloadCatalogAsync(timeoutCancellation.Token).ConfigureAwait(false);
 				}
 
+				IsServerReachable = true;
+
 				var packages = ToPackageInfos(catalog, out var rejectReason);
 				if (packages == null)
 				{
@@ -165,6 +169,7 @@ namespace CapFrameX.Updater
 				else
 					_logger.LogError(ex, "Unable to read the update catalog at {catalogUri}.", _catalogUri);
 
+				IsServerReachable = false;
 				return Publish(new UpdateStatus(EUpdateState.Failed, message: "The update server could not be reached.",
 					localizedMessage: new LocalizedText("UpdateViewModel_TheUpdateServerCouldNotBeReached")));
 			}

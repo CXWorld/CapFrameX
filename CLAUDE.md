@@ -178,7 +178,7 @@ Files under `.claude/rules/`:
 
 **Application**
 - `app/startup-and-exit.md`: Main window reveal, unsaved settings, session marker, autostart
-- `app/update-service.md`: Catalog, signature and version checks, staged install, rollback
+- `app/update-service.md`: Catalog, unreachable server, signature and version checks, staged install, rollback
 - `app/remote-api.md`: `/api/osd`, `/ws/osd`, server lifetime, who may call the server and MCP
 - `app/hotkeys.md`: Keyboard hook, stalls, raw input witness
 - `app/localization.md`: Catalogs, tile designer languages, RTSS code page, metric name lengths
