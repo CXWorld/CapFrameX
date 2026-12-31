@@ -16,8 +16,8 @@ internal sealed class WindowsEmbeddedController : EmbeddedController
     private readonly ILpcAcpiEc _lpcAcpiEc = new LpcAcpiEc();
     private readonly bool _useBankSwitching;
 
-    public WindowsEmbeddedController(IEnumerable<EmbeddedControllerSource> sources, MainboardSensorNames names, int chipPosition, ISettings settings, ISensorConfig sensorConfig, bool useBankSwitching, bool areEstimates)
-        : base(sources, names, chipPosition, settings, sensorConfig, areEstimates: areEstimates)
+    public WindowsEmbeddedController(IEnumerable<EmbeddedControllerSource> sources, MainboardSensorNames names, int chipPosition, ISettings settings, ISensorConfig sensorConfig, bool useBankSwitching, MainboardAddition addition)
+        : base(sources, names, chipPosition, settings, sensorConfig, addition: addition)
     {
         _useBankSwitching = useBankSwitching;
     }

@@ -28,18 +28,23 @@ namespace CapFrameX.Test.Sensor.Mainboard
                 var known = EmbeddedController.GetSources(addition.ControllerOf).Select(source => source.Name).ToArray();
                 foreach (string sensor in addition.ControllerSensors)
                     Assert.Contains(sensor, known, $"{addition.ControllerOf} has no {sensor}.");
+                foreach (string sensor in addition.ControllerEstimates)
+                    Assert.Contains(sensor, addition.ControllerSensors);
+                Assert.HasCount(addition.Inputs.Count, addition.Inputs.Select(input => (input.Type, input.Index)).Distinct());
             }
         }
 
-        // Issue 541: he misses the VRM temperature, and T_Sensor is in his water loop.
+        // Issue 541: he misses the VRM temperature, and T_Sensor is in his water loop. The board has headers for the others,
+        // with nothing connected yet.
         [TestMethod]
-        public void TheApexEncoreHasTheVrmAndTheTSensorOfItsController()
+        public void TheApexEncoreHasTheSensorsOfItsController()
         {
-            var sources = EmbeddedController.GetSources(MainboardIdentity.Create(Asus, ApexEncore));
+            var identity = MainboardIdentity.Create(Asus, ApexEncore);
+            var sources = EmbeddedController.GetSources(identity);
 
-            CollectionAssert.AreEquivalent(new[] { "VRM", "T Sensor" }, sources.Select(source => source.Name).ToArray(), "HWiNFO shows no water sensors on this board.");
-            Assert.AreEqual(0x0033, sources.Single(source => source.Name == "VRM").Register);
-            Assert.AreEqual(0x0109, sources.Single(source => source.Name == "T Sensor").Register);
+            CollectionAssert.AreEqual(new[] { ("VRM", 0x0033), ("T Sensor", 0x0109), ("Water In", 0x0100), ("Water Out", 0x0101), ("Water Flow", 0x00BC), ("CPU Optional Fan", 0x00B0) },
+                sources.Select(source => (source.Name, (int)source.Register)).ToArray());
+            CollectionAssert.AreEqual(new[] { "VRM", "T Sensor" }, sources.Select(source => source.Name).Where(name => !MainboardAdditions.Find(identity).IsEstimate(name)).ToArray());
         }
 
         // Looking for a controller writes to it.
@@ -66,8 +71,8 @@ namespace CapFrameX.Test.Sensor.Mainboard
 
         // The pump at W_PUMP+ was "Fan #6", and he took the empty header "AIO Pump" for it.
         [TestMethod]
-        [DataRow(ApexEncore, "Mainboard Water Pump (est.)")]
-        [DataRow("rog maximus z790 apex encore ", "Mainboard Water Pump (est.)")]
+        [DataRow(ApexEncore, "Mainboard Water Pump")]
+        [DataRow("rog maximus z790 apex encore ", "Mainboard Water Pump")]
         [DataRow("ROG STRIX Z790-A GAMING WIFI D4", "Mainboard Fan #6")]
         public void ThePumpHeaderHasItsNameOnTheReportedBoardOnly(string product, string name)
         {
@@ -76,6 +81,59 @@ namespace CapFrameX.Test.Sensor.Mainboard
             Assert.IsFalse(isKnown);
             Assert.AreEqual(name, sensors.Single(sensor => sensor.Type == SensorType.Fan && sensor.Index == 5).Name);
             Assert.AreEqual("Mainboard AIO Pump (est.)", sensors.Single(sensor => sensor.Type == SensorType.Fan && sensor.Index == 6).Name);
+        }
+
+        /// <summary>
+        /// The inputs of his log of 2026-12-29 and what HWiNFO showed on the board: Vcore 1.350 to 1.385 V, Chassis1 2441 to
+        /// 2542 RPM, Chassis2 2323 to 2364, Extra Flow Fan 4153 to 4340, W_PUMP+ 4873 to 4945. The expected voltages are
+        /// values HWiNFO showed as current, minimum or maximum.
+        /// </summary>
+        [TestMethod]
+        public void TheApexEncoreShowsWhatHwinfoShows()
+        {
+            var chip = new SimulatedNct6798D()
+                .Temperature(0x073, 0x100, 16, 45).Temperature(0x075, 0x200, 2, 34).Temperature(0x077, 0x300, 1, 28)
+                .Fan(0, 2528).Fan(1, 0).Fan(2, 2347).Fan(3, 4313).Fan(4, 0).Fan(5, 4873).Fan(6, 0)
+                .Voltage(0, 1.2321).Voltage(1, 1.0081).Voltage(2, 1.7041).Voltage(3, 1.6481).Voltage(4, 1.0081).Voltage(5, 1.1041)
+                .Voltage(6, 0.0561).Voltage(7, 1.6961).Voltage(9, 0.5201).Voltage(10, 0.6481).Voltage(11, 0.5441).Voltage(12, 1.0481)
+                .Voltage(13, 0.6241).Voltage(14, 0.9121).Voltage(15, 0.9681);
+            var board = MainboardSensorDemandTest.CreateBoard(chip, null, Asus, ApexEncore);
+            foreach (var hardware in board.SubHardware)
+                hardware.Update();
+
+            var sensors = board.SubHardware.SelectMany(hardware => hardware.Sensors).ToDictionary(sensor => (sensor.SensorType, sensor.Name), sensor => sensor.Value);
+
+            foreach (var (name, volts) in new[]
+            {
+                ("Vcore", 1.368f), ("+5V", 5.040f), ("AVCC", 3.408f), ("+3.3V", 3.296f), ("+12V", 12.096f), ("IVR Atom L2 Cluster #1", 1.104f),
+                ("+3V Standby", 3.392f), ("CPU Termination", 1.040f), ("IMC VDD", 1.439f), ("CPU L2", 1.088f), ("PCH", 1.048f),
+                ("CPU System Agent", 1.248f), ("CPU Input Auxiliary", 1.824f)
+            })
+                Assert.AreEqual(volts, sensors[(SensorType.Voltage, "Mainboard " + name)].Value, 0.001f, name);
+            Assert.AreEqual(13, sensors.Keys.Count(key => key.SensorType == SensorType.Voltage), "VIN4 and VIN9 have no meaning, the monitor of the battery is off.");
+
+            Assert.AreEqual(28f, sensors[(SensorType.Temperature, "Mainboard System")]);
+            Assert.AreEqual(2528f, sensors[(SensorType.Fan, "Mainboard Chassis Fan #1")].Value, 5f);
+            Assert.AreEqual(2347f, sensors[(SensorType.Fan, "Mainboard Chassis Fan #2")].Value, 5f);
+            Assert.AreEqual(4313f, sensors[(SensorType.Fan, "Mainboard Extra Flow Fan")].Value, 10f);
+            Assert.AreEqual(4873f, sensors[(SensorType.Fan, "Mainboard Water Pump")].Value, 10f);
+
+            // Nothing is connected to these headers, so nobody could compare them.
+            Assert.IsTrue(sensors.ContainsKey((SensorType.Fan, "Mainboard CPU Fan (est.)")));
+            Assert.IsTrue(sensors.ContainsKey((SensorType.Fan, "Mainboard AIO Pump (est.)")));
+        }
+
+        [TestMethod]
+        public void AnOpenInputOfAReportedBoardIsNoSensor()
+        {
+            var chip = new FakeSuperIO(Chip.NCT6798D);
+            chip.Temperatures[2] = 0;
+            chip.Fans[3] = null;
+
+            var sensors = MainboardSensorCatalog.Create(chip, MainboardIdentity.Create(Asus, ApexEncore), 0, 0, new MainboardSensorNames(), out _);
+
+            Assert.IsFalse(sensors.Any(sensor => sensor.Type == SensorType.Temperature && sensor.Index == 2));
+            Assert.IsFalse(sensors.Any(sensor => sensor.Type == SensorType.Fan && sensor.Index == 3));
         }
 
         // "TSENSOR" looked like the header T_Sensor and showed 21 instead of 29 °C.

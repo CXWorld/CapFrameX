@@ -341,24 +341,77 @@ namespace CapFrameX.Test.Sensor.Mainboard
         }
 
         /// <summary>
-        /// The values HWiNFO shows on the board of issue 541. Its entry follows from another board, which the names tell.
+        /// The values HWiNFO shows on the board of issue 541. The names of an entry nobody has compared yet say so.
         /// </summary>
         [TestMethod]
-        public void AReportedBoardIsReadLikeItsRelativesAndMarked()
+        [DataRow(true, "")]
+        [DataRow(false, " (est.)")]
+        public void AReportedBoardIsReadLikeItsRelatives(bool isConfirmed, string mark)
         {
             _chip[0x0033] = 42;
             _chip[0x0109] = 29;
-            var sources = EmbeddedController.GetSources(MainboardIdentity.Create("ASUSTeK COMPUTER INC.", "ROG MAXIMUS Z790 APEX ENCORE"));
-            _controller = new TestController(sources, _config, _chip, true, () => _now, true);
+            _chip[0x0100] = 27;
+            _chip[0x0101] = 28;
+            _chip[0x00BC] = 0x0A;
+            _chip[0x00BD] = 0x50;
+            _controller = CreateReported(isConfirmed);
             Poll();
             Assert.AreEqual(0, _chip.Accesses);
 
             using (ChooseAll())
                 Poll();
 
-            Assert.AreEqual(42f, Value("Mainboard VRM (est.)"));
-            Assert.AreEqual(29f, Value("Mainboard T Sensor (est.)"));
-            CollectionAssert.AreEquivalent(new[] { 0x0033, 0x0109 }, _chip.Reads.ToArray());
+            Assert.AreEqual(42f, Value(Vrm + mark));
+            Assert.AreEqual(29f, Value(TSensor + mark));
+            Assert.AreEqual(27f, Value(WaterIn + " (est.)"), "Nobody could compare the water sensors.");
+            Assert.AreEqual(28f, Value("Mainboard Water Out (est.)"));
+            Assert.AreEqual(2640f / 42f * 60f, Value("Mainboard Water Flow (est.)").Value, 0.1f);
+            Assert.AreEqual(1400f, Value(OptionalFan + " (est.)"));
+            CollectionAssert.AreEquivalent(new[] { 0x0033, 0x00B0, 0x00B1, 0x00BC, 0x00BD, 0x0100, 0x0101, 0x0109 }, _chip.Reads.ToArray());
+        }
+
+        /// <summary>
+        /// The registers of the water sensors lie between those of VRM and T_Sensor, which users have chosen already. The
+        /// number of a sensor in its identifier is part of what they saved.
+        /// </summary>
+        [TestMethod]
+        public void ASensorAddedToAReportedBoardTakesNoNumberOfAnother()
+        {
+            _controller = CreateReported(true);
+
+            Assert.AreEqual("/lpc/ec/temperature/0", Find(Vrm).Identifier.ToString());
+            Assert.AreEqual("/lpc/ec/temperature/1", Find(TSensor).Identifier.ToString());
+            Assert.AreEqual("/lpc/ec/temperature/2", Find(WaterIn + " (est.)").Identifier.ToString());
+
+            Choose(TSensor);
+            _chip[0x0109] = 29;
+            Poll();
+            Assert.AreEqual(29f, Value(TSensor));
+            CollectionAssert.AreEquivalent(new[] { 0x0109 }, _chip.Reads.ToArray());
+        }
+
+        // Linux knows these values of an open header, which differ between the generations of the controller.
+        [TestMethod]
+        [DataRow(-40)]
+        [DataRow(-60)]
+        [DataRow(-62)]
+        public void AHeaderWithNothingConnectedHasNoValue(int blank)
+        {
+            _chip[0x0100] = unchecked((byte)(sbyte)blank);
+            _chip[0x003D] = unchecked((byte)(sbyte)blank);
+            _chip[0x0031] = 60;
+            using (ChooseAll())
+                Poll();
+
+            Assert.IsNull(Value(WaterIn));
+            Assert.IsNull(Value(TSensor));
+            Assert.AreEqual(60f, Value(Vrm));
+        }
+
+        private EmbeddedController CreateReported(bool isConfirmed)
+        {
+            var identity = MainboardIdentity.Create("ASUSTeK COMPUTER INC.", "ROG MAXIMUS Z790 APEX ENCORE");
+            return new TestController(EmbeddedController.GetSources(identity), _config, _chip, true, () => _now, MainboardAdditions.Find(identity) with { IsConfirmed = isConfirmed });
         }
 
         private EmbeddedController Create(bool hasBanks, params EmbeddedControllerSource[] sources)
@@ -397,8 +450,8 @@ namespace CapFrameX.Test.Sensor.Mainboard
 
         private ISensor Find(string name) => _controller.Sensors.Single(sensor => sensor.Name == name);
 
-        private sealed class TestController(IEnumerable<EmbeddedControllerSource> sources, SensorConfig config, SimulatedController chip, bool hasBanks, Func<long> clock, bool areEstimates = false)
-            : EmbeddedController(sources, new MainboardSensorNames(), 0, CreateSettings(), config, clock, areEstimates)
+        private sealed class TestController(IEnumerable<EmbeddedControllerSource> sources, SensorConfig config, SimulatedController chip, bool hasBanks, Func<long> clock, MainboardAddition addition = null)
+            : EmbeddedController(sources, new MainboardSensorNames(), 0, CreateSettings(), config, clock, addition)
         {
             protected override IEmbeddedControllerIO AcquireIOInterface()
                 => chip.IsHeld ? throw new WindowsEmbeddedControllerIO.BusMutexLockingFailedException() : new WindowsEmbeddedControllerIO(chip, hasBanks);

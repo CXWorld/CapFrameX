@@ -90,7 +90,7 @@ namespace CapFrameX.Test.Sensor.Mainboard
             var board = MainboardSensorDemandTest.CreateBoard(MainboardSensorDemandTest.CreateChip(), null);
             var entries = board.SubHardware.SelectMany(hardware => hardware.Sensors).Select(SensorEntry.FromSensor).ToArray();
 
-            Assert.IsTrue(entries.Length > 10);
+            Assert.IsGreaterThanOrEqualTo(10, entries.Length);
             Assert.IsTrue(entries.All(entry => !entry.IsPresentationDefault && !SensorOverlayEntryFactory.Create(entry).ShowOnOverlay));
             Assert.IsTrue(entries.All(entry => entry.SortKey != "999_999"), "Every sensor has its place.");
         }

@@ -30,6 +30,12 @@ internal static class MainboardSensorCatalog
     internal const double MinimumShareOfPlatform = 0.8;
     internal const double MinimumShareOfMaker = 0.9;
 
+    // Only these two show by themselves whether the divider is right: the power supply keeps them within 5 %. Two dividers
+    // that differ by less than 1 % are the same, the tables have 12 and 11.98 for the same rail.
+    private static readonly IReadOnlyDictionary<string, float> SupplyVoltages = new Dictionary<string, float> { ["+12V"] = 12, ["+5V"] = 5 };
+    private const float SupplyTolerance = 0.1f;
+    private const float DividerTolerance = 0.01f;
+
     // An input without a sensor reads far off or at a limit of the register.
     private const float LowestPlausibleTemperature = 1;
     private const float HighestPlausibleTemperature = 110;
@@ -67,10 +73,26 @@ internal static class MainboardSensorCatalog
         else
         {
             IReadOnlyList<BoardInputs> others = GetOtherBoards(superIO, board, chipIndex, standard);
+            MainboardAddition addition = MainboardAdditions.Find(board);
             foreach (Input input in GetAllInputs(superIO, board, standard))
             {
+                if (addition?.GetInput(input.Type, input.Index) is { } reported)
+                {
+                    if (IsConnected(superIO, input))
+                    {
+                        resolved.Add((new Input(input.Type, input.Index, reported.Name, false, reported.Ri, reported.Rf, 0),
+                                      MainboardSensorNames.Unify(input.Type, reported.Name),
+                                      addition.IsConfirmed ? MainboardSensorOrigin.Board : MainboardSensorOrigin.Estimate,
+                                      "report of a user"));
+                    }
+
+                    continue;
+                }
+
                 if (TryResolveOnUnknownBoard(superIO, board, input, others, out string name, out MainboardSensorOrigin origin, out string evidence))
                     resolved.Add((input, name, origin, evidence));
+                else if (TryEstimateSupply(superIO, input, others, out Input supply, out evidence))
+                    resolved.Add((supply, supply.Name, MainboardSensorOrigin.Estimate, evidence));
             }
         }
 
@@ -141,6 +163,32 @@ internal static class MainboardSensorCatalog
         }
 
         return null;
+    }
+
+    /// <summary>
+    /// The input as +12 V or +5 V of the power supply, with the divider the boards of the maker have there, or null if they
+    /// do not agree on both. ASUS has the same ones on every platform, ASRock another one with almost every chipset.
+    /// </summary>
+    internal static Input EstimateSupply(IReadOnlyList<BoardInputs> boards, int index, out string evidence)
+    {
+        evidence = null;
+        Input[] inputs = GetNamedInputs(boards, SensorType.Voltage, index).Where(input => input.Vf == 0).ToArray();
+        if (inputs.Length < MinimumBoardsOfMaker)
+            return null;
+
+        Input divider = inputs.GroupBy(input => (Name: MainboardSensorNames.Unify(input.Type, input.Name), input.Ri, input.Rf))
+            .OrderByDescending(group => group.Count())
+            .ThenBy(group => group.Key.Name, StringComparer.Ordinal)
+            .ThenBy(group => group.Key.Ri)
+            .Select(group => new Input(SensorType.Voltage, index, group.Key.Name, false, group.Key.Ri, group.Key.Rf, 0))
+            .First();
+
+        if (!SupplyVoltages.ContainsKey(divider.Name))
+            return null;
+
+        int agreeing = inputs.Count(input => MainboardSensorNames.Unify(input.Type, input.Name) == divider.Name && Math.Abs((GetFactor(input) / GetFactor(divider)) - 1) < DividerTolerance);
+        evidence = $"{agreeing} of {inputs.Length} all boards";
+        return agreeing >= MinimumShareOfMaker * inputs.Length ? divider : null;
     }
 
     /// <summary>
@@ -229,8 +277,7 @@ internal static class MainboardSensorCatalog
 
         switch (input.Type)
         {
-            // The dividers differ from board to board. Only the supplies inside the chip have the same one everywhere,
-            // and the core voltage has none.
+            // The dividers differ from board to board. Only the supplies inside the chip have the same one everywhere.
             case SensorType.Voltage:
                 if (input.Hidden || MainboardSensorNames.IsUnnamed(input.Name) || HasDividerOfTheBoard(superIO.Chip, input))
                     return false;
@@ -275,14 +322,6 @@ internal static class MainboardSensorCatalog
             return true;
         }
 
-        if (MainboardAdditions.Find(board)?.Names.TryGetValue((input.Type, input.Index), out string reported) == true)
-        {
-            name = MainboardSensorNames.Unify(input.Type, reported);
-            origin = MainboardSensorOrigin.Estimate;
-            evidence = "report of a user";
-            return true;
-        }
-
         if (input.Type != SensorType.Temperature || !IsNuvoton(superIO.Chip) || input.Index < NuvotonCommonTemperatures)
         {
             name = Estimate(others, input.Type, input.Index, GetChipset(board.ProductName), out evidence);
@@ -307,6 +346,23 @@ internal static class MainboardSensorCatalog
         evidence ??= "input";
         return TryNameByInput(superIO, input, out name);
     }
+
+    // An unknown board can still have another divider. Then the value is far from what the power supply delivers.
+    private static bool TryEstimateSupply(ISuperIO superIO, Input input, IReadOnlyList<BoardInputs> others, out Input supply, out string evidence)
+    {
+        supply = null;
+        evidence = null;
+        if (input.Type != SensorType.Voltage || !IsNuvoton(superIO.Chip) || IsNotMeasured(superIO, input))
+            return false;
+
+        supply = EstimateSupply(others, input.Index, out evidence);
+        return supply != null && IsSupply(supply.Name, superIO.Voltages[input.Index] * GetFactor(supply));
+    }
+
+    internal static bool IsSupply(string name, float? voltage)
+        => voltage != null && SupplyVoltages.TryGetValue(name, out float nominal) && Math.Abs((voltage.Value / nominal) - 1) <= SupplyTolerance;
+
+    private static float GetFactor(Input input) => 1 + (input.Ri / input.Rf);
 
     // The name of an input nobody knows the meaning of: that of the chip's documentation, else its number.
     private static bool TryNameByInput(ISuperIO superIO, Input input, out string name)
@@ -347,11 +403,12 @@ internal static class MainboardSensorCatalog
             .Concat(Enumerable.Range(0, superIO.Voltages.Length).Select(index => Get(SensorType.Voltage, index)));
     }
 
-    private static string[] GetNames(IEnumerable<BoardInputs> boards, SensorType type, int index) => boards
+    private static string[] GetNames(IEnumerable<BoardInputs> boards, SensorType type, int index)
+        => GetNamedInputs(boards, type, index).Select(input => MainboardSensorNames.Unify(type, input.Name)).ToArray();
+
+    private static IEnumerable<Input> GetNamedInputs(IEnumerable<BoardInputs> boards, SensorType type, int index) => boards
         .Select(board => board.Inputs.FirstOrDefault(input => input.Type == type && input.Index == index))
-        .Where(input => input != null && !input.Hidden && !MainboardSensorNames.IsUnnamed(input.Name) && !MainboardSensorNames.IsRelayed(input.Name))
-        .Select(input => MainboardSensorNames.Unify(type, input.Name))
-        .ToArray();
+        .Where(input => input != null && !input.Hidden && !MainboardSensorNames.IsUnnamed(input.Name) && !MainboardSensorNames.IsRelayed(input.Name));
 
     private static string Vote(string[] names, double minimumShare, string group, out string evidence)
     {
@@ -372,8 +429,17 @@ internal static class MainboardSensorCatalog
     // graphics unit at rest, stays: the choice of the user must not depend on it.
     private static bool IsNotMeasured(ISuperIO superIO, Input input) => input.Type == SensorType.Voltage && !superIO.IsVoltageMeasured(input.Index);
 
-    // Boards put a divider in front of this input or not; the tables have both.
-    private static bool HasDividerOfTheBoard(Chip chip, Input input) => IsNuvoton(chip) && !IsNct668X(chip) && input.Name == "CPU Termination";
+    // Boards put a divider in front of these inputs or not; the tables have both. Of the 77 boards with these chips and a
+    // name for the core voltage 30 have one, with the factor 1.11 or 2, also boards with the same chip and socket as others
+    // without. The processor usually reports its core voltage itself.
+    private static bool HasDividerOfTheBoard(Chip chip, Input input) => IsNuvoton(chip) && !IsNct668X(chip) && MainboardSensorNames.Unify(input.Type, input.Name) is "CPU Termination" or "Vcore";
+
+    private static bool IsConnected(ISuperIO superIO, Input input) => input.Type switch
+    {
+        SensorType.Temperature => IsPlausible(superIO.Temperatures[input.Index]),
+        SensorType.Fan => superIO.Fans[input.Index] != null,
+        _ => !IsNotMeasured(superIO, input)
+    };
 
     private static bool IsPlausible(float? temperature) => temperature is >= LowestPlausibleTemperature and <= HighestPlausibleTemperature;
 

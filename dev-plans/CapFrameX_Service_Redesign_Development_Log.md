@@ -7348,6 +7348,24 @@ The readings were counted through the driver calls of the service, since what it
 
 **Known gaps.** No capture was taken with it. Checked on one processor; 1.9 was not started with the change.
 
+## 2026-12-31 - Mainboards of 1.9.4: the Z790 Apex Encore, supply voltages of ASUS
+
+**Scope.** `release/1.9.4` up to `401d8c09` merged: `262c752a` and `6076ac06`. The clocks of Intel processors in `401d8c09` came from this line and were here already. No conflicts. The hardware code was brought over with `sync-hardware-copy.py apply` (four files).
+
+**New in 2.0 through the copy.**
+- *ROG Maximus Z790 Apex Encore*: confirmed by its owner beside HWiNFO, so its sensors lose the "(est.)", and it has its fans, ten voltages and the water sensors. What has nothing connected there stays an estimate. The voltages follow from its log and HWiNFO's values; nobody has compared them in CapFrameX.
+- *No Vcore on unknown boards with a chip of Nuvoton*: 30 of 77 boards have a divider there, and the value was wrong on the first board somebody checked.
+- *+5 V and +12 V on unknown boards of ASUS*, listed only if the value at the start is within 10 % of it.
+- *Headers with nothing connected* read -60 or -62 on some controllers and show no value now, not only at -40.
+
+**Held against 2.0.** Nothing of its own code had to change.
+- `OverlaySources.LabelOf` shortens the new names as 1.9 does ("+12V", "Water In", but "MB Vcore"), and a flow has its unit (L/h).
+- A sensor that loses the "(est.)" stays the one a design or a capture chose, since `SensorIdentity` leaves the note out.
+- Who chose the Vcore of an unknown board has a tile without a value now, as in 1.9.4.
+
+**Verification.** `CapFrameX.Service.Windows.sln` builds. Its telemetry (104), platform (404, 6 skipped), application (283) and shared (1,149, 7 skipped) tests pass, and so do the 741 sensor tests of 1.9 in this line. `sync-hardware-copy.py check` finds no difference.
+
+**Known gaps.** 2.0 has not read a desktop board yet, these included. The capture and overlay window tests were left out, as a service was running on the PC. The ROG Strix Z790-A Gaming WiFi D4 (`ce6d0f6a`) came into 1.9.4 later the same day and is not part of this.
 
 ## Documentation Rules For Future Steps
 
