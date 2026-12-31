@@ -20,6 +20,13 @@ downloads the installer package into the updates folder. The catalog URI comes f
 `UpdateCatalogUri` key in `App.config`; **while it is empty the whole feature stays inert** and no
 update UI appears. The wire format is documented by `CapFrameX.Updater/update-manifest.sample.json`.
 
+A server that does not answer is no cancel. Only a cancel by the caller or `CancelDownload()` reads
+"cancelled"; the timeouts of the catalog (15 s) and the download (30 min) end in `Failed` with the text of
+an unreachable server or a failed download, and `CapFrameX.log` names the URI and the timeout. Until 1.9.4
+both timeouts read as cancelled and the check logged nothing (issue 547). Tests: `UpdateServiceTimeoutTest`,
+whose requests end in a message handler of the test (internal constructor of `UpdateService`), never in the
+network.
+
 The installer replaces the files of the running app, so the instance that downloaded the package
 never starts it. `UpdateInstaller.TryStartPendingUpdate` runs in `App.OnStartup`
 **before the bootstrapper builds the container** — it reads the `pending-update.json` marker,
