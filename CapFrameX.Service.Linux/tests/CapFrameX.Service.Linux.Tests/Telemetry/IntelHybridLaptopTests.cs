@@ -1,3 +1,5 @@
+using CapFrameX.Service.Application.Overlay;
+using CapFrameX.Service.Contracts.Frames;
 using CapFrameX.Service.Contracts.Telemetry;
 using CapFrameX.Service.Core.Platform;
 
@@ -21,6 +23,8 @@ public sealed class IntelHybridLaptopTests
                 "/intelcpu/0/load/0 | CPU Total | load | % | cpu.load | logged",
                 "/intelcpu/0/load/1 | CPU Max | load | % | - | logged",
                 "/intelcpu/0/clock/0 | CPU Max | clock | MHz | cpu.clock | logged",
+                "/intelcpu/0/clock/1000 | CPU P Max | clock | MHz | - | -",
+                "/intelcpu/0/clock/1001 | CPU E Max | clock | MHz | - | -",
                 "/intelcpu/0/temperature/1 | CPU Package | temperature | °C | cpu.temp | logged",
                 "/intelcpu/0/temperature/1000 | Core Max | temperature | °C | - | -",
                 "/intelcpu/0/temperature/1001 | Core Average | temperature | °C | - | -",
@@ -115,6 +119,21 @@ public sealed class IntelHybridLaptopTests
 
         // A place in the processor is for loads and clocks, as on Windows.
         Assert.All(temperatures, temperature => Assert.Null(temperature.Topology));
+    }
+
+    [Fact]
+    public async Task Each_type_of_core_has_its_highest_clock_which_a_design_is_bound_to()
+    {
+        var machine = Machines.IntelHybridLaptop();
+        machine.Attribute("/sys/devices/system/cpu/cpu3/cpufreq/scaling_cur_freq", "4700000");
+        machine.Attribute("/sys/devices/system/cpu/cpu15/cpufreq/scaling_cur_freq", "3600000");
+        await using var source = machine.CreateSource();
+        var sensors = await source.GetSensorsAsync();
+
+        var values = await source.ReadByIdAsync(["/intelcpu/0/clock/0", "/intelcpu/0/clock/1000", "/intelcpu/0/clock/1001"]);
+
+        Assert.Equal((4700d, 4700d, 3600d), (values["/intelcpu/0/clock/0"], values["/intelcpu/0/clock/1000"], values["/intelcpu/0/clock/1001"]));
+        Assert.Empty(OverlayBinding.Create(["cpuPCoreClock", "cpuECoreClock"], sensors, FrameMetrics.None, null).UnboundKeys);
     }
 
     [Fact]

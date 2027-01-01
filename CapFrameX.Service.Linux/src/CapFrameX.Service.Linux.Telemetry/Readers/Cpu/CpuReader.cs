@@ -18,7 +18,9 @@ namespace CapFrameX.Service.Linux.Telemetry.Readers.Cpu;
 /// <para>
 /// <b>Clocks</b> from <c>/sys/devices/system/cpu/cpuN/cpufreq/scaling_cur_freq</c>, in kilohertz
 /// (Documentation/admin-guide/pm/cpufreq.rst): one per core - the higher of its threads' - and
-/// "CPU Max" for the highest of the package. What the file holds depends on the kernel: on x86 it
+/// "CPU Max" for the highest of the package. Where the cores are of several types, each type has one
+/// too ("CPU P Max", "CPU E Max", "CPU LPE Max"), which is what a design's P-core and E-core clock
+/// are bound to. What the file holds depends on the kernel: on x86 it
 /// has been the frequency measured from the APERF and MPERF counters at the last tick, elsewhere
 /// and with other configurations the frequency the governor last asked for. Either way it is not
 /// the clock the Windows source reads from the processor's own registers, and it can lag or repeat
@@ -35,6 +37,12 @@ namespace CapFrameX.Service.Linux.Telemetry.Readers.Cpu;
 /// </remarks>
 internal sealed class CpuReader : ITelemetryReader
 {
+    /// <summary>The index of the first clock over a type of core: behind every core's, whose number is its index.</summary>
+    private const int FirstTypeIndex = 1000;
+
+    /// <summary>The types of core that have a clock of their own, in the order of Windows.</summary>
+    private static readonly string[] CoreTypes = ["P", "E", "LPE"];
+
     /// <inheritdoc />
     public string Name => TelemetryReaders.Cpu;
 
@@ -139,6 +147,21 @@ internal sealed class CpuReader : ITelemetryReader
                 core.Name,
                 pass => HighestMegahertz(pass, files),
                 new CpuTopology(core.CoreType, core.Number)));
+        }
+
+        // As the library has them on Windows, and like there only where there is more than one type.
+        if (cores.Select(core => core.Core.CoreType).Distinct(StringComparer.Ordinal).Count() > 1)
+        {
+            for (var type = 0; type < CoreTypes.Length; type++)
+            {
+                IReadOnlyList<string> files = [.. cores.Where(core => core.Core.CoreType == CoreTypes[type]).SelectMany(core => core.Files)];
+
+                if (files.Count > 0)
+                {
+                    context.Add(LinuxSensor.Create(
+                        hardware, SensorKind.Clock, FirstTypeIndex + type, $"CPU {CoreTypes[type]} Max", pass => HighestMegahertz(pass, files)));
+                }
+            }
         }
     }
 

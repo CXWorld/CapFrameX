@@ -7418,7 +7418,7 @@ The readings were counted through the driver calls of the service, since what it
 | Package power with the helper, idle and all threads busy | 20 and 136 W (9800X3D), 4 and 70 W (12600HX) |
 | The service | 1.3 to 2 % of one thread; its memory grows from 266 to 377 MB in 12 minutes, and with a small generation 0 it stays at 292 to 295 MB for eight, so that is the room the runtime takes and no leak |
 
-**Not ours.** Spikes once a second on the invisible screen and twice a second in the test program are there without a service and without the overlay. The window case `fork` and, under X11, `exit-instance-only` fail on RADV without a layer as well, as in December. NVIDIA's driver crashes on a surface without a window while nobody is signed in, also without a layer.
+**Not ours.** Spikes once a second on the invisible screen and twice a second in the test program are there without a service and without the overlay. The window case `fork` and, under X11, `exit-instance-only` fail on RADV without a layer as well, as in December. NVIDIA's driver crashes on a surface without a window, also without a layer, which the README of CapFrameX.OSD.Linux says since December.
 
 **Known gaps.** No real window: that takes a display on the desktop and a sign-in on the notebook, and with it NVIDIA. Key presses and a game follow in the next entry. Display times came on the invisible screen only: for 340 of 343 frames of a Wayland window and, as before, none under X11. After a database was read-only once, SQLite's two files beside it stay so on Linux and captures go on becoming files until they are writable too. In a 32-bit build `core_text` fails, which compares numbers for being equal in the wider registers of the old floating-point unit, and one test of the helper, which is only used in 64 bit.
 
@@ -7457,6 +7457,35 @@ So CapFrameX costs nothing that can be measured while it only runs, and the over
 **Verification.** Windows: Linux tests 610, shared 1,160 (7 skipped), API 330, application 283, analysis 238, data 81, records 82, platform 404 (6 skipped), telemetry 104, power measurement 8, capture 102 (6 skipped). Hotkeys with key presses in gamescope: start, stop, a held key once, Shift+F10 not at all, Alt+R.
 
 **Known gaps.** The memory of the Windows service was not measured, which has the same settings; on December 22 its drawing thread had longer pauses with the workstation collector (61 and 65 ms against 37 and 39), then with the large youngest generation. Compiling the service ahead of time should take much of the 44 MB of compiled code away; that was not tried, as a package of the SDK is missing here. One game on one GPU; NVIDIA and a real display are still open.
+
+## 2027-01-01 - The notebook with somebody signed in: windows, NVIDIA, a real display
+
+**Scope.** What the two entries before left open on the notebook (Pop!_OS 24.04, COSMIC, Core i5-12600HX, UHD 770 and RTX A2000 with driver 595.104.02).
+
+**What ran.**
+- *The overlay's window cases* on both cards under Wayland and X11: 143 pass, 17 are skipped, 8 fail. Every one of the 8 fails without our layer as well: a program that forks, or ends without taking its device or instance apart.
+- *All 41 designs* in the picture on the NVIDIA card (X11) and the Intel GPU (Wayland).
+- *Hotkeys* with a virtual keyboard under X11 and Wayland: start, stop, a held key once, Shift+F10 not at all, Alt+R; only the window in front gets them, also with two programs.
+- *The walk through the service and the failures in a capture* on the NVIDIA card, this time with a value for each of its 96 sensors. The card goes on sleeping while a page reads all sensors and no game runs.
+
+**Corrected.** A design's P-core and E-core clock had no value on Linux, where the sensors were missing. `CpuReader` has "CPU P Max", "CPU E Max" and "CPU LPE Max" now, as the library has on Windows, and only where there are several types of core.
+
+**Memory of the service**, the steps of the entry before: 269 MB with the old settings, 233 with the new ones, 172 and 136 of it private, 9.9 and 7.1 s of processor time.
+
+**The game** in a window of 1920 x 1200, low settings, DLSS Performance, 59 to 60 W at the card's limit. In 3840 x 2400 the card reaches 19 FPS, and the game's own numbers end at 20 below, so they say nothing there.
+
+| | Average FPS | Mean | 5 % low |
+|---|---|---|---|
+| without CapFrameX, no layer loaded | 52.5, 51.7, 52.5 | 52.2 | 36.9 |
+| service running, overlay off | 52.7, 52.4, 52.3 | 52.5 | 37.9 |
+| overlay shown (GREENLINE) | 52.4, 52.4, 51.8 | 52.2 | 37.2 |
+| overlay, capture of 78 s and its sensors | 52.3 | 52.3 | 37.4 |
+
+No difference beyond what single runs have among themselves. The service took 1.0 to 1.2 % of one thread with the overlay off, 1.6 to 2.2 with it and 3.4 with a capture, and 189 to 229 MB.
+
+**Verification.** On each Linux PC 2,783 tests of the service pass (12 skipped).
+
+**Known gaps.** Without the helper the Intel GPU tells no temperature and no power, and its clock reads 0 between two frames. HDR and a second display were not tried.
 
 ## Documentation Rules For Future Steps
 
