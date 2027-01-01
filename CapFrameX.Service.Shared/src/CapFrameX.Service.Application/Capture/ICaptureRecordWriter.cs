@@ -15,7 +15,7 @@ namespace CapFrameX.Service.Application.Capture;
 /// <paramref name="Machine"/> fills them.
 /// </param>
 /// <param name="Machine">The PC the runs were captured on, for a new capture; what nobody could say stays empty.</param>
-/// <param name="GraphicsApi">What the game drew with, as its frames say it ("DXGI", "Vulkan"); <c>null</c> where they do not.</param>
+/// <param name="GraphicsApi">What the game drew with, as its frames say it ("DXGI", "Vulkan", "D3D12 (vkd3d)"); <c>null</c> where they do not.</param>
 /// <param name="PresentationMode">
 /// How its frames were presented where the record format has no number for it: Vulkan's modes ("FIFO"). Else <c>null</c>, and the runs say it.
 /// </param>

@@ -7420,7 +7420,43 @@ The readings were counted through the driver calls of the service, since what it
 
 **Not ours.** Spikes once a second on the invisible screen and twice a second in the test program are there without a service and without the overlay. The window case `fork` and, under X11, `exit-instance-only` fail on RADV without a layer as well, as in December. NVIDIA's driver crashes on a surface without a window while nobody is signed in, also without a layer.
 
-**Known gaps.** No real window, no key press and no game: that takes a display on the desktop and a sign-in on the notebook, and with it NVIDIA. Display times came on the invisible screen only: for 340 of 343 frames of a Wayland window and, as before, none under X11. After a database was read-only once, SQLite's two files beside it stay so on Linux and captures go on becoming files until they are writable too. In a 32-bit build `core_text` fails, which compares numbers for being equal in the wider registers of the old floating-point unit, and one test of the helper, which is only used in 64 bit.
+**Known gaps.** No real window: that takes a display on the desktop and a sign-in on the notebook, and with it NVIDIA. Key presses and a game follow in the next entry. Display times came on the invisible screen only: for 340 of 343 frames of a Wayland window and, as before, none under X11. After a database was read-only once, SQLite's two files beside it stay so on Linux and captures go on becoming files until they are writable too. In a 32-bit build `core_text` fails, which compares numbers for being equal in the wider registers of the old floating-point unit, and one test of the helper, which is only used in 64 bit.
+
+## 2027-01-01 - The service takes less memory, and a real game on Linux
+
+**Scope.** `CapFrameX.Service.Shared/ServiceHost.props`, which both hosts import, and the benchmark of The Last Caretaker with and without CapFrameX on the desktop (RX 9070 XT).
+
+**Found.** Of 259 MB after three captures and five designs the service's own objects were 27, 6 of them the picture data of the design on screen. The rest is the runtime: what the collector keeps, 53 MB of compiled code, 69 MB of program files the system can drop, 31 MB of native libraries. So there was nothing to tidy up in the code, and four settings of the runtime decide.
+
+**Decisions.**
+- *Workstation collector* instead of the web SDK's default of one heap for each core: about 20 threads instead of 38.
+- *No profile-guided recompilation* (`TieredPGO`): 3.5 s of processor time instead of 5.0 in the first minute and a half, and 9 MB less code.
+- *`System.GC.ConserveMemory` 7* and *`System.GC.Gen0MaxBudget` 4 MB.* By default the youngest generation may grow with the processor's cache, 96 MB here. The name matters: `System.GC.Gen0Size` is read from the environment only and does nothing in the configuration file.
+
+| Measured on Linux, 9800X3D, old and new | Before | After |
+|---|---|---|
+| after the start | 138 MB, 62 private | 129 MB, 53 private |
+| after three captures and five designs | 259 MB, 162 private | 213 MB, 116 private |
+| after six minutes of constant use | 297 to 309 MB | 231 to 236 MB |
+| load over these minutes, without the first | 1.5 to 2.5 % of one thread | 1.4 to 2.1 % |
+| pauses of the collector | longest 1.27 ms | 12 collections a minute, longest 1.03 ms |
+
+**The game.** 3840 x 1600, high settings with ray tracing, FSR Quality, no limit, 99 % GPU load, in gamescope without a display. The game's own numbers, after a run to warm up; runs with and without the overlay took turns in one session.
+
+| | Average FPS | Mean | 5 % low |
+|---|---|---|---|
+| without CapFrameX, no layer loaded | 118.1, 117.6, 118.3 | 118.0 | 92.9 |
+| service running, overlay off | 117.9, 118.0, 118.1 | 118.0 | 93.0 |
+| overlay shown (REDLINE) | 117.6, 117.4, 117.7 | 117.6 | 92.9 |
+| overlay, capture of 80 s and its sensors | 117.9 | 117.9 | 92.8 |
+
+So CapFrameX costs nothing that can be measured while it only runs, and the overlay about 0.4 FPS or 0.03 ms a frame, less than the runs without it differ among themselves. The service took 0.8 to 1.3 % of one thread and 167 to 244 MB. F10 started a capture in the game, the service was started anew while the game ran, and the game went on.
+
+**Corrected.** A Proton game's capture said "Vulkan" where the list of programs says "D3D12 (vkd3d)". `LayerFrameSource` gives the frames the name of the list.
+
+**Verification.** Windows: Linux tests 610, shared 1,160 (7 skipped), API 330, application 283, analysis 238, data 81, records 82, platform 404 (6 skipped), telemetry 104, power measurement 8, capture 102 (6 skipped). Hotkeys with key presses in gamescope: start, stop, a held key once, Shift+F10 not at all, Alt+R.
+
+**Known gaps.** The memory of the Windows service was not measured, which has the same settings; on December 22 its drawing thread had longer pauses with the workstation collector (61 and 65 ms against 37 and 39), then with the large youngest generation. Compiling the service ahead of time should take much of the 44 MB of compiled code away; that was not tried, as a package of the SDK is missing here. One game on one GPU; NVIDIA and a real display are still open.
 
 ## Documentation Rules For Future Steps
 

@@ -1,0 +1,20 @@
+<Project>
+
+  <!-- How the service of either platform uses memory. It is a small program that runs all day beside games: of some 260 MB its own data were
+       27, the rest was what .NET keeps by default for a web server under load (development log, 2027-01-01). Measured on a Ryzen 7 9800X3D
+       after captures and changes of the design, together: 259 to 213 MB, 162 to 116 of it its own, and 5.0 to 3.5 s of processor time. -->
+  <PropertyGroup>
+    <!-- The web SDK's default is a heap for every processor core. -->
+    <ServerGarbageCollection>false</ServerGarbageCollection>
+    <!-- Compiling everything once more to watch it run costs more than this service wins by it. -->
+    <TieredPGO>false</TieredPGO>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- From 0 to 9: how soon the collector closes gaps instead of leaving them. -->
+    <RuntimeHostConfigurationOption Include="System.GC.ConserveMemory" Value="7" />
+    <!-- New objects, in bytes, until they are collected. By default as many as the processor's cache holds, which is 96 MB on this one. -->
+    <RuntimeHostConfigurationOption Include="System.GC.Gen0MaxBudget" Value="4194304" />
+  </ItemGroup>
+
+</Project>

@@ -306,11 +306,17 @@ public sealed class LayerFrameSourceTests
         var (source, link, _, _) = Create();
         await using var watch = await source.WatchAsync();
 
+        var subscription = await source.SubscribeAsync(Game);
+
         link.Announce(Game, "Game.exe", engine: engine);
         link.Deliver(Frame(Game, 1));
 
         Assert.Equal(api, Assert.Single(await source.GetPresentingProcessesAsync()).GraphicsApi);
         Assert.Equal(api, LayerFrameSource.GraphicsApiOf(engine));
+
+        // The frames say it too, and with them a capture.
+        link.Lose("over");
+        Assert.Equal(api, Assert.Single(await Drain(subscription)).Runtime);
     }
 
     [Fact]

@@ -375,9 +375,12 @@ public sealed class LayerFrameSource : IFrameSource
                 // A process nobody announced is not listed, but whoever asked for its frames gets them.
                 if (_subscribers.TryGetValue(frame.ProcessId, out var channels))
                 {
+                    // To the layer everything is Vulkan. The game's own interface is what the list shows and a record says.
+                    var delivered = process is null ? frame : frame with { Runtime = process.Api };
+
                     foreach (var channel in channels)
                     {
-                        channel.Writer.TryWrite(frame);
+                        channel.Writer.TryWrite(delivered);
                     }
                 }
             }
