@@ -743,6 +743,8 @@ public sealed class CaptureOrchestrator : IAsyncDisposable
         var outcome = AddToHistory(captured);
         var settings = _settings.Current;
         var gameName = _catalog.GameName(target.ProcessName);
+        var graphicsApi = CaptureSessionBuilder.GraphicsApi(cut.Frames);
+        var presentation = CaptureSessionBuilder.PresentationMode(cut.Frames);
         var summary = $"{Seconds(duration)} · {cut.Frames.Count.ToString("N0", CultureInfo.InvariantCulture)} frames";
 
         (string? Name, string? Driver) gpu;
@@ -760,7 +762,8 @@ public sealed class CaptureOrchestrator : IAsyncDisposable
 
         if (writeSingle)
         {
-            stored = await _writer.WriteAsync(new CaptureRecordRequest(target.ProcessName, gameName, [run], captured.CapturedAt, Machine: machine));
+            stored = await _writer.WriteAsync(new CaptureRecordRequest(
+                target.ProcessName, gameName, [run], captured.CapturedAt, Machine: machine, GraphicsApi: graphicsApi, PresentationMode: presentation));
             problem = stored?.Problem;
 
             if (stored?.FilePath is { } file && outcome?.Index > 0)
@@ -772,7 +775,8 @@ public sealed class CaptureOrchestrator : IAsyncDisposable
         if (outcome?.AggregatedRuns is { } aggregated)
         {
             var together = await _writer.WriteAsync(new CaptureRecordRequest(
-                target.ProcessName, gameName, [.. aggregated.Select(entry => entry.Run)], captured.CapturedAt, Machine: machine));
+                target.ProcessName, gameName, [.. aggregated.Select(entry => entry.Run)], captured.CapturedAt,
+                Machine: machine, GraphicsApi: graphicsApi, PresentationMode: presentation));
             problem ??= together?.Problem;
 
             if (together?.FilePath is { } file)

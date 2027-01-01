@@ -49,7 +49,7 @@ test.describe('the shell against the running service', () => {
     // ask for.
     await expect(page.locator('cx-page-header h1')).toHaveText(listed.records[0].gameName || listed.records[0].name);
     await expect(page.locator('cx-chart canvas').first()).toBeVisible({ timeout: 15_000 });
-    await expect(page.locator('cx-stat-tile')).toHaveCount(settings.analysis.metrics.length);
+    await expect(page.locator('cx-metric-tiles .tile')).toHaveCount(settings.analysis.metrics.length);
     await expect(page.locator('cx-status-bar, cx-shell-header .state').first()).toContainText('Service connected');
 
     await picture(page, testInfo, 'real-default');

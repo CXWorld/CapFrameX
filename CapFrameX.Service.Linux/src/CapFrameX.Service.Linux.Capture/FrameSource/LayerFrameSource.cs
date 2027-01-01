@@ -116,7 +116,25 @@ public sealed class LayerFrameSource : IFrameSource
     }
 
     /// <inheritdoc />
-    public PlatformAvailability Availability => _link.Availability;
+    /// <remarks>
+    /// Between a lost link and the next attempt the link itself calls its daemon worth trying. What the source says then is why the
+    /// frames stopped: a capture that ran asks at that moment, and its game has not ended.
+    /// </remarks>
+    public PlatformAvailability Availability
+    {
+        get
+        {
+            lock (_gate)
+            {
+                if (_watched && _session is null && _lastLoss is { } reason)
+                {
+                    return PlatformAvailability.Unavailable(reason);
+                }
+            }
+
+            return _link.Availability;
+        }
+    }
 
     /// <summary>Whether the link to the layers is started; for tests and diagnostics.</summary>
     public bool IsRunning
@@ -376,12 +394,16 @@ public sealed class LayerFrameSource : IFrameSource
             }
 
             _session = null;
-            ForgetLocked();
 
             // The same reason comes back with every pass while nothing answers; it is said once.
-            if (!string.Equals(reason, _lastLoss, StringComparison.Ordinal))
+            var isNew = !string.Equals(reason, _lastLoss, StringComparison.Ordinal);
+
+            // Before the subscriptions end: whoever reads them asks why.
+            _lastLoss = reason;
+            ForgetLocked();
+
+            if (isNew)
             {
-                _lastLoss = reason;
                 _logger.LogWarning("Vulkan layer: no frames - {Reason}", reason);
             }
         }

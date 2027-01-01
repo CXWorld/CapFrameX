@@ -1,4 +1,5 @@
 using CapFrameX.Data.Session.Contracts;
+using CapFrameX.Service.Records;
 using CapFrameX.Statistics.NetStandard;
 using CapFrameX.Statistics.NetStandard.Contracts;
 
@@ -136,11 +137,13 @@ public sealed class ReportStatistics
         }
 
         // 1.x reads the GPU-busy column of every run as it stands, without the filter the frame
-        // times get.
-        var gpuActive = runs
-            .Where(run => run?.CaptureData?.GpuActive is not null)
-            .SelectMany(run => run.CaptureData.GpuActive)
-            .ToList();
+        // times get. Where nobody measured it the column is all zeros, which is no GPU that did nothing.
+        var gpuActive = runs.Any(run => FrameColumns.HasValues(run?.CaptureData?.GpuActive))
+            ? runs
+                .Where(run => run?.CaptureData?.GpuActive is not null)
+                .SelectMany(run => run.CaptureData.GpuActive)
+                .ToList()
+            : [];
 
         var animationErrors = runs
             .Where(run => run?.CaptureData?.AnimationError is { Length: > 0 })

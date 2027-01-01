@@ -130,10 +130,14 @@ public sealed class ReportStatisticsTests
         Assert.Equal(18.0, described.GpuBusyDeviation);
     }
 
-    [Fact]
-    public void A_capture_without_gpu_busy_times_has_no_gpu_busy_columns()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_capture_without_gpu_busy_times_has_no_gpu_busy_columns(bool zeros)
     {
-        var described = new ReportStatistics(Settings).Describe(Captures.Of(Captures.Run(AnalysisServiceTests.Uneven())));
+        // Zeros are what the format has where nobody measured them, as on Linux.
+        var frametimes = AnalysisServiceTests.Uneven();
+        var described = new ReportStatistics(Settings).Describe(Captures.Of(Captures.Run(frametimes, gpuActive: zeros ? new double[frametimes.Count()] : null)));
 
         Assert.Null(described.GpuBusyAverage);
         Assert.Null(described.GpuBusyDeviation);

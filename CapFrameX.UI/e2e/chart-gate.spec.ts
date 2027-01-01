@@ -1,3 +1,4 @@
+import type { Page } from '@playwright/test';
 import { expect, test } from './gate-page';
 import { api, serviceIsRunning } from './service';
 
@@ -15,6 +16,15 @@ interface RecordSummary {
 interface RecordsPage {
   records: RecordSummary[];
   total: number;
+}
+
+/** How many points the chart drew last, as the page marks it; 0 before the first one. */
+function pointsDrawn(page: Page): Promise<number> {
+  return page.evaluate(() => {
+    const drawn = performance.getEntriesByName('cx-chart-drawn').at(-1) as PerformanceMark | undefined;
+
+    return (drawn?.detail?.points as number | undefined) ?? 0;
+  });
 }
 
 /**
@@ -46,7 +56,17 @@ test.describe('chart gate', () => {
     // own. Not by its text either - a card shows the game, and one game has many captures.
     const card = page.locator(`cx-record-card[data-record-id="${largest.id}"]`);
     await expect(card).toHaveCount(1, { timeout: 15_000 });
-    await card.scrollIntoViewIfNeeded();
+
+    // The record that opened by itself may be this one. Another one first, or the click loads and draws nothing.
+    const another = page.locator(`cx-record-card:not([data-record-id="${largest.id}"])`).first();
+
+    if ((await another.count()) > 0) {
+      await another.click();
+      await expect.poll(() => pointsDrawn(page), { timeout: 30_000 }).not.toBe(largest.frameCount);
+    }
+
+    // Sorting puts new cards into the list, also where the old order had this one in view.
+    await expect(() => card.scrollIntoViewIfNeeded({ timeout: 1_000 })).toPass({ timeout: 15_000 });
 
     // A chart for the record that opened by itself is already on screen, and its mark and its
     // request would otherwise be what gets measured - a pass on a capture forty times smaller.
@@ -63,14 +83,7 @@ test.describe('chart gate', () => {
     // Wait for the chart that carries *this* capture, identified by the point count it recorded.
     await expect
       .poll(
-        () =>
-          page.evaluate(() => {
-            const drawn = performance.getEntriesByName('cx-chart-drawn').at(-1) as
-              | PerformanceMark
-              | undefined;
-
-            return (drawn?.detail?.points as number | undefined) ?? 0;
-          }),
+        () => pointsDrawn(page),
         { timeout: 30_000, message: 'the chart never drew the capture under test' },
       )
       .toBe(largest.frameCount);

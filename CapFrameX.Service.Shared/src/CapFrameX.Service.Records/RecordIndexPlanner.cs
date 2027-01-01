@@ -16,9 +16,10 @@ public static class RecordIndexPlanner
     /// </summary>
     /// <remarks>
     /// Version 2 added the frame-rate metrics the record list shows, version 3 the comment and the
-    /// machine of a record that points at its file, which only imported ones had until then.
+    /// machine of a record that points at its file, which only imported ones had until then, version 4
+    /// takes a column of zeros for no PC latency.
     /// </remarks>
-    public const int CurrentIndexVersion = 3;
+    public const int CurrentIndexVersion = 4;
 
     /// <summary>Compares a folder listing against the index.</summary>
     /// <param name="filesOnDisk">What the capture folder currently holds.</param>

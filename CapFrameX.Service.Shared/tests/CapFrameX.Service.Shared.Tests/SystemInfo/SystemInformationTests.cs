@@ -65,7 +65,7 @@ public sealed class SystemInformationTests
         var system = Create(provider, Cpu);
 
         var asked = system.DescribeAsync(null, null);
-        await Eventually.True(() => system.Now().DeviceName is not null);
+        await Eventually.True(() => system.Now() is { DeviceName: not null, Processor: not null });
         Assert.False(asked.IsCompleted);
         _time.Advance(SystemInformation.Patience);
 

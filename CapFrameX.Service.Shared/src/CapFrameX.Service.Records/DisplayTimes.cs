@@ -21,5 +21,5 @@ public static class DisplayTimes
     /// <summary>Whether a run has display times.</summary>
     /// <param name="data">Its frames.</param>
     public static bool In(ISessionCaptureData? data) =>
-        data?.MsBetweenDisplayChange is { } times && times.Any(time => time > 0 && double.IsFinite(time));
+        FrameColumns.HasValues(data?.MsBetweenDisplayChange);
 }

@@ -414,8 +414,8 @@ public sealed class AnalysisService
 
     private IList<double> GpuActive(ISession session, double start, double end, ERemoveOutlierMethod outliers)
     {
-        // A capture without the column is not an error; the metric simply has no value.
-        if (session.Runs is null || session.Runs.Any(run => run?.CaptureData?.GpuActive is not { Length: > 0 }))
+        // A capture without these times is not an error; the metric simply has no value.
+        if (session.Runs is null || session.Runs.Any(run => !FrameColumns.HasValues(run?.CaptureData?.GpuActive)))
         {
             return new List<double>();
         }

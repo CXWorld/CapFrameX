@@ -11,8 +11,9 @@ public sealed class RecordSummaryFactoryTests
 {
     private static readonly RecordFileReader Reader = new();
 
-    private static RecordSummary Summarise(string json, string path = @"C:\captures\CapFrameX-Game.exe-2026.json") =>
-        RecordSummaryFactory.Create(Reader.Parse(json).Session!, path);
+    private static readonly string CapturePath = Path.Combine(Path.GetTempPath(), "CapFrameX-Game.exe-2026.json");
+
+    private static RecordSummary Summarise(string json) => RecordSummaryFactory.Create(Reader.Parse(json).Session!, CapturePath);
 
     [Fact]
     public void Carries_the_identity_from_the_capture_and_the_file()
@@ -22,7 +23,7 @@ public sealed class RecordSummaryFactoryTests
         Assert.Equal("Cyberpunk 2077", summary.GameName);
         Assert.Equal("Cyberpunk2077", summary.ProcessName);
         Assert.Equal("CapFrameX-Game.exe-2026", summary.Name);
-        Assert.Equal(@"C:\captures\CapFrameX-Game.exe-2026.json", summary.FilePath);
+        Assert.Equal(CapturePath, summary.FilePath);
     }
 
     [Fact]

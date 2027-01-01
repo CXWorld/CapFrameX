@@ -295,6 +295,19 @@ public sealed class AnalysisServiceTests
     }
 
     [Fact]
+    public void A_gpu_column_of_zeros_was_measured_by_nobody()
+    {
+        // What every capture on Linux has: the format's columns are all there, and its source knows no GPU times.
+        var request = new AnalysisRequest { Metrics = [EMetric.GpuActiveAverage], IncludeDetails = true };
+
+        var analysis = Analyze(Captures.Of(Captures.Run(Captures.Steady(), pcLatency: new double[60], gpuActive: new double[60])), request);
+
+        Assert.Null(analysis.Metrics[0].Value);
+        Assert.Null(analysis.Timings!.GpuBusyMs);
+        Assert.Null(analysis.PcLatency);
+    }
+
+    [Fact]
     public void A_gpu_metric_is_computed_from_the_gpu_column_rather_than_the_frame_times()
     {
         // Half the frame time busy on the GPU means twice the frame rate; reading the wrong column

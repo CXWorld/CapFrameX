@@ -201,6 +201,13 @@ class Client:
     def send(self, kind, payload=b"", size=None):
         self.sock.send(HEADER.pack(kind, len(payload) if size is None else size) + payload)
 
+    def greet(self):
+        """Says hello to a helper that may have turned this client away already, which closes the connection under the message."""
+        try:
+            self.send(HELLO, HELLO_MESSAGE.pack(MAGIC, PROTOCOL))
+        except (BrokenPipeError, ConnectionResetError):
+            pass
+
     def receive(self, timeout=2.0):
         """The next message as (type, payload); None when nothing came; EOFError when closed."""
         self.sock.settimeout(timeout)
@@ -457,7 +464,7 @@ def test_a_value_that_stays_in_a_new_subscription_keeps_its_last_sample(helper):
 @run(uid=os.getuid() + 1)
 def test_a_client_of_another_user_is_turned_away(helper):
     client = Client(helper)
-    client.send(HELLO, HELLO_MESSAGE.pack(MAGIC, PROTOCOL))
+    client.greet()
     assert client.is_closed()
     assert "refused a client of uid" in helper.read_log()
 
@@ -468,7 +475,7 @@ def test_at_most_four_clients(helper):
     for client in clients:
         assert client.hello()["accepted"] == 1
     fifth = Client(helper)
-    fifth.send(HELLO, HELLO_MESSAGE.pack(MAGIC, PROTOCOL))
+    fifth.greet()
     assert fifth.is_closed()
 
     clients[0].close()

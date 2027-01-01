@@ -149,8 +149,8 @@ public sealed class LegacyCaptureRecordWriter
             GameName = request.GameName ?? Path.GetFileNameWithoutExtension(processName),
             CreationDate = request.CapturedAt.UtcDateTime,
             AppVersion = typeof(LegacyCaptureRecordWriter).Assembly.GetName().Version,
-            ApiInfo = runs.Select(run => run.PresentMonRuntime).FirstOrDefault(),
-            PresentationMode = runs.Any(run => run.CaptureData.PresentMode.Length > 0) ? runs.GetPresentationMode() : null,
+            ApiInfo = request.GraphicsApi ?? runs.Select(run => run.PresentMonRuntime).FirstOrDefault(),
+            PresentationMode = PresentationMode(request, runs),
             DisplayLayer = runs.GetDisplayLayer(),
             FrameWarpStatus = runs.GetFrameWarpStatus(),
             Comment = request.Comment ?? string.Empty,
@@ -195,6 +195,15 @@ public sealed class LegacyCaptureRecordWriter
             Info = info,
         };
     }
+
+    /// <summary>
+    /// 1.x's words for the present modes the runs have numbers for. Vulkan's have none, so the request brings the name, or the first
+    /// record an aggregate is made of.
+    /// </summary>
+    private static string? PresentationMode(CaptureRecordRequest request, IReadOnlyList<SessionRun> runs) =>
+        request.PresentationMode
+        ?? (runs.SelectMany(run => run.CaptureData.PresentMode).Any(mode => mode != (int)EPresentMode.Unknown) ? runs.GetPresentationMode() : null)
+        ?? request.System?.PresentationMode;
 
     /// <summary>The identity a record of these runs is written with.</summary>
     /// <remarks>

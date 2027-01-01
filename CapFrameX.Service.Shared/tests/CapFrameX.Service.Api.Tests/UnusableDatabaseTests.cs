@@ -79,6 +79,12 @@ public sealed class UnusableDatabaseTests : IAsyncLifetime
     [Fact]
     public async Task One_that_another_program_has_for_itself_is_not_waited_for()
     {
+        if (!OperatingSystem.IsWindows())
+        {
+            // No program has a file for itself there: what it may be asked to wait for is a lock of SQLite's.
+            return;
+        }
+
         using (new FileStream(Database, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
         {
             var said = await StartAsync();

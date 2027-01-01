@@ -44,7 +44,7 @@ public static class RecordSummaryFactory
             // Runs are separate recordings, so the capture is as long as its runs together.
             duration += Span(data.TimeInSeconds);
 
-            hasPcLatency |= data.PcLatency is { Length: > 0 };
+            hasPcLatency |= FrameColumns.HasValues(data.PcLatency);
             hasDisplayChange |= DisplayTimes.In(data);
         }
 

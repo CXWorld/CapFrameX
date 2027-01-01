@@ -506,6 +506,10 @@ public sealed class LayerFrameSourceTests
         Assert.Equal(FrameMetrics.None, source.Info.AvailableMetrics);
         Assert.False(source.IsRunning);
 
+        // The link would be tried again at once. Why the frames stopped is what a capture that ran asks for.
+        Assert.True(link.Availability.IsAvailable);
+        Assert.Equal("The CapFrameX capture daemon closed the connection.", source.Availability.Reason);
+
         // The link stopped by itself; it is not stopped again.
         Assert.Equal(0, link.Stops);
         await subscription.DisposeAsync();
@@ -525,6 +529,7 @@ public sealed class LayerFrameSourceTests
 
         Assert.Equal(2, link.Starts);
         Assert.True(source.IsRunning);
+        Assert.True(source.Availability.IsAvailable);
 
         // Still nothing there: the link gives up again, and the next pass tries again.
         link.Lose("The CapFrameX capture daemon is not running: its socket does not exist.");

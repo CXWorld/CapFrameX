@@ -138,6 +138,28 @@ public sealed class XdgFileTrashTests : IDisposable
         Assert.True(result.IsRemoved);
     }
 
+    /// <summary>
+    /// A file that cannot be moved: on Windows somebody has it open, on Linux, where that hinders nobody, its folder may not be changed.
+    /// </summary>
+    private static IDisposable Held(string path)
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            return File.Open(path, FileMode.Open, FileAccess.Read, FileShare.None);
+        }
+
+        var folder = Path.GetDirectoryName(path)!;
+        var mode = File.GetUnixFileMode(folder);
+        File.SetUnixFileMode(folder, UnixFileMode.UserRead | UnixFileMode.UserExecute);
+
+        return new Closing(() => File.SetUnixFileMode(folder, mode));
+    }
+
+    private sealed class Closing(Action close) : IDisposable
+    {
+        public void Dispose() => close();
+    }
+
     [Fact]
     public async Task A_failed_move_leaves_no_record_behind()
     {
@@ -146,7 +168,7 @@ public sealed class XdgFileTrashTests : IDisposable
         var path = Capture("locked.json");
         var trash = Trash();
 
-        using (File.Open(path, FileMode.Open, FileAccess.Read, FileShare.None))
+        using (Held(path))
         {
             var result = await trash.MoveAsync(path);
 

@@ -40,7 +40,7 @@ public sealed class RecordsEndpointTests(GuardedApiFactory factory) : IClassFixt
     [Fact]
     public async Task An_indexed_capture_arrives_with_what_the_list_shows()
     {
-        await SeedAsync(Record("Cyberpunk 2077", @"C:\c\cyberpunk-ultra.json"));
+        await SeedAsync(Record("Cyberpunk 2077", Path.Combine(Path.GetTempPath(), "cyberpunk-ultra.json")));
         using var client = factory.CreateCaller();
 
         var response = await client.GetFromJsonAsync<RecordsListResponse>("/api/records", Json);
@@ -132,7 +132,7 @@ public sealed class RecordsEndpointTests(GuardedApiFactory factory) : IClassFixt
     {
         // The list shows a file name, and somebody typing what is on screen has to find it. The
         // game and the process are often nothing like it.
-        await SeedAsync(Record("Cyberpunk 2077", @"C:\c\bench-run-3.json", process: "Cyberpunk2077"));
+        await SeedAsync(Record("Cyberpunk 2077", Path.Combine(Path.GetTempPath(), "bench-run-3.json"), process: "Cyberpunk2077"));
         using var client = factory.CreateCaller();
 
         var page = await client.GetFromJsonAsync<RecordsListResponse>("/api/records?search=bench-run", Json);

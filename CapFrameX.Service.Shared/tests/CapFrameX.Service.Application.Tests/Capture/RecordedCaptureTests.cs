@@ -198,7 +198,12 @@ public sealed class RecordedCaptureTests
         await IsAFileAsync(library, stored, "The database cannot be written.", () =>
         {
             SqliteConnection.ClearAllPools();
-            File.SetAttributes(Database(library), FileAttributes.Normal);
+
+            // On Linux SQLite gives the two files beside the database its rights, and they keep them.
+            foreach (var file in Directory.GetFiles(library.DataDirectory, Path.GetFileName(Database(library)) + "*"))
+            {
+                File.SetAttributes(file, FileAttributes.Normal);
+            }
 
             return Task.CompletedTask;
         });

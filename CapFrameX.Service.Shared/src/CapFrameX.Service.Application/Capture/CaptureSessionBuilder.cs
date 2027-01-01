@@ -71,6 +71,23 @@ public static class CaptureSessionBuilder
         };
     }
 
+    /// <summary>What most of the frames were drawn with ("DXGI", "Vulkan"), or <c>null</c> where none says it.</summary>
+    /// <param name="frames">The frames of a capture.</param>
+    public static string? GraphicsApi(IEnumerable<FrameSample> frames) => MostFrequent(frames.Select(frame => frame.Runtime));
+
+    /// <summary>
+    /// How most of the frames were presented, where the record format has no number for it: Vulkan's modes ("FIFO"). <c>null</c> for
+    /// PresentMon's, which are in the run.
+    /// </summary>
+    /// <param name="frames">The frames of a capture.</param>
+    public static string? PresentationMode(IEnumerable<FrameSample> frames) =>
+        MostFrequent(frames.Select(frame => frame.PresentMode)) is { } mode && !PresentModes.ContainsKey(mode) ? mode : null;
+
+    private static string? MostFrequent(IEnumerable<string?> names) => names
+        .Where(name => !string.IsNullOrWhiteSpace(name))
+        .GroupBy(name => name, StringComparer.Ordinal)
+        .MaxBy(group => group.Count())?.Key;
+
     /// <summary>
     /// A fingerprint of the frames, so two copies of one run are recognised as one. Over the frame
     /// times and their start times; 1.x hashed PresentMon's text rows, which 2.0 does not keep.

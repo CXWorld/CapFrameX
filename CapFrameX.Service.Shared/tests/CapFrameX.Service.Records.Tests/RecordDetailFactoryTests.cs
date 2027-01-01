@@ -79,6 +79,20 @@ public sealed class RecordDetailFactoryTests
     }
 
     [Fact]
+    public void A_column_of_zeros_is_carried_and_says_nothing()
+    {
+        var capture = RecordFixtures.CaptureWithLatency;
+        var silent = System.Text.RegularExpressions.Regex.Replace(capture, "(\"PcLatency\"\\s*:\\s*)\\[[^\\]]*\\]", "$1[0.0, \"NaN\", 0.0], \"GpuActive\": [0.0, 0.0, 0.0]");
+
+        Assert.NotEqual(capture, silent);
+        var run = RecordDetailFactory.Runs(Parse(silent))[0];
+
+        Assert.False(run.HasPcLatency);
+        Assert.False(run.HasGpuActive);
+        Assert.False(RecordSummaryFactory.Create(Parse(silent), "a.json").HasPcLatency);
+    }
+
+    [Fact]
     public void A_run_without_frame_data_is_still_a_run()
     {
         // Dropping it would renumber the runs after it, and the analysis asks by index.

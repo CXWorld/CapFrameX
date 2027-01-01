@@ -7396,6 +7396,32 @@ The readings were counted through the driver calls of the service, since what it
 
 **Known gaps.** The links were not clicked in the desktop program itself: there is no CEF package in the checkout this was built in. Nobody has seen the page from a network that is filtered. The link to GitHub leads to its latest release, 1.9.3 today, and GitHub leaves pre-releases out there: as long as 2.0 is one, or has no release, whoever follows it is offered 1.9. The capture, input and overlay window tests were left out, as a service was running on the PC.
 
+## 2027-01-01 - The first run on both Linux PCs since December 20
+
+**Scope.** The state of `5c583e53` and CapFrameX.OSD `7334276` on the notebook (Pop!_OS, UHD 770 and RTX A2000) and the desktop (CachyOS, RX 9070 XT), and what it found. Nobody was signed in on the notebook and the desktop's display was off, so programs ran without a window there and on an invisible KWin of 60 Hz here. Neither PC has .NET: the runtime came from an earlier publish.
+
+**What ran.** Native: both layers, daemon and helper built (64 bit, on the desktop 32 bit too), their tests, and the overlay's window cases. The service's seven test projects, on Linux for the first time. The service with a program: captures with sensors, aggregate, analysis, report, export, shared file, editor, restart; all 41 designs in the picture; daemon, program and service killed in a capture; a database cut off, read-only and locked; 12 minutes of captures and changing designs; gamescope without a window; the page in a hidden browser.
+
+**Corrected.**
+- *A column of zeros is no measurement.* The format has every column, as in 1.x, and a source writes zeros for what it does not measure. So each capture on Linux said that it had a PC latency and GPU times: "GPU busy 0.0 ms" in the analysis, a deviation of 100 % in the report. `FrameColumns.HasValues` decides for the readers, as `DisplayTimes` did for its column. Index version 4 reads the records again.
+- *What drew the game.* `ApiInfo` was the name of the frame source: "CXVulkanLayer daemon 4, protocol 2", and on Windows "PresentMon 2.6.3". It is what the frames say now, "Vulkan" or "DXGI". Vulkan's present modes have no number in the format, so the record has their name ("FIFO") instead of "Unknown".
+- *Two copies of a capture.* The record belongs to the first file of the folder, which was the first by name on NTFS and any on Linux. `UserFiles.List` sorts, in the order Windows has.
+- *A daemon that ends in a capture* made "The game ended." of it. `LayerFrameSource.Availability` says why until the next attempt.
+- *Tests.* Seven took Windows for granted (drive letters, a file held open, the order of a folder) and one waited for too little. `helper_test.py` wrote to a connection that was closed already. Two browser tests against a real service had not run for long: one looked for a component that is gone, the other measured nothing when the largest capture was open.
+
+**Verification.** On each Linux PC 2,782 tests of the service pass (12 skipped, which need the user's captures; with nine real ones they passed before the correction). Windows: shared 1,160 (7 skipped), API 330, application 283, analysis 238, data 81, records 82, Linux 610, platform 404 (6 skipped), telemetry 104, power measurement 8, capture 102 (6 skipped). The walk through the service passes on both PCs. The seven browser tests pass against the notebook's service; a capture of 60,984 frames is drawn 45 to 71 ms after its data and is dragged at 60 frames a second.
+
+| Measured | |
+|---|---|
+| RX 9070 XT, 50,000 frames a second | 0.016 ms a frame, 0.022 with the overlay |
+| Memory in the program, 64 bit | 4 MB without a layer and with an idle one, 12 MB with an overlay that stands, 70 MB after 20 changes of the design, and no more after 40 |
+| Package power with the helper, idle and all threads busy | 20 and 136 W (9800X3D), 4 and 70 W (12600HX) |
+| The service | 1.3 to 2 % of one thread; its memory grows from 266 to 377 MB in 12 minutes, and with a small generation 0 it stays at 292 to 295 MB for eight, so that is the room the runtime takes and no leak |
+
+**Not ours.** Spikes once a second on the invisible screen and twice a second in the test program are there without a service and without the overlay. The window case `fork` and, under X11, `exit-instance-only` fail on RADV without a layer as well, as in December. NVIDIA's driver crashes on a surface without a window while nobody is signed in, also without a layer.
+
+**Known gaps.** No real window, no key press and no game: that takes a display on the desktop and a sign-in on the notebook, and with it NVIDIA. Display times came on the invisible screen only: for 340 of 343 frames of a Wayland window and, as before, none under X11. After a database was read-only once, SQLite's two files beside it stay so on Linux and captures go on becoming files until they are writable too. In a 32-bit build `core_text` fails, which compares numbers for being equal in the wider registers of the old floating-point unit, and one test of the helper, which is only used in 64 bit.
+
 ## Documentation Rules For Future Steps
 
 For every meaningful backend/frontend migration step, update this log with:

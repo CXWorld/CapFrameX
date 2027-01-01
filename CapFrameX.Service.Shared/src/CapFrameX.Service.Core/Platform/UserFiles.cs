@@ -58,6 +58,21 @@ public static class UserFiles
             return file.Exists ? new UserFile(file.Length, file.LastWriteTimeUtc) : null;
         });
 
+    private static int ByFolderAndName(string one, string other)
+    {
+        var folders = StringComparer.OrdinalIgnoreCase.Compare(Path.GetDirectoryName(one), Path.GetDirectoryName(other));
+
+        if (folders != 0)
+        {
+            return folders;
+        }
+
+        var names = StringComparer.OrdinalIgnoreCase.Compare(Path.GetFileName(one), Path.GetFileName(other));
+
+        // Linux has "a.json" beside "A.json".
+        return names != 0 ? names : StringComparer.Ordinal.Compare(one, other);
+    }
+
     /// <summary>The files of a folder.</summary>
     /// <param name="folder">The folder.</param>
     /// <param name="pattern">Which ones, such as <c>*.json</c>.</param>
@@ -66,15 +81,25 @@ public static class UserFiles
     /// Whether folders in it that the user may not read are left out. Else they are an error: whoever takes what is missing for deleted
     /// must not take those for it.
     /// </param>
-    /// <returns>Their full paths. A list and no sequence: that one would go on reading with other rights.</returns>
+    /// <returns>
+    /// Their full paths, those of a folder by name and before those of its folders. Windows lists them so, Linux in the order of the file
+    /// system, and of two copies of one capture the first is the one its record belongs to. A list and no sequence: that one would go on
+    /// reading with other rights.
+    /// </returns>
     public static IReadOnlyList<string> List(string folder, string pattern, bool recursive = false, bool withoutClosed = false) =>
-        Access.Use(folder, () => Directory.GetFiles(folder, pattern, new EnumerationOptions
+        Access.Use(folder, () =>
         {
-            RecurseSubdirectories = recursive,
-            IgnoreInaccessible = withoutClosed,
-            AttributesToSkip = 0,
-            MatchType = MatchType.Win32,
-        }));
+            var files = Directory.GetFiles(folder, pattern, new EnumerationOptions
+            {
+                RecurseSubdirectories = recursive,
+                IgnoreInaccessible = withoutClosed,
+                AttributesToSkip = 0,
+                MatchType = MatchType.Win32,
+            });
+            Array.Sort(files, ByFolderAndName);
+
+            return files;
+        });
 
     /// <summary>Reads a text.</summary>
     /// <param name="path">The file.</param>

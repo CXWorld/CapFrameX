@@ -100,6 +100,37 @@ public sealed class LegacyCaptureRecordWriterTests : IDisposable
     }
 
     [Theory]
+    [InlineData("Vulkan", "FIFO", "Vulkan", "FIFO")]
+    [InlineData("DXGI", "Hardware: Independent Flip", "DXGI", "Fullscreen Optimized or Borderless")]
+    [InlineData("DXGI", "Unknown", "DXGI", null)]
+    [InlineData(null, null, "FakeMon 1.0", null)]
+    public async Task A_record_says_what_drew_the_game_and_how_it_was_presented(string? runtime, string? mode, string api, string? presentation)
+    {
+        var writer = new LegacyCaptureRecordWriter(new RecordIndexOptions { CaptureDirectory = _folder }, new RecordFileWriter());
+        FrameSample[] frames =
+        [
+            .. Enumerable.Range(0, 5).Select(index => new FrameSample { TimeInSeconds = index / 100d, MsBetweenPresents = 10, Runtime = runtime, PresentMode = mode }),
+            new FrameSample { TimeInSeconds = 0.05, MsBetweenPresents = 10, Runtime = "Other", PresentMode = "IMMEDIATE" },
+        ];
+        // The one frame of another kind decides only where the others say nothing.
+        var told = runtime is null ? frames[..5] : frames;
+        var run = CaptureSessionBuilder.BuildRun(told, new FrameSourceInfo("FakeMon", "1.0", FrameMetrics.None));
+        var request = new CaptureRecordRequest(
+            "Game", null, [run], DateTimeOffset.UtcNow,
+            GraphicsApi: CaptureSessionBuilder.GraphicsApi(told), PresentationMode: CaptureSessionBuilder.PresentationMode(told));
+
+        var info = (await new RecordFileReader().ReadAsync((await writer.SaveAsync(request))!)).Session!.Info;
+
+        Assert.Equal((api, presentation), (info.ApiInfo, info.PresentationMode));
+
+        // An aggregate of saved captures has their words.
+        var together = (await new RecordFileReader().ReadAsync((await writer.SaveAsync(
+            new CaptureRecordRequest("Game", null, [run, run], DateTimeOffset.UtcNow, System: info)))!)).Session!.Info;
+
+        Assert.Equal((api, presentation), (together.ApiInfo, together.PresentationMode));
+    }
+
+    [Theory]
     [InlineData(".exe", "Game", "Game.exe")]
     [InlineData(".exe", "Game.exe", "Game.exe")]
     [InlineData("", "vkcube", "vkcube")]
