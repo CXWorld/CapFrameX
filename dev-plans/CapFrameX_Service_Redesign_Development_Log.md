@@ -7487,6 +7487,20 @@ No difference beyond what single runs have among themselves. The service took 1.
 
 **Known gaps.** Without the helper the Intel GPU tells no temperature and no power, and its clock reads 0 between two frames. HDR and a second display were not tried.
 
+## 2027-01-01 - What 1.9.4 changed since the 31st, in 2.0
+
+**Scope.** `release/1.9.4` up to `df44320c` merged: three commits. No conflicts. The hardware code was brought over with `sync-hardware-copy.py apply` (three files, one of them new).
+
+**New in 2.0 through the copy.** "CPU System Agent" and "CPU VDDQ TX", two voltages of the memory controller in Intel processors of the 12th to 14th generation. They come from registers the service reads already, are what the processor and the BIOS ask for and no measurement, and are neither logged by default nor read unless somebody wants them. Linux has no such sensors: its helper does not read those registers.
+
+**Corrected in 2.0, too.** *A download that runs into its time limit* (`2af8f755`). After 60 minutes it looked as if somebody had stopped it: the update was offered again, without a word and without a line in the log. `AppUpdates` tells the two apart now and says that the update could not be downloaded. The look for updates did that already.
+
+**Was there already.** Whether the update server can be reached, and the other download pages (`83fa6adc`): `5c583e53` of the same day, made for both lines.
+
+**Verification.** Both service solutions build. Shared 1,161 (7 skipped), API 330, application 283, analysis 238, data 81, records 82, Linux 611, platform 404 (6 skipped), telemetry 106, power measurement 8, capture 102 (6 skipped); 1.9 in this line: 873 tests of sensors and updates. `sync-hardware-copy.py check` finds no difference.
+
+**Known gaps.** The voltages were not seen in 2.0 on a processor that has them. The input and overlay window tests were left out.
+
 ## Documentation Rules For Future Steps
 
 For every meaningful backend/frontend migration step, update this log with:

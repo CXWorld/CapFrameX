@@ -416,6 +416,8 @@ namespace CapFrameX.ViewModel
                 _updateViewSelected = value;
                 OnViewSelectionChanged();
                 RaisePropertyChanged();
+                if (value)
+                    UpdateViewModel.CheckServerUnlessReachable();
             }
         }
 

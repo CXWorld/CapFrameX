@@ -20,6 +20,13 @@ downloads the installer package into the updates folder. The catalog URI comes f
 `UpdateCatalogUri` key in `App.config`; **while it is empty the whole feature stays inert** and no
 update UI appears. The wire format is documented by `CapFrameX.Updater/update-manifest.sample.json`.
 
+A server that does not answer is no cancel. Only a cancel by the caller or `CancelDownload()` reads
+"cancelled"; the timeouts of the catalog (15 s) and the download (30 min) end in `Failed` with the text of
+an unreachable server or a failed download, and `CapFrameX.log` names the URI and the timeout. Until 1.9.4
+both timeouts read as cancelled and the check logged nothing (issue 547). Tests: `UpdateServiceTimeoutTest`,
+whose requests end in a message handler of the test (internal constructor of `UpdateService`), never in the
+network.
+
 The installer replaces the files of the running app, so the instance that downloaded the package
 never starts it. `UpdateInstaller.TryStartPendingUpdate` runs in `App.OnStartup`
 **before the bootstrapper builds the container** — it reads the `pending-update.json` marker,
@@ -78,6 +85,15 @@ version into it (the 1.9.3.2 setup reads 1.9.3.2), and a catalog entry that diff
 Version comparison is normalized to `Major.Minor.Build`: assembly versions carry a fourth component
 that manifests do not, and `Version` sorts an unset component below zero, so `1.9.1` would otherwise
 look older than `1.9.1.0`.
+
+Strato, where the update server runs, filters whole networks abroad and does not lift that (its support, December
+2026). On 2026-12-31, 29 of 64 networks measured could not reach it, mostly home providers in Latin America and Asia,
+over IPv6 neither; GitHub and the server of capframex.com answered all 64. So the UPDATE page says beside the update status
+whether the server answered the last check (`IUpdateService.IsServerReachable`), and while it did not, it names the
+download pages on GitHub and capframex.com (`UpdateViewModel.GitHubDownloadUrl`, `WebsiteDownloadUrl`). There is no ping
+of its own: the state is the answer to the catalog request, and opening the page asks again unless the last check had an answer
+(`CheckServerUnlessReachable`), also with "Check on start" off. **Neither page may move to the Strato server**, or
+those who need it cannot open it. Tests: `UpdatePageTest`, `UpdateViewModelTest`, `UpdateServiceTimeoutTest`.
 
 One shared `UpdateViewModel` singleton backs all three surfaces: the indicator on the right of the
 status bar (`StateView`), the UPDATE tab in the options popup (`ColorbarView`), and the embedded

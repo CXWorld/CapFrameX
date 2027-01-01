@@ -146,6 +146,7 @@ namespace CapFrameX.Test.Sensor
             SetField(cpu, "_timeStampCounterMultiplier", TimeStampCounterMultiplier);
             SetField(cpu, "_msrModule", registers);
             SetField(cpu, "_perfLimitReasonSensors", Array.Empty<HardwareSensor>());
+            SetField(cpu, "_memoryControllerVoltages", Array.Empty<MemoryControllerVoltageSensor>());
             SetField(cpu, "_coreTemperatures", Array.Empty<HardwareSensor>());
             SetField(cpu, "_distToTjMaxTemperatures", Array.Empty<HardwareSensor>());
             SetField(cpu, "_packageTemperature", _packageTemperature);

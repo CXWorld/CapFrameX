@@ -7,7 +7,10 @@ using Microsoft.Extensions.Logging;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Moq;
 using System;
+using System.Collections.Generic;
 using System.Reactive.Subjects;
+using System.Reflection;
+using System.Runtime.CompilerServices;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -146,6 +149,85 @@ namespace CapFrameX.Test.ViewModel
             Assert.AreEqual(0, _shutdowns);
         }
 
+        // Strato, where the update server runs, filters whole networks abroad (issue 547).
+        [TestMethod]
+        public void UnreachableServer_OffersTheOtherDownloadPagesUntilItAnswers()
+        {
+            var viewModel = CreateViewModel();
+            Assert.IsFalse(viewModel.HasServerState, "Nobody has asked the server yet.");
+            Assert.IsFalse(viewModel.IsServerUnreachable);
+
+            var changed = new List<string>();
+            viewModel.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
+            Answer(false, EUpdateState.Failed);
+            Assert.IsTrue(viewModel.HasServerState);
+            Assert.IsTrue(viewModel.IsServerUnreachable);
+            var unreachableText = viewModel.ServerStateText;
+            CollectionAssert.IsSubsetOf(new[] { nameof(UpdateViewModel.HasServerState), nameof(UpdateViewModel.IsServerUnreachable), nameof(UpdateViewModel.ServerStateText) }, changed);
+
+            Answer(false, EUpdateState.Checking);
+            Assert.IsFalse(viewModel.HasServerState, "The old answer is no longer known to be true.");
+            Assert.IsTrue(viewModel.IsServerUnreachable, "The other pages must not vanish for the seconds of another check.");
+
+            Answer(true, EUpdateState.UpToDate);
+            Assert.IsTrue(viewModel.HasServerState);
+            Assert.IsFalse(viewModel.IsServerUnreachable);
+            Assert.AreNotEqual(unreachableText, viewModel.ServerStateText);
+        }
+
+        [TestMethod]
+        [DataRow(null, EUpdateState.Unknown, 1)]
+        [DataRow(false, EUpdateState.Failed, 1)]
+        [DataRow(null, EUpdateState.Checking, 0)]
+        [DataRow(true, EUpdateState.UpToDate, 0)]
+        [DataRow(true, EUpdateState.ReadyToInstall, 0)]
+        [DataRow(true, EUpdateState.Failed, 0)]
+        public void OpeningTheUpdatePage_AsksTheServerUnlessItAnswered(bool? isReachable, EUpdateState state, int checks)
+        {
+            Answer(isReachable, state);
+            var viewModel = CreateViewModel();
+
+            viewModel.CheckServerUnlessReachable();
+
+            _updateService.Verify(service => service.CheckForUpdateAsync(It.IsAny<CancellationToken>()), Times.Exactly(checks));
+        }
+
+        [TestMethod]
+        public void OpeningTheUpdatePage_WithoutAConfiguredServer_AsksNobody()
+        {
+            Answer(null, EUpdateState.Unknown);
+            _updateService.SetupGet(service => service.IsConfigured).Returns(false);
+
+            CreateViewModel().CheckServerUnlessReachable();
+
+            _updateService.Verify(service => service.CheckForUpdateAsync(It.IsAny<CancellationToken>()), Times.Never);
+        }
+
+        [TestMethod]
+        public void SelectingTheUpdatePage_AsksTheServer_LeavingItDoesNot()
+        {
+            Answer(null, EUpdateState.Unknown);
+            var settings = (ColorbarViewModel)RuntimeHelpers.GetUninitializedObject(typeof(ColorbarViewModel));
+            typeof(ColorbarViewModel).GetField("<UpdateViewModel>k__BackingField", BindingFlags.Instance | BindingFlags.NonPublic).SetValue(settings, CreateViewModel());
+
+            settings.UpdateViewSelected = false;
+            _updateService.Verify(service => service.CheckForUpdateAsync(It.IsAny<CancellationToken>()), Times.Never);
+
+            settings.UpdateViewSelected = true;
+            _updateService.Verify(service => service.CheckForUpdateAsync(It.IsAny<CancellationToken>()), Times.Once);
+            Assert.AreEqual("Update", settings.SelectedView);
+        }
+
+        [TestMethod]
+        [DataRow(UpdateViewModel.GitHubDownloadUrl)]
+        [DataRow(UpdateViewModel.WebsiteDownloadUrl)]
+        public void OtherDownloadPages_AreAddressesTheLinkLauncherOpens(string url)
+        {
+            Assert.IsTrue(LinkLauncher.TryGetWebAddress(url, out string address));
+            Assert.AreEqual(url, address);
+            Assert.AreNotEqual("updates.capframex.com", new Uri(url).Host);
+        }
+
         [TestMethod]
         public void Container_UsesThePublicConstructorAndDoesNotResolveTheCaptureManagerEarly()
         {
@@ -163,6 +245,12 @@ namespace CapFrameX.Test.ViewModel
 
                 Assert.IsNotNull(container.Resolve<UpdateViewModel>());
             }
+        }
+
+        private void Answer(bool? isReachable, EUpdateState state)
+        {
+            _updateService.SetupGet(service => service.IsServerReachable).Returns(isReachable);
+            _status.OnNext(new UpdateStatus(state));
         }
 
         private UpdateViewModel CreateViewModel()

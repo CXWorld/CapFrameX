@@ -53,6 +53,8 @@ public class LhmSensorMappingTests
     [InlineData(HardwareType.Cpu, SensorType.Temperature, "CPU Package", true)]
     [InlineData(HardwareType.Cpu, SensorType.Temperature, "CPU Package (Tctl/Tdie)", true)]
     [InlineData(HardwareType.Cpu, SensorType.Voltage, "CPU Package", false)]
+    [InlineData(HardwareType.Cpu, SensorType.Voltage, "CPU System Agent", false)]
+    [InlineData(HardwareType.Cpu, SensorType.Voltage, "CPU VDDQ TX", false)]
     [InlineData(HardwareType.GpuNvidia, SensorType.Load, "GPU Core", true)]
     [InlineData(HardwareType.GpuNvidia, SensorType.Voltage, "GPU Core", false)]
     [InlineData(HardwareType.GpuNvidia, SensorType.Power, "GPU Power", true)]

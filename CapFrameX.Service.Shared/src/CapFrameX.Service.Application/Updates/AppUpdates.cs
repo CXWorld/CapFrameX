@@ -209,16 +209,18 @@ public sealed class AppUpdates : IDisposable
             throw new UpdateRefusedException("An update is being installed.");
         }
 
-        var end = new CancellationTokenSource(DownloadPatience, _time);
+        // Two of them, so that one who stops it and a server that does not get done can be told apart.
+        var stopped = new CancellationTokenSource();
+        var over = new CancellationTokenSource(DownloadPatience, _time);
 
         lock (_gate)
         {
-            _download = end;
+            _download = stopped;
         }
 
         var now = Say(UpdateStates.Downloading, release, null, 0);
 
-        return (now, Task.Run(() => FetchAsync(release, end), CancellationToken.None));
+        return (now, Task.Run(() => FetchAsync(release, stopped, over), CancellationToken.None));
     }
 
     /// <summary>Stops fetching. What has come so far goes.</summary>
@@ -312,10 +314,11 @@ public sealed class AppUpdates : IDisposable
         Offer(release, problem);
     }
 
-    private async Task FetchAsync(UpdateRelease release, CancellationTokenSource end)
+    private async Task FetchAsync(UpdateRelease release, CancellationTokenSource stopped, CancellationTokenSource over)
     {
         try
         {
+            using var end = CancellationTokenSource.CreateLinkedTokenSource(stopped.Token, over.Token);
             var sha256 = await FetchAsync(release, end.Token);
 
             if (sha256 != release.Sha256)
@@ -331,10 +334,16 @@ public sealed class AppUpdates : IDisposable
             _logger.LogInformation("CapFrameX {Version} is downloaded and genuine.", release.Version);
             Say(UpdateStates.Ready, release, null);
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (stopped.IsCancellationRequested)
         {
             Clear();
             Say(UpdateStates.Available, release, null);
+        }
+        catch (OperationCanceledException exception)
+        {
+            _logger.LogWarning(exception, "CapFrameX {Version} could not be downloaded within {Patience}.", release.Version, DownloadPatience);
+            Clear();
+            Say(UpdateStates.Failed, release, "The update could not be downloaded.");
         }
         catch (Exception exception) when (IsOfTheServer(exception) || exception is UnauthorizedAccessException)
         {
@@ -349,7 +358,8 @@ public sealed class AppUpdates : IDisposable
                 _download = null;
             }
 
-            end.Dispose();
+            stopped.Dispose();
+            over.Dispose();
             _one.Release();
         }
     }

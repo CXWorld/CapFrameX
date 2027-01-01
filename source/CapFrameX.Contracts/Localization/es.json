@@ -469,6 +469,7 @@
     "ColorbarView_MinimizeToTray": "Minimizar a la bandeja",
     "ColorbarView_MoreCloselyReflectsDisplayedFrames": "Refleja con más fidelidad los fotogramas mostrados y se recomienda con Frame Generation.",
     "ColorbarView_NetworkTarget": "Destino de red",
+    "ColorbarView_NotEveryNetworkReachesThe": "No todas las redes pueden conectarse al servidor de actualizaciones. La última versión también se puede descargar aquí:",
     "ColorbarView_NumberOfPresentEventsPresentMon": "Número de eventos present que PresentMon conserva en su búfer circular (--set_circular_buffer_size). Auméntalo si se pierden fotogramas con tasas de fotogramas muy altas; el valor predeterminado de PresentMon es 2048.\nAl cambiarlo se reinicia el servicio de captura, lo que tarda un momento. La opción está bloqueada mientras el servicio está detenido o hay una captura en curso.",
     "ColorbarView_OSDHTTPURL": "URL HTTP del OSD",
     "ColorbarView_OSDLanguage": "Idioma del OSD",
@@ -1895,6 +1896,9 @@
     "UpdateViewModel_RestartingToInstall": "CapFrameX se cierra para instalar la versión {0}...",
     "UpdateViewModel_RollBack": "REVERTIR",
     "UpdateViewModel_RollBackCapFrameX": "Revertir CapFrameX",
+    // State of the update server beside the update status, in the upper right corner of its box
+    "UpdateViewModel_ServerNotReachable": "Servidor de actualizaciones no accesible",
+    "UpdateViewModel_ServerReachable": "Servidor de actualizaciones accesible",
     "UpdateViewModel_TheUpdateCheckFailed": "Falló la búsqueda de actualizaciones.",
     // Status message when update check is cancelled by user
     "UpdateViewModel_TheUpdateCheckWasCancelled": "Se canceló la búsqueda de actualizaciones.",

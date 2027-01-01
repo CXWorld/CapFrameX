@@ -313,6 +313,31 @@ public sealed class AppUpdatesTests
     }
 
     [Fact]
+    public async Task A_download_that_does_not_get_done_has_failed_and_was_not_stopped()
+    {
+        using var server = new UpdateServer();
+        server.Release("2.1.0.0");
+        await server.Updates.CheckAsync();
+        server.Silent = true;
+        var (_, done) = server.Updates.Download("2.1.0.0");
+
+        server.Time.Advance(TimeSpan.FromMinutes(59));
+        await Task.Delay(100);
+        Assert.Equal(UpdateStates.Downloading, server.Updates.Current.State);
+
+        server.Time.Advance(TimeSpan.FromMinutes(1));
+        await done.WaitAsync(TimeSpan.FromSeconds(10));
+
+        Assert.Equal((UpdateStates.Failed, "The update could not be downloaded."), (server.Updates.Current.State, server.Updates.Current.Detail));
+        Assert.Null(server.Here);
+
+        // It can be tried again at once.
+        server.Silent = false;
+        await server.Updates.Download("2.1.0.0").Done;
+        Assert.Equal(UpdateStates.Ready, server.Updates.Current.State);
+    }
+
+    [Fact]
     public async Task A_download_can_be_stopped_and_leaves_nothing()
     {
         using var gate = new Gate(UpdateServer.Setup);

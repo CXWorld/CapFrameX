@@ -14,6 +14,12 @@ namespace CapFrameX.Contracts.Update
 		/// <summary>True when an update server URI is configured. Everything is inert without one.</summary>
 		bool IsConfigured { get; }
 
+		/// <summary>
+		/// Whether the update server answered the last check. Null until a check has ended, and unchanged
+		/// while the next one runs. Set before the status of the check is published.
+		/// </summary>
+		bool? IsServerReachable { get; }
+
 		/// <summary>The oldest version the client will deliberately install.</summary>
 		Version MinimumRollbackVersion { get; }
 

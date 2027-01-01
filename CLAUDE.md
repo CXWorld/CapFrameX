@@ -178,7 +178,7 @@ Files under `.claude/rules/`:
 
 **Application**
 - `app/startup-and-exit.md`: Main window reveal, unsaved settings, session marker, autostart
-- `app/update-service.md`: Catalog, signature and version checks, staged install, rollback
+- `app/update-service.md`: Catalog, unreachable server, signature and version checks, staged install, rollback
 - `app/remote-api.md`: `/api/osd`, `/ws/osd`, server lifetime, who may call the server and MCP
 - `app/hotkeys.md`: Keyboard hook, stalls, raw input witness
 - `app/localization.md`: Catalogs, tile designer languages, RTSS code page, metric name lengths
@@ -194,5 +194,6 @@ Files under `.claude/rules/`:
 - `hardware/cpu-load-sensors.md`: Where "CPU Total" and the thread loads come from, false zeros in old records
 - `hardware/intel-core-clocks.md`: When the core clocks are read, one wait for all cores, why every second reading was missed
 - `hardware/intel-performance-limits.md`: MSR 0x64F as limit sensors
+- `hardware/intel-memory-controller-voltages.md`: System Agent and VDDQ TX of 12th to 14th generation, why there is no VDD2
 - `hardware/intel-gpu-temperature.md`: Temperature of integrated Intel graphics from the PMT telemetry
 - `hardware/resizable-bar.md`: One status for the selected adapter from PCI, Direct3D and Vulkan

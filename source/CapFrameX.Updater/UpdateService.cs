@@ -37,6 +37,8 @@ namespace CapFrameX.Updater
 		private readonly string _updatesFolder;
 		private readonly ILogger<UpdateService> _logger;
 		private readonly HttpClient _httpClient;
+		private readonly TimeSpan _catalogTimeout;
+		private readonly TimeSpan _downloadTimeout;
 		private readonly BehaviorSubject<UpdateStatus> _statusSubject
 			= new BehaviorSubject<UpdateStatus>(new UpdateStatus(EUpdateState.Unknown));
 		private readonly SemaphoreSlim _gate = new SemaphoreSlim(1, 1);
@@ -45,6 +47,8 @@ namespace CapFrameX.Updater
 		private CancellationTokenSource _downloadCancellation;
 
 		public bool IsConfigured => _catalogUri != null;
+
+		public bool? IsServerReachable { get; private set; }
 
 		public Version MinimumRollbackVersion => UpdatePolicy.MinimumRollbackVersion;
 
@@ -58,10 +62,21 @@ namespace CapFrameX.Updater
 		/// <param name="updatesFolder">Folder the verified installer is staged in.</param>
 		public UpdateService(string catalogUri, IAppVersionProvider appVersionProvider,
 			string updatesFolder, ILogger<UpdateService> logger)
+			: this(catalogUri, appVersionProvider, updatesFolder, logger,
+				new HttpClientHandler { AllowAutoRedirect = false }, CatalogTimeout, DownloadTimeout)
+		{
+		}
+
+		/// <summary>Lets the tests answer the requests themselves and shorten the timeouts.</summary>
+		internal UpdateService(string catalogUri, IAppVersionProvider appVersionProvider,
+			string updatesFolder, ILogger<UpdateService> logger, HttpMessageHandler messageHandler,
+			TimeSpan catalogTimeout, TimeSpan downloadTimeout)
 		{
 			_appVersionProvider = appVersionProvider;
 			_updatesFolder = updatesFolder;
 			_logger = logger;
+			_catalogTimeout = catalogTimeout;
+			_downloadTimeout = downloadTimeout;
 
 			if (!string.IsNullOrWhiteSpace(catalogUri)
 				&& Uri.TryCreate(catalogUri.Trim(), UriKind.Absolute, out var parsedUri)
@@ -75,7 +90,7 @@ namespace CapFrameX.Updater
 				_logger.LogError("'{catalogUri}' is not a valid HTTPS update catalog URI. The update service stays disabled.", catalogUri);
 			}
 
-			_httpClient = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false })
+			_httpClient = new HttpClient(messageHandler)
 			{
 				Timeout = Timeout.InfiniteTimeSpan
 			};
@@ -99,9 +114,11 @@ namespace CapFrameX.Updater
 				UpdateCatalogManifest catalog;
 				using (var timeoutCancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken))
 				{
-					timeoutCancellation.CancelAfter(CatalogTimeout);
+					timeoutCancellation.CancelAfter(_catalogTimeout);
 					catalog = await DownloadCatalogAsync(timeoutCancellation.Token).ConfigureAwait(false);
 				}
+
+				IsServerReachable = true;
 
 				var packages = ToPackageInfos(catalog, out var rejectReason);
 				if (packages == null)
@@ -139,14 +156,20 @@ namespace CapFrameX.Updater
 					message: $"{latestPackage.Channel} version {UpdatePolicy.Format(latestPackage.Version)} is available.",
 					localizedMessage: new LocalizedText("UpdateViewModel_VersionAvailable", latestPackage.Channel, UpdatePolicy.Format(latestPackage.Version))));
 			}
-			catch (OperationCanceledException)
+			catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
 			{
 				return Publish(new UpdateStatus(EUpdateState.Unknown, message: "The update check was cancelled.",
 					localizedMessage: new LocalizedText("UpdateViewModel_TheUpdateCheckWasCancelled")));
 			}
 			catch (Exception ex)
 			{
-				_logger.LogError(ex, "Unable to read the update catalog at {catalogUri}.", _catalogUri);
+				// Nobody cancelled, so only the timeout can have ended the request.
+				if (ex is OperationCanceledException)
+					_logger.LogError(ex, "Reading the update catalog at {catalogUri} timed out after {timeout}.", _catalogUri, _catalogTimeout);
+				else
+					_logger.LogError(ex, "Unable to read the update catalog at {catalogUri}.", _catalogUri);
+
+				IsServerReachable = false;
 				return Publish(new UpdateStatus(EUpdateState.Failed, message: "The update server could not be reached.",
 					localizedMessage: new LocalizedText("UpdateViewModel_TheUpdateServerCouldNotBeReached")));
 			}
@@ -224,10 +247,13 @@ namespace CapFrameX.Updater
 			var targetPath = Path.Combine(_updatesFolder, fileName);
 			var partialPath = targetPath + ".part";
 
+			// The caller and CancelDownload() cancel the first source, the timeout only the second one,
+			// so the two can be told apart afterwards.
 			using (var downloadCancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken))
+			using (var timeoutCancellation = CancellationTokenSource.CreateLinkedTokenSource(downloadCancellation.Token))
 			{
 				_downloadCancellation = downloadCancellation;
-				downloadCancellation.CancelAfter(DownloadTimeout);
+				timeoutCancellation.CancelAfter(_downloadTimeout);
 
 				try
 				{
@@ -239,7 +265,7 @@ namespace CapFrameX.Updater
 					Publish(new UpdateStatus(EUpdateState.Downloading, package, 0d, "Starting the download...",
 						new LocalizedText("UpdateService_StartingDownload")));
 
-					var hash = await DownloadToFileAsync(package, partialPath, downloadCancellation.Token)
+					var hash = await DownloadToFileAsync(package, partialPath, timeoutCancellation.Token)
 						.ConfigureAwait(false);
 
 					if (!PackageIntegrity.HashMatches(package.Sha256, hash))
@@ -301,7 +327,7 @@ namespace CapFrameX.Updater
 						new LocalizedText(isRollback ? "UpdateService_RollbackDownloaded" : "UpdateService_VersionDownloaded",
 							UpdatePolicy.Format(package.Version))));
 				}
-				catch (OperationCanceledException)
+				catch (OperationCanceledException) when (downloadCancellation.IsCancellationRequested)
 				{
 					DeleteIfExists(partialPath);
 					_logger.LogInformation("The package download was cancelled.");
@@ -312,7 +338,13 @@ namespace CapFrameX.Updater
 				catch (Exception ex)
 				{
 					DeleteIfExists(partialPath);
-					_logger.LogError(ex, "Unable to download the package from {packageUri}.", package.PackageUri);
+
+					// Nobody cancelled, so only the timeout can have ended the download.
+					if (ex is OperationCanceledException)
+						_logger.LogError(ex, "Downloading the package from {packageUri} timed out after {timeout}.", package.PackageUri, _downloadTimeout);
+					else
+						_logger.LogError(ex, "Unable to download the package from {packageUri}.", package.PackageUri);
+
 					return Publish(new UpdateStatus(EUpdateState.Failed, package,
 						message: "The selected package could not be downloaded.",
 						localizedMessage: new LocalizedText("UpdateService_PackageCouldNotBeDownloaded")));

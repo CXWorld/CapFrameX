@@ -8,6 +8,7 @@
              xmlns:mvvm="clr-namespace:CapFrameX.MVVM.Converter;assembly=CapFrameX.MVVM"
              xmlns:loc="clr-namespace:CapFrameX.MVVM.Localization;assembly=CapFrameX.MVVM"
              xmlns:controls="clr-namespace:CapFrameX.View.Controls"
+             xmlns:viewModel="clr-namespace:CapFrameX.ViewModel;assembly=CapFrameX.ViewModel"
 			 xmlns:xctk="http://schemas.xceed.com/wpf/xaml/toolkit"
              mc:Ignorable="d"
 			 x:Name="ColorbarViewName"
@@ -963,13 +964,59 @@
 															Background="{DynamicResource MaterialDesign.Brush.TextBox.HoverBackground}"
 															CornerRadius="6">
 														<StackPanel>
-															<TextBlock Style="{StaticResource SettingsOptionTitle}" Text="{loc:Tr ColorbarView_UpdateStatus}"/>
+															<DockPanel>
+																<StackPanel x:Name="UpdateServerState" DockPanel.Dock="Right" Orientation="Horizontal"
+																			Visibility="{Binding UpdateViewModel.HasServerState, Converter={StaticResource FalseToCollapsedConverter}}">
+																	<materialDesign:PackIcon Width="16" Height="16" Margin="0 0 6 0" VerticalAlignment="Center">
+																		<materialDesign:PackIcon.Style>
+																			<Style TargetType="{x:Type materialDesign:PackIcon}" BasedOn="{StaticResource {x:Type materialDesign:PackIcon}}">
+																				<Setter Property="Kind" Value="CheckCircle"/>
+																				<Setter Property="Foreground" Value="{DynamicResource Cx.Brush.Status.Good}"/>
+																				<Style.Triggers>
+																					<DataTrigger Binding="{Binding UpdateViewModel.IsServerUnreachable}" Value="True">
+																						<Setter Property="Kind" Value="AlertCircle"/>
+																						<Setter Property="Foreground" Value="{DynamicResource Cx.Brush.Status.Error}"/>
+																					</DataTrigger>
+																				</Style.Triggers>
+																			</Style>
+																		</materialDesign:PackIcon.Style>
+																	</materialDesign:PackIcon>
+																	<TextBlock Style="{StaticResource SettingsDescription}" VerticalAlignment="Center"
+																			   Text="{Binding UpdateViewModel.ServerStateText, Mode=OneWay}"/>
+																</StackPanel>
+																<TextBlock Style="{StaticResource SettingsOptionTitle}" Text="{loc:Tr ColorbarView_UpdateStatus}"/>
+															</DockPanel>
 															<TextBlock Margin="0 5 0 0" MinHeight="34" TextWrapping="Wrap"
 																	   Foreground="{DynamicResource MaterialDesign.Brush.ForegroundLight}"
 																	   Text="{Binding UpdateViewModel.StatusText, Mode=OneWay}"/>
 															<ProgressBar Margin="0 10 0 0" Height="6" Minimum="0" Maximum="100"
 																		 Value="{Binding UpdateViewModel.DownloadProgressPercent, Mode=OneWay}"
 																		 Visibility="{Binding UpdateViewModel.IsDownloading, Converter={StaticResource FalseToCollapsedConverter}}"/>
+															<StackPanel x:Name="OtherDownloadPages" Margin="0 4 0 0"
+																		Visibility="{Binding UpdateViewModel.IsServerUnreachable, Converter={StaticResource FalseToCollapsedConverter}}">
+																<TextBlock TextWrapping="Wrap" Foreground="{DynamicResource MaterialDesign.Brush.Foreground}"
+																		   Text="{loc:Tr ColorbarView_NotEveryNetworkReachesThe}"/>
+																<WrapPanel Margin="0 2 0 0">
+																	<Button Width="190" Height="36" Margin="0 8 10 0"
+																			Style="{StaticResource ReadableOutlinedButton}"
+																			Foreground="{DynamicResource Cx.Brush.OutlinedAction.Foreground}"
+																			BorderBrush="{DynamicResource Cx.Brush.OutlinedAction.Foreground}"
+																			Command="{Binding UpdateViewModel.OpenDownloadPageCommand}"
+																			CommandParameter="{x:Static viewModel:UpdateViewModel.GitHubDownloadUrl}"
+																			ToolTip="{x:Static viewModel:UpdateViewModel.GitHubDownloadUrl}">
+																		<TextBlock Text="GitHub"/>
+																	</Button>
+																	<Button Width="230" Height="36" Margin="0 8 0 0"
+																			Style="{StaticResource ReadableOutlinedButton}"
+																			Foreground="{DynamicResource Cx.Brush.OutlinedAction.Foreground}"
+																			BorderBrush="{DynamicResource Cx.Brush.OutlinedAction.Foreground}"
+																			Command="{Binding UpdateViewModel.OpenDownloadPageCommand}"
+																			CommandParameter="{x:Static viewModel:UpdateViewModel.WebsiteDownloadUrl}"
+																			ToolTip="{x:Static viewModel:UpdateViewModel.WebsiteDownloadUrl}">
+																		<TextBlock Text="capframex.com/download"/>
+																	</Button>
+																</WrapPanel>
+															</StackPanel>
 														</StackPanel>
 													</Border>
 
