@@ -4,9 +4,10 @@ using LibreHardwareMonitor.Hardware;
 namespace LibreHardwareMonitor.PawnIo;
 
 /// <summary>
-/// Provides typed access to Intel client IMC clock-ratio data, decoded
-/// against MCHBAR registers exposed by the generic <c>IntelMCHBAR.bin</c>
-/// PawnIO module.
+/// Provides typed access to Intel client IMC clock-ratio data and, on
+/// Alder/Raptor Lake, to the supply voltages of the memory controller,
+/// decoded against MCHBAR registers exposed by the generic
+/// <c>IntelMCHBAR.bin</c> PawnIO module.
 /// </summary>
 /// <remarks>
 /// All platform dispatch (CPUID allowlist, register selection, reserved-bits
@@ -146,12 +147,17 @@ public class IntelImc
 
     private const int MEMSS_PMA_CR_BIOS_DATA = 0x13D10;
     private const int SA_PERF_STATUS = 0x5918;
+
+    // Upper half of SA_PERF_STATUS. ADL/RPL, Intel 12th Gen (ID 767626) and 13th Gen Core Datasheet Vol. 2 (ID 764981):
+    //   bits 23:8 (55:40 of the register)  SA_VOLTAGE, 1/8192 V. Valid only if the regulator is controlled by SVID.
+    private const int SA_PERF_STATUS_HIGH = 0x591C;
     private const int IMC_LIVE_GV_STATUS_ARL = 0xE448;
 
     // ADL/RPL: MC_BIOS_DATA mirrors the last BIOS memory-controller request.
     // Intel 13th Gen Core Datasheet Vol. 2 (ID 767624), offset 5E04h:
     //   bits 13:12  GEAR        (0=Gear1, 1=Gear2, 2=Gear4, 3=reserved)
     //   bits 11:8   MC_PLL_REF  (0=133 MHz, 1=100 MHz; independent of gear)
+    //   bits 26:17  VDDQ_TX_VOLTAGE, 5 mV (ID 764981): what the BIOS asked for
     private const int MC_BIOS_DATA_ADL_RPL = 0x5E04;
 
     private const uint IMC_RATIO_MIN = 16;
@@ -160,12 +166,17 @@ public class IntelImc
     private const uint MEMSS_PMA_RESERVED_MASK_STRICT = 0xFFFFFE00u;
     private const uint MEMSS_PMA_RESERVED_MASK_NONE = 0u;
 
+    // Far outside of what the hardware survives: an empty register (0 V) and one that does not answer (8 and 5.1 V).
+    private const float MinimumVoltage = 0.2f;
+    private const float MaximumVoltage = 2.5f;
+
     private const string IoctlReadDword = "ioctl_read_dword";
 
     private readonly long[] _readDwordIn = new long[1];
     private readonly long[] _readDwordOut = new long[1];
 
-    private readonly PawnIo _pawnIO = PawnIo.LoadModuleFromResource(typeof(IntelImc).Assembly, $"{nameof(LibreHardwareMonitor)}.Resources.PawnIO.IntelMCHBAR.bin");
+    private readonly PawnIo _pawnIO;
+    private readonly Func<int, uint?> _readRegister;
 
     private readonly Platform _platform;
     private readonly ImcSource _source;
@@ -178,9 +189,21 @@ public class IntelImc
     /// instances on unsupported CPUs leave <see cref="ReadClock"/> /
     /// <see cref="ReadLiveClock"/> returning <c>false</c>.
     /// </summary>
-    public IntelImc()
+    public IntelImc() : this(ResolvePlatform())
     {
-        _platform = ResolvePlatform();
+        _pawnIO = PawnIo.LoadModuleFromResource(typeof(IntelImc).Assembly, $"{nameof(LibreHardwareMonitor)}.Resources.PawnIO.IntelMCHBAR.bin");
+        _readRegister = ReadRegisterOfModule;
+    }
+
+    /// <summary>For tests: a processor by its CPUID with registers that need no driver.</summary>
+    internal IntelImc(uint family, uint model, Func<int, uint?> readRegister) : this(GetPlatform(family, model))
+    {
+        _readRegister = readRegister;
+    }
+
+    private IntelImc(Platform platform)
+    {
+        _platform = platform;
         _source = GetPlatformSource(_platform);
         _validated = IsPlatformValidated(_platform);
         _pmaReservedMask = GetPlatformPmaReservedMask(_platform);
@@ -317,28 +340,58 @@ public class IntelImc
         };
     }
 
+    /// <summary>
+    /// The voltage of the System Agent (VCCSA) in volts, as the processor asks its regulator for it. Alder and Raptor Lake
+    /// only; <c>false</c> there, too, if the register has no value, as with a regulator that is not controlled by SVID.
+    /// </summary>
+    public bool ReadSystemAgentVoltage(out float volts)
+    {
+        volts = 0;
+        return HasVoltages && ReadMchbarDword(SA_PERF_STATUS_HIGH, out uint raw) && TryDecodeVoltage((raw >> 8) & 0xFFFF, 1 / 8192f, out volts);
+    }
+
+    /// <summary>
+    /// The voltage of VDDQ TX in volts, with which the memory controller drives the data lines, as the BIOS last asked for
+    /// it. Alder and Raptor Lake only.
+    /// </summary>
+    public bool ReadVddqTxVoltage(out float volts)
+    {
+        volts = 0;
+        return HasVoltages && ReadMchbarDword(MC_BIOS_DATA_ADL_RPL, out uint raw) && TryDecodeVoltage((raw >> 17) & 0x3FF, 0.005f, out volts);
+    }
+
+    private bool HasVoltages => _platform is Platform.Adl or Platform.Rpl;
+
+    private static bool TryDecodeVoltage(uint steps, float voltsPerStep, out float volts)
+    {
+        volts = steps * voltsPerStep;
+        return volts is >= MinimumVoltage and <= MaximumVoltage;
+    }
+
     /// <summary>Closes the underlying PawnIO module handle.</summary>
-    public void Close() => _pawnIO.Close();
+    public void Close() => _pawnIO?.Close();
 
     private bool ReadMchbarDword(int offset, out uint value)
     {
-        value = 0;
+        uint? read = _readRegister(offset);
+        value = read ?? 0;
+        return read != null;
+    }
+
+    private uint? ReadRegisterOfModule(int offset)
+    {
         if (!_pawnIO.IsLoaded)
-            return false;
+            return null;
 
         _readDwordIn[0] = offset;
         try
         {
             int hr = _pawnIO.ExecuteHr(IoctlReadDword, _readDwordIn, 1, _readDwordOut, 1, out uint returnSize);
-            if (hr != 0 || returnSize < 1)
-                return false;
-
-            value = (uint)_readDwordOut[0];
-            return true;
+            return hr != 0 || returnSize < 1 ? null : (uint)_readDwordOut[0];
         }
         catch
         {
-            return false;
+            return null;
         }
     }
 

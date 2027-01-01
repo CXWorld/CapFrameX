@@ -75,6 +75,9 @@ internal sealed class IntelCpu : GenericCpu
     // IntelPerfLimitReasons.Reasons; empty where the register cannot be read.
     private readonly Sensor[] _perfLimitReasonSensors = Array.Empty<Sensor>();
 
+    // System Agent and VDDQ TX; empty where the processor does not report them.
+    private readonly MemoryControllerVoltageSensor[] _memoryControllerVoltages;
+
     public IntelCpu(int processorIndex, CpuId[][] cpuId, ISettings settings, ISensorConfig sensorConfig = null)
         : base(processorIndex, cpuId, settings, sensorConfig)
     {
@@ -767,6 +770,11 @@ internal sealed class IntelCpu : GenericCpu
             ActivateSensor(_coreVIDs[i]);
         }
 
+        // Behind the voltage of the processor (0) and those of its cores.
+        _memoryControllerVoltages = MemoryControllerVoltageSensor.Create(_imcModule, _coreCount + 1, this, settings);
+        foreach (MemoryControllerVoltageSensor voltage in _memoryControllerVoltages)
+            ActivateSensor(voltage.Sensor);
+
         // Performance limit reasons, 1 while the reason holds the cores back, else 0
         // (like the NVIDIA GPU limits). A PawnIO IntelMSR module before 0.2.12 refuses
         // the read, and so does a processor without the register: no sensors then.
@@ -1071,6 +1079,9 @@ internal sealed class IntelCpu : GenericCpu
         }
 
         UpdatePerfLimitReasons();
+
+        foreach (MemoryControllerVoltageSensor voltage in _memoryControllerVoltages)
+            voltage.Update(_sensorConfig);
 
         bool shouldPollUncoreClock = SensorPolling.ShouldEvaluate(_sensorConfig, _uncoreClock);
         bool shouldPollImcSensors = ShouldEvaluateImcSensors();
