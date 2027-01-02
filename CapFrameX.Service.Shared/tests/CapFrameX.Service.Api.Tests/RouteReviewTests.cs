@@ -21,7 +21,7 @@ public sealed partial class RouteReviewTests(GuardedApiFactory factory) : IClass
 {
     private static readonly string Repository = FindRepository();
 
-    private static readonly string Review = File.ReadAllText(Path.Combine(Repository, "dev-plans", "CapFrameX_2.0_Route_Review.md")).ReplaceLineEndings("\n");
+    internal static readonly string Review = File.ReadAllText(Path.Combine(Repository, "dev-plans", "CapFrameX_2.0_Route_Review.md")).ReplaceLineEndings("\n");
 
     [GeneratedRegex(@"^\| `(GET|POST|PUT|PATCH|DELETE) (/api/[^`]*)` \|(.+)\|$", RegexOptions.Multiline)]
     private static partial Regex RouteRow();

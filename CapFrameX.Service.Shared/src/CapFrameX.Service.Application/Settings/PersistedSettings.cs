@@ -104,4 +104,7 @@ public sealed class PersistedSettings
 
     /// <summary>The power measurement device, a section of its own.</summary>
     public Power.PersistedPowerSettings Power { get; set; } = new();
+
+    /// <summary>The MCP server.</summary>
+    public PersistedMcpSettings Mcp { get; set; } = new();
 }

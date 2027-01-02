@@ -366,7 +366,8 @@ public sealed class SettingsStore(
             Comparison: (settings.Comparison ?? new()).Describe(),
             Welcome: new WelcomeSettingsDto(settings.WelcomeAnswered ?? false),
             Updates: (settings.Updates ?? new()).Describe(),
-            Power: (settings.Power ?? new()).Describe());
+            Power: (settings.Power ?? new()).Describe(),
+            Mcp: (settings.Mcp ?? new()).Describe());
 
     /// <summary>
     /// Records that the user has been offered the first import, so they are not asked again.

@@ -72,6 +72,9 @@ CapFrameX.Service.Shared/                      net11.0, no OS-specific API
 |   |-- CapFrameX.Service.Records              legacy JSON/CSV readers + writer, indexer
 |   |-- CapFrameX.Service.Analysis             adapter over CapFrameX.Statistics.NetStandard
 |   |-- CapFrameX.Service.Data                 EF Core + SQLite
+|   |-- CapFrameX.Service.OverlayEditor        editing sessions around the model of 1.9's designer
+|   |-- CapFrameX.Service.OverlayAuthoring     the same model for a program that writes designs: tile documents and their edit operations
+|   |-- CapFrameX.Service.Mcp                  the MCP server at /mcp and its tools, most of them 1.9's files
 |   `-- CapFrameX.Service.Api                  **class library**: AddCapFrameXApi() / MapCapFrameXApi(),
 |                                              controllers, SSE, WebSocket, token auth, problem-details
 `-- tests/                                     unit tests + API conformance suite (fake ports)

@@ -270,6 +270,9 @@ export interface AppSettingsDto {
 
   /** Whether the service looks for updates, and for which. Not there in a service from before it did. */
   updates?: import('./updates').UpdateSettingsDto | null;
+
+  /** The MCP server and its access token. Not there in a service from before it had one. */
+  mcp?: import('./mcp').McpSettingsDto | null;
 }
 
 export interface AppSettingsPatch {
@@ -287,6 +290,7 @@ export interface AppSettingsPatch {
   comparison?: import('./comparison-contracts').ComparisonSettingsPatch;
   welcome?: { answered?: boolean };
   updates?: Partial<import('./updates').UpdateSettingsDto>;
+  mcp?: import('./mcp').McpSettingsPatch;
 }
 
 export interface ImportResultDto {

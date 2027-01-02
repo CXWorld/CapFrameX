@@ -140,6 +140,7 @@ export const SECTION_DEFAULTS = {
   report: { columns: ['date', 'time', 'comment', 'average', 'p1'], showAverageRow: false, usePmdValues: false },
   aggregation: { secondMetric: 'p1', thirdMetric: 'p0dot2', relatedMetric: 'second', outlierPercentage: 3 },
   updates: { automatic: true, betas: false },
+  mcp: { enabled: false, accessToken: null as string | null },
 };
 
 /** The metrics the pickers of the settings choose from. */
@@ -255,7 +256,12 @@ export async function answerSettingsSections(
       const sections = fixture.sections as unknown as Record<string, Record<string, unknown>>;
 
       for (const [name, changes] of Object.entries(patch)) {
-        const { resetLogged, resetColumns, ...fields } = changes;
+        const { resetLogged, resetColumns, renewToken, ...fields } = changes;
+
+        // The service makes the token, at the first time it is switched on.
+        if (name === 'mcp' && (renewToken || (fields['enabled'] && !sections[name]['accessToken']))) {
+          sections[name]['accessToken'] = (renewToken ? 'b' : 'a').repeat(64);
+        }
 
         if (resetLogged) {
           sections[name]['logged'] = {};

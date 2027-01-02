@@ -119,6 +119,13 @@ export const SETTINGS_PAGES: readonly SettingsPage[] = [
     keywords: ['Capture folder', 'Captures', 'Import', 'Export', 'Files', 'Database', 'Folder'],
   },
   {
+    id: 'mcp',
+    label: 'AI access',
+    icon: 'plug',
+    description: 'Lets an AI assistant on this PC use CapFrameX, over the Model Context Protocol (MCP).',
+    keywords: ['MCP', 'Model Context Protocol', 'Assistant', 'Claude', 'ChatGPT', 'Access token', 'Server', 'Address'],
+  },
+  {
     id: 'updates',
     label: 'Updates',
     icon: 'download',

@@ -5,6 +5,7 @@ import { AggregationPage } from './aggregation-page';
 import { AnalysisPage } from './analysis-page';
 import { AppearancePage } from './appearance-page';
 import { CapturePage } from './capture-page';
+import { McpPage } from './mcp-page';
 import { PathsPage } from './paths-page';
 import { ReportPage } from './report-page';
 import { SensorsPage } from './sensors-page';
@@ -30,6 +31,7 @@ export const SETTINGS_ROUTES: Routes = [
       { path: 'report', component: ReportPage },
       { path: 'sensors', component: SensorsPage },
       { path: 'paths', component: PathsPage },
+      { path: 'mcp', component: McpPage },
       { path: 'updates', component: UpdatesPage },
       { path: 'about', component: AboutPage },
       { path: '**', redirectTo: 'appearance' },

@@ -124,6 +124,11 @@ public static class SettingsValidator
             Power.PersistedPowerSettings.Apply(power, result.Power, errors);
         }
 
+        if (patch.Mcp is { } mcp)
+        {
+            PersistedMcpSettings.Apply(mcp, result.Mcp);
+        }
+
         return new SettingsValidation(errors, errors.Count == 0 ? result : null);
     }
 
@@ -158,6 +163,7 @@ public static class SettingsValidator
             Comparison = (settings.Comparison ?? new()).Copy(),
             Updates = (settings.Updates ?? new()).Copy(),
             Power = (settings.Power ?? new()).Copy(),
+            Mcp = (settings.Mcp ?? new()).Copy(),
         };
     }
 

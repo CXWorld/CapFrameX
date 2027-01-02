@@ -94,6 +94,7 @@ internal static class RecordSeed
                 Processor = "Ryzen 9 9950X",
                 Gpu = "RTX 5090",
                 Os = "Windows 11",
+                Comment = comment,
                 CreatedAt = new DateTime(2026, 9, 20, 18, 10, 0, DateTimeKind.Utc),
                 SourceFilePath = path,
                 SourceFileSize = info.Length,

@@ -71,6 +71,7 @@ test.describe('settings', () => {
       'Report',
       'Sensors',
       'Paths and storage',
+      'AI access',
       'Updates',
       'About',
     ]);
@@ -101,6 +102,53 @@ test.describe('settings', () => {
     await expect(categories).toHaveCount(0);
     await expect(page.locator('cx-settings-categories .note')).toContainText('No setting is called');
   });
+
+  for (const look of LOOKS) {
+    test(`AI access is off, and its token is hidden until asked for (${nameOf(look)})`, async ({ page }, testInfo) => {
+      await page.addInitScript(() => {
+        const copied: string[] = [];
+
+        Object.assign(window, { copied });
+        Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: (text: string) => Promise.resolve(void copied.push(text)) } });
+      });
+
+      const service = await openSections(page, '/settings/mcp', {}, look);
+      const view = page.locator('cx-mcp-page');
+
+      // At the service the window talks to, which is this page's own server here.
+      const address = new URL('/mcp', page.url()).href;
+      const access = page.getByRole('switch', { name: 'Let AI assistants use CapFrameX' });
+
+      await expect(access).toHaveAttribute('aria-checked', 'false');
+      await expect(view.locator('code')).toHaveCount(0);
+      await picture(page, testInfo, 'mcp-off');
+
+      await access.click();
+      await expect(view.locator('code')).toHaveCount(3);
+      await expect(view.locator('code').first()).toHaveText(address);
+      await expect(view).not.toContainText('a'.repeat(64));
+      await expectNoSidewaysScroll(page);
+      await expectNoViolations(page, testInfo, `AI access ${nameOf(look)}`);
+      await picture(page, testInfo, 'mcp-on');
+
+      // The command has the token only on the clipboard.
+      await page.getByRole('button', { name: 'Copy the command' }).click();
+      await expect(view).toContainText('Command copied');
+      await expect(view).not.toContainText('a'.repeat(64));
+      expect(await page.evaluate(() => (window as unknown as { copied: string[] }).copied)).toEqual([
+        `claude mcp add -s user capframex --transport http ${address} --header "Authorization: Bearer ${'a'.repeat(64)}"`,
+      ]);
+
+      await page.getByRole('button', { name: 'Show the access token' }).click();
+      await expect(view).toContainText('a'.repeat(64));
+      await expectNoSidewaysScroll(page);
+      await picture(page, testInfo, 'mcp-token');
+
+      await page.getByRole('button', { name: 'New token' }).click();
+      await expect(view).toContainText('b'.repeat(64));
+      expect(service.patches).toEqual([{ mcp: { enabled: true } }, { mcp: { renewToken: true } }]);
+    });
+  }
 
   test('the theme is a radio group of pictures, and a change is saved', async ({ page }) => {
     await open(page, '/settings/appearance');

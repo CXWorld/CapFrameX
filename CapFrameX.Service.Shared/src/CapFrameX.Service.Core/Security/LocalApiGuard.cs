@@ -77,7 +77,9 @@ public sealed class LocalApiGuard
             : LocalApiDecision.Deny(LocalApiDenialReason.InvalidToken);
     }
 
-    private bool IsOwnEndpoint(string host)
+    /// <summary>Whether a <c>Host</c> header names this service at its port on this PC.</summary>
+    /// <param name="host">The header.</param>
+    public bool IsOwnEndpoint(string host)
     {
         if (string.IsNullOrEmpty(host))
         {

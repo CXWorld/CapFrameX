@@ -7669,6 +7669,34 @@ The tables double that input on three ASUS boards, with the note "This is wrong"
 
 **Known gaps.** SVI2 was not read on a real processor under Linux, only with its formula. Nothing ran with the service itself or an overlay. Processors with Zen 5 and Zen 5c cores have no core types on Linux, so their names lack the letter Windows adds.
 
+## 2027-01-02 - An MCP server, for AI assistants
+
+**Scope.** What 1.9 offers to MCP clients, in both services of 2.0: 53 tools over HTTP at `/mcp`. New projects `CapFrameX.Service.Mcp` (server and tools) and `CapFrameX.Service.OverlayAuthoring` (designs as
+tile documents), a section `mcp` in the settings, a page "AI access" in the settings, and `McpGuard` in the core. `OverlayDesignModel.props` now says once where the designer's model comes from.
+
+**How it works.**
+- *The files of 1.9 are compiled in, not copied*, as the designer's model is: the protocol, the tools that analyse captures, the tile document with its edit operations, and the guide for designs. What they ask of 1.9's program
+  (`CapFrameX1/`) is answered by 2.0's services: a record's id is its identity in the database and not a path, and its frames are read when a tool looks at them. So a client that was set up for 1.9 finds the same names and arguments.
+- *Written anew* is what works on a part that is another one here: processes, captures, settings, diagnosis, power measurement. `cfx_start_capture` has a time, a delay and a comment for one capture (`CaptureOnce`); the user's own settings stay.
+- *A tool is only offered where its class can be made*, so a host without an overlay has no tool for one.
+- *The descriptions are 1.9's* and are put right where they speak of files, `AppSettings.json`, rows of text or the editor's window (`ToolTexts`, `GuideChanges`). A test finds what is left of them, so a new text of 1.9 cannot slip in unseen.
+
+**Decisions.**
+- *An access of its own.* The token of the session changes with every start, and a client is set up once. Off by default, the token is made at the first switch-on, and it opens nothing but `/mcp`. Every request with an `Origin` is refused. What the tools can do that the
+  API can is in the route review, with a test that holds the two together.
+- *Less than 1.9 in three places.* The capture folder and the server's own settings cannot be changed over MCP. The editor is a page of the window and is not opened from here. An edit of a design the user has open and has not saved is refused, where 1.9 refused every change of the library.
+- *Designs stay generic.* The readings by meaning (`gpuTemp`) come first in the list and are kept as they are; a family of core readings has the key every PC knows (`role:cpu-loads`, `role:cpu-loads|P`). The model names it by device and unit, so the keys are translated on the way in and out.
+- *Nothing of 1.9 for* overlay entries and rows, ETW and Frame Warp: 2.0 has none of them.
+
+**Tried for real** on the Linux notebook: the published service with a private data folder, `vkcube` as the game. Every tool was called once over HTTP. Two captures were started, waited for and analysed, a design was written, shown in the game and changed while it was shown, and drawn
+with the readings of the moment. Claude Code connects (`claude mcp add` and `claude mcp list`: "Connected"), and with a wrong token it says so. Three faults came out of it and are fixed: the families of one core type had a wrong key, the first live picture was taken
+before there were readings (it waits for them now, 1.5 s there), and the empty template had no tile.
+
+**Verification.** 20 new tests over HTTP (access, protocol, records, captures on a played source, settings, sensors, a played power meter, designs, families of cores, the review) and one browser test in three looks. All suites pass.
+
+**Known gaps.** On Windows it ran in tests only, not in the elevated service. No assistant has worked with it yet: the client was connected, no model asked. On a PC with two graphics cards `cfx_detect_system_drift` compares the one the game ran on with the one the PC is described by, and reports a difference.
+The README still describes 1.9's server.
+
 ## Documentation Rules For Future Steps
 
 For every meaningful backend/frontend migration step, update this log with:

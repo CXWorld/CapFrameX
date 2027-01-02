@@ -745,7 +745,7 @@ public sealed class OverlayEndpointTests
             .SingleOrDefault();
     }
 
-    private sealed class ScriptedPreviewRenderer : IOverlayPreviewRenderer
+    internal sealed class ScriptedPreviewRenderer : IOverlayPreviewRenderer
     {
         public static readonly byte[] Png = [0x89, 0x50, 0x4E, 0x47];
 
@@ -771,7 +771,7 @@ public sealed class OverlayEndpointTests
         }
     }
 
-    private sealed class SilentOverlayBackend : IOverlayBackend
+    internal sealed class SilentOverlayBackend : IOverlayBackend
     {
         public event Action? StateChanged
         {

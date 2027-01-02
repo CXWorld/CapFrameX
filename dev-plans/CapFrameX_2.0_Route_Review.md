@@ -200,6 +200,34 @@ A design is a document the caller writes. What becomes of it is under "What stay
 | `POST /api/overlay/editor/{id}/save` | writes the design to its profile | the same | 2, 6, 9 |
 | `DELETE /api/overlay/editor/{id}` | closes it and deletes its unsaved edits | the same | 6, 9 |
 
+## The MCP server
+
+`/mcp` is no route of the API. It stands in front of it with an access of its own (`McpGuard`), because a client is set up once and the token of the session changes with every start. It is
+**off until the user switches it on**, and then asks for a token that is made at that moment, lies in the user's settings and opens nothing else; the token of the session does not open it. The
+address and the own `Host` are those of rule 6. An `Origin` is refused whatever it says: no client of ours is a web page.
+
+Whoever has that token is a program of the user like the others, and gets less than the API gives: no folder can be chosen, no file named, no capture deleted or shared, nothing installed, the service
+not ended, and neither this server's switch nor its token read or changed. What is new is who decides: an assistant acts on texts it reads, and some of those are somebody else's, such as the
+comment of a capture from another PC. So a tool does nothing the user could not undo or make again, with two exceptions that say so in their descriptions: deleting a design and replacing one.
+
+`McpToolTests` compares this table with what is offered. The rules are those of the routes the tools stand for.
+
+| Tools | What they have the service do | What they can name | Rules |
+|---|---|---|---|
+| `cfx_ping`, `cfx_diagnose_general`, `cfx_get_current_system`, `cfx_get_config` | say what works, what the PC is and how CapFrameX is set up. The access token is left out | a section of the settings | 6 |
+| `cfx_set_config` | changes settings as `PATCH /api/settings` does. The capture folder and this server are refused | what the route can, without the folder | 3, 6, 9 |
+| `cfx_list_records`, `cfx_search_records`, `cfx_get_record`, `cfx_get_metrics`, `cfx_compare_records`, `cfx_find_regressions`, `cfx_find_outliers`, `cfx_detect_system_drift`, `cfx_get_frametimes`, `cfx_find_stutters`, `cfx_find_freezes`, `cfx_get_low_fps_windows`, `cfx_get_metric_over_time`, `cfx_get_runs_consistency`, `cfx_analyze_bottleneck`, `cfx_get_sensor_summary`, `cfx_get_sensor_time_series`, `cfx_correlate_sensors_with_frametime`, `cfx_get_pmd_summary`, `cfx_get_pmd_time_series` | read captures and compute numbers from them | ids of the database; 1.9's ids, which are paths, are none | 2, 6, 9 |
+| `cfx_set_record_comment` | writes the comment of a capture | an id of the database, a text | 2, 6, 9 |
+| `cfx_list_processes`, `cfx_get_capture_status`, `cfx_get_capture_timeline`, `cfx_wait_for_capture_completion` | say what draws and what the capture does. The last one waits, 30 minutes at most | - | 6 |
+| `cfx_start_capture` | captures a program, for a time and with a comment of its own; the settings stay | the name of a process, looked up in the list | 5, 6 |
+| `cfx_stop_capture` | ends the capture, which is stored | - | 6, 9 |
+| `cfx_list_sensor_sources`, `cfx_get_live_sensor_snapshot`, `cfx_get_logged_sensors` | read the sensors once | a text to look for | 4, 6 |
+| `cfx_set_logged_sensors` | chooses what captures log | ids of sensors, compared with what the hardware has | 4, 6, 9 |
+| `cfx_get_pmd_status`, `cfx_start_pmd`, `cfx_stop_pmd` | as the routes under "Power measurement" | one of two names, a serial port | 1, 4, 6 |
+| `cfx_get_tile_design_guide`, `cfx_list_tile_profiles`, `cfx_list_tile_templates`, `cfx_list_tile_sources`, `cfx_get_tile_profile`, `cfx_render_tile_profile` | say and draw what designs there are, and what a tile can show | the id or name of a design, looked up in the list; a document | 2, 6 |
+| `cfx_create_tile_profile`, `cfx_update_tile_profile`, `cfx_edit_tile_profile`, `cfx_import_tile_profile`, `cfx_rename_tile_profile`, `cfx_delete_tile_profile` | keep, change and delete designs as the routes do. One the user edits and has not saved is left alone | the same; a name | 2, 6, 9 |
+| `cfx_activate_tile_profile`, `cfx_deactivate_tile_profile` | show a design, or end the overlay | the same | 6, 9 |
+
 ## What a client can put in
 
 Three of them are paths, one is the number of a process, and none is the name of a file.
@@ -252,4 +280,6 @@ What the review found and does not close. None of it is new with W4.
   parser, and the database, which the user can change, through SQLite and what is packed in it through .NET's Zstandard. An error in one of these that lets a document run code would run it as an administrator. Sizes are limited; that is
   not the same. A renderer in a process without these rights would close it, and is a change of its own (Windows plan, section 4, "To evaluate").
 - **A program of the user can use up the service**: import a file of gigabytes, start and stop, end it. It could do the same to the PC.
+- **An assistant reads texts of others.** A comment in a capture from another PC can tell it to do something. What the tools let it do is in the table of the MCP server; what it does with its own other tools, such as a shell, is
+  not in our hands.
 - **What the hook does in the target** is 1.9's: the review ends where the process is chosen and the DLL is the one of the installation.

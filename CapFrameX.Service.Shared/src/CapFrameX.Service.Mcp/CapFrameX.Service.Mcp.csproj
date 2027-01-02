@@ -1,0 +1,40 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The MCP server: what an AI client may ask the service and have it do. The protocol, the shape of the answers and the tools that read a capture are those of
+       CapFrameX 1.9, compiled in from where they lie and not changed, so a client finds the same tools with the same names in both. What they ask of 1.9's
+       program is answered by the stand-ins in CapFrameX1. Everything that speaks to the running service is written for it (Tools). -->
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <_Cfx1Mcp>$(MSBuildThisFileDirectory)..\..\..\source\CapFrameX.Mcp\</_Cfx1Mcp>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="$(_Cfx1Mcp)Attributes\*.cs;$(_Cfx1Mcp)Protocol\*.cs;$(_Cfx1Mcp)Schema\*.cs;$(_Cfx1Mcp)McpToolResult.cs" Link="CapFrameX1\%(Filename)%(Extension)" />
+    <Compile Include="$(_Cfx1Mcp)Tools\McpToolDescriptor.cs;$(_Cfx1Mcp)Tools\Dtos.cs;$(_Cfx1Mcp)Tools\Dtos2.cs" Link="CapFrameX1\%(Filename)%(Extension)" />
+    <Compile Include="$(_Cfx1Mcp)Tools\PingTools.cs;$(_Cfx1Mcp)Tools\SearchTools.cs;$(_Cfx1Mcp)Tools\MetricsTools.cs;$(_Cfx1Mcp)Tools\ComparisonTools.cs;$(_Cfx1Mcp)Tools\CrossRecordTools.cs" Link="CapFrameX1\%(Filename)%(Extension)" />
+    <Compile Include="$(_Cfx1Mcp)Tools\FrametimeTools.cs;$(_Cfx1Mcp)Tools\FrametimeSequenceHelper.cs;$(_Cfx1Mcp)Tools\BottleneckTools.cs;$(_Cfx1Mcp)Tools\SensorTools.cs;$(_Cfx1Mcp)Tools\SensorAnalysisTools.cs;$(_Cfx1Mcp)Tools\SensorConfigTools.cs;$(_Cfx1Mcp)Tools\PmdTools.cs;$(_Cfx1Mcp)Tools\TileProfileTools.cs" Link="CapFrameX1\%(Filename)%(Extension)" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <!-- 1.9's version (source/Directory.Packages.props). -->
+    <PackageReference Include="Newtonsoft.Json" Version="13.0.4" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\CapFrameX.Service.Application\CapFrameX.Service.Application.csproj" />
+    <ProjectReference Include="..\CapFrameX.Service.Analysis\CapFrameX.Service.Analysis.csproj" />
+    <ProjectReference Include="..\CapFrameX.Service.Contracts\CapFrameX.Service.Contracts.csproj" />
+    <ProjectReference Include="..\CapFrameX.Service.Core\CapFrameX.Service.Core.csproj" />
+    <ProjectReference Include="..\CapFrameX.Service.Data\CapFrameX.Service.Data.csproj" />
+    <ProjectReference Include="..\CapFrameX.Service.OverlayAuthoring\CapFrameX.Service.OverlayAuthoring.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="CapFrameX.Service.Api.Tests" />
+    <InternalsVisibleTo Include="CapFrameX.Service.Shared.Tests" />
+  </ItemGroup>
+
+</Project>

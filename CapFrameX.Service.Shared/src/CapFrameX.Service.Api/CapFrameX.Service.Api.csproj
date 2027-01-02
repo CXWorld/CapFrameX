@@ -18,5 +18,7 @@
     <ProjectReference Include="..\CapFrameX.Service.Contracts\CapFrameX.Service.Contracts.csproj" />
     <ProjectReference Include="..\CapFrameX.Service.Core\CapFrameX.Service.Core.csproj" />
     <ProjectReference Include="..\CapFrameX.Service.Data\CapFrameX.Service.Data.csproj" />
+    <!-- Its types stay here: it has some of 1.9 under the names they have there, as other projects do. -->
+    <ProjectReference Include="..\CapFrameX.Service.Mcp\CapFrameX.Service.Mcp.csproj" PrivateAssets="compile" />
   </ItemGroup>
 </Project>

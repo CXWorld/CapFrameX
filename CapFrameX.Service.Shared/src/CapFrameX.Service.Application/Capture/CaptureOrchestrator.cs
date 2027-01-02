@@ -19,6 +19,12 @@ namespace CapFrameX.Service.Application.Capture;
 /// <param name="Status">The status after it.</param>
 public sealed record CaptureCommandResult(bool Accepted, string? Problem, CaptureStatusDto Status);
 
+/// <summary>What one capture does differently from the settings.</summary>
+/// <param name="CaptureTimeSeconds">How long it runs; 0 until it is stopped, <c>null</c> as set.</param>
+/// <param name="StartDelaySeconds">How long it waits before; <c>null</c> as set.</param>
+/// <param name="Comment">The comment its record gets.</param>
+public sealed record CaptureOnce(double? CaptureTimeSeconds = null, double? StartDelaySeconds = null, string? Comment = null);
+
 /// <summary>
 /// The capture lifecycle: idle, armed, delay, capturing, processing - one capture at a time, the same
 /// transitions for the API, the hotkey and the view.
@@ -99,6 +105,8 @@ public sealed class CaptureOrchestrator : IAsyncDisposable
     private Subscription? _subscription;
     private List<FrameSample>? _buffer;
     private CaptureTargetDto? _captureTarget;
+    private CaptureOnce? _once;
+    private Guid? _lastRecord;
     private (string? Name, string? Driver) _captureGpu;
     private long _startTimestamp;
     private double _startSeconds;
@@ -255,8 +263,21 @@ public sealed class CaptureOrchestrator : IAsyncDisposable
         });
     }
 
+    /// <summary>The record of the last capture that was stored; <c>null</c> before the first, and where the database did not take it.</summary>
+    public Guid? LastRecord
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _lastRecord;
+            }
+        }
+    }
+
     /// <summary>Starts a capture of the target, after the start delay if one is set.</summary>
-    public Task<CaptureCommandResult> StartAsync()
+    /// <param name="once">What this one does differently from the settings.</param>
+    public Task<CaptureCommandResult> StartAsync(CaptureOnce? once = null)
     {
         CaptureCommandResult result;
         var began = false;
@@ -268,7 +289,8 @@ public sealed class CaptureOrchestrator : IAsyncDisposable
                 return Task.FromResult(new CaptureCommandResult(false, problem, Describe()));
             }
 
-            var settings = _settings.Current;
+            _once = once;
+            var settings = CaptureSettings();
             _captureTarget = _target;
             _definedSeconds = settings.CaptureTimeSeconds;
             _run = _history.NextIndex();
@@ -471,12 +493,17 @@ public sealed class CaptureOrchestrator : IAsyncDisposable
             }
 
             _delay = null;
-            Begin(_settings.Current);
+            Begin(CaptureSettings());
         }
 
         Publish();
         _sounds?.Play(CaptureSound.CaptureStarted);
     }
+
+    /// <summary>The settings with what this one capture does differently. Called under the lock.</summary>
+    private CaptureSettingsDto CaptureSettings() => _settings.Current is var settings && _once is { } once
+        ? settings with { CaptureTimeSeconds = once.CaptureTimeSeconds ?? settings.CaptureTimeSeconds, StartDelaySeconds = once.StartDelaySeconds ?? settings.StartDelaySeconds }
+        : settings;
 
     /// <summary>Starts recording. Called under the lock.</summary>
     private void Begin(CaptureSettingsDto settings)
@@ -748,10 +775,12 @@ public sealed class CaptureOrchestrator : IAsyncDisposable
         var summary = $"{Seconds(duration)} · {cut.Frames.Count.ToString("N0", CultureInfo.InvariantCulture)} frames";
 
         (string? Name, string? Driver) gpu;
+        string? comment;
 
         lock (_gate)
         {
             gpu = _captureGpu;
+            comment = _once?.Comment;
         }
 
         var machine = _system is null ? null : await _system.DescribeAsync(gpu.Name, gpu.Driver);
@@ -763,8 +792,13 @@ public sealed class CaptureOrchestrator : IAsyncDisposable
         if (writeSingle)
         {
             stored = await _writer.WriteAsync(new CaptureRecordRequest(
-                target.ProcessName, gameName, [run], captured.CapturedAt, Machine: machine, GraphicsApi: graphicsApi, PresentationMode: presentation));
+                target.ProcessName, gameName, [run], captured.CapturedAt, Comment: comment, Machine: machine, GraphicsApi: graphicsApi, PresentationMode: presentation));
             problem = stored?.Problem;
+
+            lock (_gate)
+            {
+                _lastRecord = stored?.RecordId;
+            }
 
             if (stored?.FilePath is { } file && outcome?.Index > 0)
             {

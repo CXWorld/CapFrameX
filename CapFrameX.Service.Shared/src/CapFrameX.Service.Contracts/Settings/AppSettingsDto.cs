@@ -78,6 +78,7 @@ public sealed record ImportSettingsDto(bool Offered);
 /// <param name="Welcome">What is remembered about the first start.</param>
 /// <param name="Updates">Whether the service looks for updates, and for which.</param>
 /// <param name="Power">The power measurement device; see <see cref="Contracts.Power.PowerSettingsDto"/>.</param>
+/// <param name="Mcp">The MCP server, with the access token the user hands to a client.</param>
 public sealed record AppSettingsDto(
     AnalysisSettingsDto Analysis,
     PathSettingsDto Paths,
@@ -92,4 +93,5 @@ public sealed record AppSettingsDto(
     Comparison.ComparisonSettingsDto? Comparison = null,
     WelcomeSettingsDto? Welcome = null,
     UpdateSettingsDto? Updates = null,
-    Power.PowerSettingsDto? Power = null);
+    Power.PowerSettingsDto? Power = null,
+    McpSettingsDto? Mcp = null);

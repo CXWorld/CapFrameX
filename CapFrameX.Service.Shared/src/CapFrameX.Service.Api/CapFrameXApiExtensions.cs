@@ -4,6 +4,7 @@ using CapFrameX.Service.Contracts.Overlay;
 using CapFrameX.Service.Core.Bridge;
 using CapFrameX.Service.Core.Platform;
 using CapFrameX.Service.Core.Security;
+using CapFrameX.Service.Mcp;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Net.Http.Headers;
@@ -53,6 +54,7 @@ public static class CapFrameXApiExtensions
         // interface it can reach from below the API.
         services.AddSingleton<IBridgeEventPublisher>(provider => provider.GetRequiredService<BridgeEventStream>());
         services.AddHostedService<BridgeHeartbeatService>();
+        services.AddCapFrameXMcp();
 
         return services;
     }
@@ -64,6 +66,9 @@ public static class CapFrameXApiExtensions
         ArgumentNullException.ThrowIfNull(app);
 
         RequirePlatformPorts(app.Services);
+
+        // First, and with an access of its own: no web page may ask it, so nothing is said to one about what it may do.
+        app.UseCapFrameXMcp();
 
         app.UseCors(CorsPolicyName);
 

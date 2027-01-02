@@ -1,0 +1,34 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Overlay designs for a program that writes them: as tile documents, the form CapFrameX 1.9 gives them over MCP, with its edit operations and its guide. Those
+       files are compiled in from where they lie and not changed, so what was written for one version is read by the other. -->
+  <Import Project="..\OverlayDesignModel.props" />
+
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <_Cfx1>$(MSBuildThisFileDirectory)..\..\..\source\</_Cfx1>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="$(_Cfx1)CapFrameX.Contracts\Overlay\IOverlayDesignAuthoringService.cs" Link="CapFrameX1\%(Filename)%(Extension)" />
+    <Compile Include="$(_Cfx1)CapFrameX.View\OverlayDesignAuthoring\OverlayTileDocument.cs;$(_Cfx1)CapFrameX.View\OverlayDesignAuthoring\OverlayTileDesignGuide.cs"
+             Link="CapFrameX1\%(Filename)%(Extension)" Condition="'$(HasOverlayDesignModel)' == 'true'" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(HasOverlayDesignModel)' != 'true'">
+    <Compile Remove="OverlayDesignAuthoring.cs;NativeLayout.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- 1.9's version (source/Directory.Packages.props). -->
+    <PackageReference Include="Newtonsoft.Json" Version="13.0.4" />
+    <ProjectReference Include="..\CapFrameX.Service.Application\CapFrameX.Service.Application.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="CapFrameX.Service.Shared.Tests" />
+  </ItemGroup>
+
+</Project>

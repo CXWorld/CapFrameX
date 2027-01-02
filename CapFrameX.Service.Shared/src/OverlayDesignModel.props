@@ -1,0 +1,21 @@
+<Project>
+
+  <!-- The model of CapFrameX 1.x's designer (CapFrameX.OSD.Design), for the projects that work on overlay designs. Its sources are private: without a
+       checkout of them beside this one the built library of external/CapFrameX.OSD-prebuilt is taken. CfxOsdSourceDir names another place of the checkout,
+       and CfxOsdFromSource=false takes the library all the same. With neither, HasOverlayDesignModel stays empty. -->
+  <PropertyGroup>
+    <CfxOsdSourceDir Condition="'$(CfxOsdSourceDir)' == ''">$(MSBuildThisFileDirectory)..\..\..\CapFrameX.OSD\</CfxOsdSourceDir>
+    <_CfxOsdDesign>$([MSBuild]::EnsureTrailingSlash('$(CfxOsdSourceDir)'))CapFrameX.OSD.Shared\src\CapFrameX.OSD.Design\CapFrameX.OSD.Design.csproj</_CfxOsdDesign>
+    <_CfxOsdDesignLibrary>$(MSBuildThisFileDirectory)..\..\external\CapFrameX.OSD-prebuilt\net11.0\CapFrameX.OSD.Design.dll</_CfxOsdDesignLibrary>
+    <_CfxOsdDesignFrom Condition="'$(CfxOsdFromSource)' != 'false' And Exists('$(_CfxOsdDesign)')">source</_CfxOsdDesignFrom>
+    <_CfxOsdDesignFrom Condition="'$(_CfxOsdDesignFrom)' == '' And Exists('$(_CfxOsdDesignLibrary)')">library</_CfxOsdDesignFrom>
+    <HasOverlayDesignModel Condition="'$(_CfxOsdDesignFrom)' != ''">true</HasOverlayDesignModel>
+    <DefineConstants Condition="'$(HasOverlayDesignModel)' == 'true'">$(DefineConstants);OVERLAY_DESIGN_MODEL</DefineConstants>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="$(_CfxOsdDesign)" Condition="'$(_CfxOsdDesignFrom)' == 'source'" />
+    <Reference Include="CapFrameX.OSD.Design" HintPath="$(_CfxOsdDesignLibrary)" Condition="'$(_CfxOsdDesignFrom)' == 'library'" />
+  </ItemGroup>
+
+</Project>
