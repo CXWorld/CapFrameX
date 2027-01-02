@@ -158,7 +158,8 @@ They are lines of the database and no files.
 
 Two devices can be asked, by the readers the service has for them. A request names one of the two and, for the one at a serial port, that port. **What is sent to the port is
 fixed**: the start command of the device. So a program of the user can have it sent to another device at a serial port of this PC, which it can do itself: such a port is open to every
-user. For the other device the service starts BENCHLAB's own program with administrator rights. It lies in the program's folder (rule 1), is started without any argument of the caller,
+user of Windows, and on Linux the service is the user. For the other device the service on Linux asks the serial ports with the numbers of a BENCHLAB on USB; other devices have them too, and
+get a zero byte before it is clear that they are none. On Windows the service starts BENCHLAB's own program with administrator rights. It lies in the program's folder (rule 1), is started without any argument of the caller,
 and its web server, which would answer without a token, is switched off in the settings that ship with it.
 
 | Route | What it has the service do | What it can name | Rules |
@@ -233,7 +234,7 @@ Three of them are paths, one is the number of a process, and none is the name of
 | `AppearanceSettingsPatch.Theme`, `WindowSettingsPatch.Mode`, `OverlaySettingsPatch.Anchor`, `OverlaySettingsPatch.Delivery` | names out of fixed lists | the same |
 | `OverlaySettingsPatch.Display` | the id of a display | kept; one that is not there means the game's |
 | `StartPowerRequest.Meter`, `PowerSettingsPatch.Meter` | one of two names | looked up in a list of the program |
-| `StartPowerRequest.Port`, `PowerSettingsPatch.Port` | the name of a serial port | has to be one of those Windows lists at that moment; only then it is opened, by the name out of that list |
+| `StartPowerRequest.Port`, `PowerSettingsPatch.Port` | the name of a serial port | has to be one of those the system lists at that moment (on Linux those on USB); only then it is opened, by the name out of that list |
 | `SensorLeaseRequest.SensorIds`, `Sensors.ids`, `SensorSettingsPatch.Logged` | ids of sensors | compared with what the hardware has |
 | `Records.search`, `Records.game` | texts to look for | parameters of a query, never part of its text |
 | `RecordEdit.GameName`, `RecordEdit.Comment`, `RecordEdit.Processor`, `RecordEdit.Gpu`, `RecordEdit.SystemRam`, `RecordEdit.Motherboard`, `RecordEdit.ResolutionInfo` | texts | written into the capture as JSON. The name of the process, which gives an aggregate its file name, cannot be changed here; a file from elsewhere can have any |

@@ -299,7 +299,7 @@ pages*, which is what the privilege boundary of section 4 needs.
 | `Windows.Telemetry` | today's `Service.Monitoring` (LHM port, PawnIO modules as embedded resources, NVAPI/NVML, ADLX, IGCL) | implements `ITelemetrySource` incl. the well-known metric mapping; sensor configuration persisted through shared settings. PawnIO driver presence/version check at start -> capability `telemetry.lowlevel` with a precise reason (driver missing, blocked by HVCI policy, version too old). The three native DLLs (`CapFrameX.Hwinfo`, `.IGCL`, `.ADLX`) stay vcxproj and are staged next to the host. Honour the ADLX shutdown order that fixed the exit crash in 1.9.1. |
 | `Windows.Input` | today's `Service.Input` (complete, 37 tests) | implements `IHotkeyBackend`; stage 2 of the hotkey modernisation (`RegisterHotKey`) lands here, not in the legacy app |
 | `Windows.Overlay` | 1.9.1: `CapFrameX.OSD.Integration`, `HookOverlayManager`, compatibility probing, `OsdOverlayBridge`, Vulkan-layer registration checks; (today's `Service.Overlay`, the RTSS data provider, is `Windows.RtssDataProvider`) | implements `IOverlayBackend`. Moves as-is first; the learned-profile store, stage ladder and diagnostics keep their behaviour and log lines. Overlay plan O2-O3 builds on it. |
-| `Windows.Pmd` (built 2026-12-30, section 3a) | `CapFrameX.PMD`, `benchlab-service\` | capability `pmd`; serial access needs no elevation but lives here for one process model |
+| `Windows.Pmd` (built 2026-12-30, section 3a) | `CapFrameX.PMD`, `benchlab-service\` | the serial ports and the BENCHLAB through its maker's service; the Powenetics is in `CapFrameX.Service.Pmd` (shared) since 2027-01-02. Capability `pmd`; serial access needs no elevation but lives here for one process model |
 | `Windows.Platform` | new | `IAppPaths` (Known Folders, portable mode per `PORTABLE_MODE.md`), `ITrash`, `ISystemInfoProvider` (built 2026-12-23 in a project of its own, `Windows.SystemInfo`), `IPrivilegeInfo`, `IPlatformLifecycle` (mutex, tray, task registration) |
 
 Placement rule: if a piece of code would work unchanged on Linux, it does not belong in this folder
@@ -316,13 +316,14 @@ referenced; where they have what the service needs, their files are compiled in 
 
 **Built 2026-12-30**, from 1.9's code for Powenetics v2 and BENCHLAB. Not tried with a real device: none is here.
 
-The shared service has everything but the devices (`PowerMeasurement`, port `IPowerMeter`), so a device of Linux needs an `IPowerMeter` and nothing else.
+The shared service has everything but the devices (`PowerMeasurement`, port `IPowerMeter`). What a device says over a serial port is shared too (`CapFrameX.Service.Pmd`), and each
+service hands in its ports. Linux has both devices since 2027-01-02 (Linux service plan, 4.2).
 
 - *One measures at a time, from its start to its stop, whoever looks.* It is not leased as the sensors are: a capture cannot wait until a serial port is open. It begins with the service only if the user wants that.
 - *Every reading has its time on the clock of the frames* (`PowerSample.Seconds`), since no device sends as many as it says. A capture puts them on the grid of 1.x's format (`PmdTimeSeriesResampler`, 1.9's file) and cuts them by time. The log of the capture says what of it was not covered.
 - *A device that falls silent for five seconds has failed*, and the page says so. One that was pulled out says nothing itself.
 - *Powenetics v2* is read by a thread of our own (`PoweneticsMeter`), with 1.9's clock for the packets. **1.9's `PoweneticsUSBDriver` is not used**: it throws an error of the port again in the thread of the port's event, which ends a service. A test holds both against each other on the same packets.
-- *BENCHLAB* is asked by 1.9's `BenchlabService`, which uses the maker's service where one runs and else starts the program that came with us. It runs without a window, in a job that ends it with the service. The web server it has (port 8585) is off in the settings we ship: it would answer everybody on the PC, without a token.
+- *BENCHLAB* is asked by 1.9's `BenchlabService`, which uses the maker's service where one runs and else starts the program that came with us. It runs without a window, in a job that ends it with the service. Linux asks the device itself (`BenchlabSerialMeter`), and a test compares what both make of the same bytes. The web server it has (port 8585) is off in the settings we ship: it would answer everybody on the PC, without a token.
 - *A serial port* is opened only if Windows lists it at that moment (route review).
 - *Captures take it in* unless the user switches that off; 1.x logged only when told to. Then the report's "Power from PMD", the sensor statistics of a capture and 1.x have something to read.
 - *The overlay* has the three powers by 1.x's names (`pmdGpuPower`, `pmdCpuPower`, `pmdSystemPower`), where the host has devices.

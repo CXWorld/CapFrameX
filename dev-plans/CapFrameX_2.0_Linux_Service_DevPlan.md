@@ -1,6 +1,6 @@
 # CapFrameX 2.0 Linux Service - Development Plan
 
-Last updated: 2026-12-20
+Last updated: 2027-01-02
 
 > **Requirements:** a Linux service implemented separately from the Windows service, exposing the
 > same API contract to the one Angular frontend. **Presents come from the Vulkan layer.** The
@@ -561,6 +561,29 @@ shorter -, and without either the card settles from the read, as before.
   gap seen in them, stale samples trusted, the longer of the two times taken, the samples taken
   over the count, the samples asked with every read.
 
+### 4.2 Power measurement devices (built 2027-01-02)
+
+Powenetics v2 and BENCHLAB, as on Windows (Windows service plan, 3a). **Neither has been tried: no device is here.** They were played, by pseudo terminals and by virtual
+USB devices of the kernel (`vhci_hcd`), to the real service on the test laptop.
+
+- *What a device says* is in `CapFrameX.Service.Shared/src/CapFrameX.Service.Pmd` and the same for both platforms. *The ports* are in `CapFrameX.Service.Linux.Pmd`: a stream
+  over the kernel's calls (`SerialPort`), without a package, and the list of ports (`LinuxSerialPorts`).
+- *Powenetics v2* is the meter of Windows with another port. It sends a thousand packets a second. A read collects them for 10 ms, which took the test laptop from 894 to
+  187 wake-ups a second and from about 4.3 to 1.7 % of one processor.
+- *BENCHLAB* is asked directly (`BenchlabSerialMeter`): its maker's service is a program for Windows, under the GPL. The protocol is ported from his library for Python
+  (benchlab-pycore, MIT), whose notice travels with the assembly. The answer has no frame, no checksum and says nothing about its form, which differs between the two models
+  and with the firmware. The maker describes each firmware in a file; the forms here are checked against all twelve (`benchlab-contracts.json`). Any other firmware is refused
+  with a sentence, and so is an answer that has not exactly the length its firmware should have. **So a new firmware needs a line in `BenchlabLayout`.** Only three questions
+  are ever asked, none of which changes anything in the device.
+- *Lines, sums and names* are those Windows shows; a test puts the same bytes through both ways.
+- *Only ports on USB are listed*, by the name udev gives them in `/dev/serial/by-id`, which says what is connected and stays the same at another socket. The dozens
+  of `ttyS` a kernel has without anything behind them are not, nor is a port of the mainboard.
+- *Permission.* Linux keeps serial ports for a group (`dialout`, on Arch `uucp`) that a new user is not in, so "not allowed" is the usual first answer. It names the command
+  for the group this port really has. For the BENCHLAB there is a rule of udev as well, `packaging/pmd-access.sh install`: whoever sits at the PC may use it, without a group
+  and without signing in again. Its number on USB is ST's for everybody, so the rule covers other devices with such a chip too.
+- *No rule for a Powenetics.* It is a plain USB serial adapter. Its numbers are those of the adapter's chip, which 3D printers, controllers and modems have as well: a rule
+  would open all of them to every program of the user. Which chip it has nobody here has seen.
+
 ## 5. Process model and privileges
 
 - `CapFrameX.Service.Linux` runs as the **logged-in user**, no root. Started by the desktop host on
@@ -1109,6 +1132,8 @@ while the service runs, as on Windows, so every game with the layer sends its fr
   offers a user-level layer install on first start. The Arch package is a PKGBUILD with a `lib32-`
   companion for the 32-bit layer; it is what CachyOS, the KDE reference system of the UI plan, and
   Arch install through pacman.
+- Power measurement devices (4.2): a package installs `70-capframex-pmd.rules` into `/usr/lib/udev/rules.d` (CMake component `pmd`). The notice of benchlab-pycore lies beside the
+  service as `CapFrameX.Service.Pmd.THIRD-PARTY-NOTICES.txt` and has to stay with it.
 - Helper (5.1): the stage 1 units come with CapFrameX's package - a system unit without root
   and without a polkit rule; the low-level unit is a separate package the user chooses
   (`capframex-telemetry-helper-lowlevel`), because it reads registers.
