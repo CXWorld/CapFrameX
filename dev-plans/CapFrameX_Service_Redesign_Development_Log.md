@@ -7546,6 +7546,32 @@ No difference beyond what single runs have among themselves. The service took 1.
 
 **Known gaps.** One PC with Intel graphics; how NVIDIA's and AMD's drivers keep their blocks is not known. What the in-game renderer keeps in the game was not measured, which has the same cache.
 
+## 2027-01-02 - The overlay lets go of the images of former designs
+
+**Scope.** OSD `5092555` and its five native DLLs as prebuilt files. No C# code changed. It is the saving of the entry before.
+
+**What it does.** The renderer (Windows) and the canvas (Linux) keep an image as long as a design has it, and no longer: each frame begins by dropping those that only they still hold. That covers the window above the game, the overlay in the game, the previews and a change to a design without images, and needs nothing from whoever changes designs. The window above the game then asks the driver for its buffers. That is done at once; emptying Direct2D's own caches as well saved nothing more.
+
+| Six designs by turns, a program of its own, twice each | Before | Now |
+|---|---|---|
+| highest, resident | 191 MB | 134 MB |
+| back at one design | 170 and 171 MB | 134 and 133 MB |
+| window gone | 137 MB | 116 and 117 MB |
+
+| The service, window above vkcube, one run each | Before | Now |
+|---|---|---|
+| the first design | 244 MB | 245 MB |
+| after seven designs, the first again | 366 MB | 320 MB |
+| overlay off | 324 MB | 296 MB |
+
+In the service asking the driver gains less than in the small program: the trial without it ended at 319 MB, too.
+
+**Found on the way.** A hidden overlay window draws nothing, so its memory says nothing. A program on a desktop of its own (`CreateDesktop`) draws and disturbs nobody; most tests that open windows run there as well. Not those that take a picture of the screen, and Direct3D 9 does not start there.
+
+**Verification.** In the README of the prebuilt files. With them: shared tests 1,171, none left out as the renderer was there, API 330, application 283, overlay 243 of 249.
+
+**Known gaps.** After seven designs 43 MB more of graphics memory are in use than with the first alone (77 against 34), which are not images of former designs; what they are was not looked into. Not in a game, and not on NVIDIA or AMD. The memory the in-game overlay saves inside the game was not measured.
+
 ## Documentation Rules For Future Steps
 
 For every meaningful backend/frontend migration step, update this log with:

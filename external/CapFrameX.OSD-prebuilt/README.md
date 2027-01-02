@@ -15,6 +15,31 @@ only prebuilts even when OSD sources are available.
 The entries of the 2.0 line come first: its builds are the files of this folder on `release/2.0.0` and its branches. Those of 1.9.4 since
 the lines parted follow under a heading of their own, and below them the history both share.
 
+### Images of designs that are gone (2027-01-02, unsigned)
+
+All five native DLLs are new, built from OSD commit `5092555` (`release/2.0.0`) with VS 2026/v145 in `RelWithDebInfo`, x64 and
+Win32, in new build folders from clean clones of that commit. The managed DLLs stay as they are. **They are not signed**; a release has to sign
+them. The exports and imports and the layer's manifests are the same.
+
+- The renderer kept the images of every design it had drawn until 64 MB were full, as pixels, as a bitmap and as a copy in place. Every frame now
+  begins by dropping those that no design holds any more.
+- After a repaint that dropped some, the window above the game asks the graphics driver for the buffers it keeps for them, on its own device only.
+  Six designs by turns in a program of their own (Arc B390): 191 MB before, 134 now, twice each. The 2.0 service after seven designs: 366 and 320.
+
+Verification: 135 of 135 native tests (core 27, hook 41 and layer 13 per bitness); `design` and `d3d12_host` needed a second run, without other work on
+the PC. Three faults planted in the new code each fail `design`. The core for Linux passes its 85 tests on both test PCs. With the 2.0 service every
+shipped design and template, at three sizes and twice in a row, is the same picture byte for byte as with the former core (420). Of the 249 overlay
+tests of the service 243 pass, among them those that bring the hook into a program: 237 on a desktop nobody sees, the six that need the screen on it.
+Four of vkcube and two of RTSS were left out. Not run in a game.
+
+| Updated component | SHA-256 |
+| --- | --- |
+| native\cfx_osd_core.dll | `B18B286A7A97343EF253BDC0180667E6D8DF5E4A6709A0E2CE200F02E51C7F7D` |
+| native\cfx_osd_hook.dll | `502BB93E1301D552E63F009E1202EBC5AED96250FF8E3C24084DFA9CBC20D73A` |
+| native\x86\cfx_osd_hook.dll | `B7D26C79193A82643FB97A7687F1B3FC8B174566098AAA675AFED7E25DCAC281` |
+| native\vk\cfx_osd_vklayer.dll | `49E8BE3EC0B6BAF10514CDA8A7296527DA2E1323FFA70CE3CF1DD096710C3916` |
+| native\vk\x86\cfx_osd_vklayer.dll | `BEBACA9654559815D4A215C4FBFD1FB87086C6C3016CF719B10484CB3DBF4D9E` |
+
 ### One field with a search for the sensor of a tile (2026-12-30, unsigned)
 
 Controls and the design model are new, built from a clean clone of OSD commit `7334276041d4d2bb7f16d972032b983800d6c09c`, which merges `main`
