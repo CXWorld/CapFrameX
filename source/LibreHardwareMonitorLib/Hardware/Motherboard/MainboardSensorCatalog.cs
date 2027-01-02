@@ -214,7 +214,7 @@ internal static class MainboardSensorCatalog
     }
 
     /// <summary>
-    /// The inputs the tables list for a model, each once.
+    /// The inputs the tables list for a model, each once and with the voltages of <see cref="MainboardCorrections" />.
     /// </summary>
     internal static IReadOnlyList<Input> GetInputs(ISuperIO superIO, Manufacturer manufacturer, Model model, int chipIndex)
     {
@@ -232,11 +232,15 @@ internal static class MainboardSensorCatalog
             .Concat(fans.Where(fan => fan.Index < superIO.Fans.Length)
                 .Select(fan => new Input(SensorType.Fan, fan.Index, fan.Name, false, 0, 1, 0)))
             .Concat(voltages.Where(voltage => voltage.Index < superIO.Voltages.Length)
-                .Select(voltage => new Input(SensorType.Voltage, voltage.Index, voltage.Name, voltage.Hidden, voltage.Ri, voltage.Rf, voltage.Vf)))
+                .Select(voltage => Correct(superIO.Chip, model, new Input(SensorType.Voltage, voltage.Index, voltage.Name, voltage.Hidden, voltage.Ri, voltage.Rf, voltage.Vf))))
             .GroupBy(input => (input.Type, input.Index))
             .Select(group => group.First())
             .ToArray();
     }
+
+    private static Input Correct(Chip chip, Model model, Input voltage) => MainboardCorrections.Find(model, chip, voltage.Index) is { } correction
+        ? new Input(voltage.Type, voltage.Index, correction.Name, false, correction.Ri, correction.Rf, 0)
+        : voltage;
 
     private static bool TryResolveOnKnownBoard(ISuperIO superIO, Input input, out string name, out MainboardSensorOrigin origin)
     {

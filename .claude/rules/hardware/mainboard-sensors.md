@@ -158,6 +158,41 @@ To find a divider, compare the values of HWiNFO with the steps of the chip (8 mV
 which have the value of every input, this gave one factor for each of his 15 inputs. The same value alone proves nothing: his
 "IVR VCCSA" (input 13) and our Vcore without its divider (input 0) both read 1.248 V, and he took one for the other.
 
+## Errors in the tables
+
+`MainboardCorrections` holds voltages the tables have wrong, by board, chip and input, with the right name and divider. `GetInputs`
+applies them wherever the tables are read, so an estimate for another board counts the right value as well. An entry goes once the
+tables are right: `MainboardCorrectionsTest` fails then.
+
+| Board (NCT6799D) | Input | Tables | Right | Known from |
+|---|---|---|---|---|
+| ROG STRIX X670E-E | 0, Vcore | × 2, "This is wrong" | × 1.11 | BIOS; input beside the processor, below |
+| ROG STRIX X670E-F | 0, Vcore | × 2, "This is wrong" | × 1.11 | BIOS; AIDA64 in upstream's issue 1720 shows 1.110 V, 125 steps of the chip (8 mV) times 1.11 and no step itself |
+| ROG STRIX X670E-A | 0, Vcore | × 2, "This is wrong" | × 1.11 | BIOS only |
+| ProArt X670E-CREATOR | 0, Vcore | × 1, "This is wrong" | × 1.11 | BIOS only |
+| ROG STRIX X670E-A, -E, -F | 9, "CPU Termination" | × 1, "This is wrong" | × 2, "Voltage Termination" | halved inside the chip (`scale_in_6798` of Linux' nct6775); on the -F 1.664 V, as input 3 (+3.3V) before its factor 2. It is 3.3 V and no voltage of the processor |
+
+"BIOS" is upstream's pull request 2746, merged on 2026-12-31: its author reads from ASUS' BIOS files which input is what and with which factor.
+
+**Without a divider is wrong, too**, although it looked right at first: on the X670E-E input 0 stays near the voltage the processor asks for
+(`amd-core-vid.md`). The current decides (Ryzen 7 9800X3D, 2027-01-02, input and request at the same moment, at idle the lowest of both,
+currents from a second run):
+
+| Load | Asked for | Input | × 1.11 | Above the request | Current |
+|---|---|---|---|---|---|
+| idle | 0.400 V | 0.360 V | 0.400 V | 0 | 0 A |
+| one core | 1.250 V | 1.144 V | 1.270 V | 0.02 V | 14 A |
+| eight cores | 1.145 V | 1.104 V | 1.225 V | 0.08 V | 92 A |
+| all threads | 1.110 V | 1.072 V | 1.190 V | 0.08 V | 94 A |
+
+With 1.11 the board is above the request by about 0.9 mV per ampere, the loss on the way to the cores, and exact without a current. Without
+the divider it would be 0.04 V below at idle and 0.11 V with one core, more than with all of them, which no resistance does. Nobody has compared
+the value with HWiNFO on this board.
+
+The pull request corrects 33 ASUS boards. The rest comes with the next import, until then the tables here have it wrong or not at all: Vcore ×
+1.11 on the ROG STRIX X870E-E, B760-I and Z790-E II, ProArt X870E and B760-CREATOR D4, ROG CROSSHAIR X870E HERO, ROG MAXIMUS XII FORMULA and Z690 FORMULA, HERO and EXTREME
+GLACIAL, Vcore × 2 on the TUF GAMING B550M-PLUS, and fan names.
+
 ## Temperature of the Intel chipset
 
 `IntelChipsetHardware` is one sensor, "Mainboard Chipset", from the chipset's own thermal sensor (owner, 2026-12-30). It
@@ -191,6 +226,10 @@ GPIO and the Gigabyte fan controller are gone, `Update` takes the groups to read
 merge. CapFrameX writes to a chip only to reach its registers (configuration mode, bank, I/O space lock, bridge
 IT8883) and to start a hardware monitor that is switched off (NCT6701D, NCT668X). Upstream also sets five
 channels of the NCT668X to the chip's supplies; here such a channel is read only if the firmware set it so.
+
+Waiting upstream on 2027-01-02: merged since our revision are corrections of 33 ASUS (2746) and 15 ASRock boards (2751) and 21 boards of
+Sapphire (2753); open are 931 boards of ASUS (2745) and 632 of MSI (2744). 2746 renames "VTT" to "Voltage Termination" and makes
+`MainboardCorrections` unnecessary.
 
 Detection needs upstream's state of 2026-12-27 or later: before its pull request 2659, probing port 0x4E could hide
 the second ITE chip of Gigabyte's AM5 boards from every program until the next boot.
