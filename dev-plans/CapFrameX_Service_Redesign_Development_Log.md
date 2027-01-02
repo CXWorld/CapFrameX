@@ -7580,6 +7580,18 @@ In the service asking the driver gains less than in the small program: the trial
 
 **Verification.** All five combinations of switch and folders evaluated with MSBuild, and a build with the switch beside a built OSD folder: the core is the prebuilt one, byte for byte.
 
+## 2027-01-02 - Mainboards of 1.9.4: the MAXSUN Terminator B760M GKD5 with its VDD2
+
+**Scope.** `release/1.9.4` up to `f2c81245` merged: `832cb2b2` and `f2c81245`, and `003e0bc1`, which 2.0 has as its own build (`6f555d3c`). The prebuilt files stay those of 2.0; the README names those of 1.9.4 under the entries of the 1.9 line. The hardware code was brought over with `sync-hardware-copy.py apply` (one file).
+
+**New in 2.0 through the copy.** The board has "CPU VDD2", "CPU Input Auxiliary" and "PCH" and the names of its two fans. VDD2 is the voltage of the memory controller no register of the processor has. Its owner tried them in the beta of 1.9.4 and wrote that all works. The core voltage is left out, since its divider is not known.
+
+**Held against 2.0.** Nothing of its own code had to change. `OverlaySources.LabelOf` names a tile as 1.9 does ("MB CPU VDD2", "MB PCH").
+
+**Verification.** Both solutions build. Shared, API, application, data, records, analysis, telemetry, platform, power measurement, capture, setup and Linux tests pass, and so do the 1,042 sensor tests of 1.9 in this line. `sync-hardware-copy.py check` finds no difference.
+
+**Known gaps.** 2.0 has still not read a desktop board under Windows. The overlay window tests were left out: they open windows, and nothing of the overlay changed.
+
 ## Documentation Rules For Future Steps
 
 For every meaningful backend/frontend migration step, update this log with:

@@ -148,8 +148,12 @@ the board.
 
 | Board | Basis | Open |
 |---|---|---|
-| ROG MAXIMUS Z790 APEX ENCORE (NCT6798D, issue 541) | Confirmed with three screenshots beside HWiNFO, 2026-12-30: VRM, T_Sensor, W_PUMP+ and System agree. Fans and voltages follow from his log and the ranges in HWiNFO | CPU Fan and AIO Pump stay estimates, nothing is connected there, and so do Water In, Water Out, Water Flow and CPU Optional Fan of the controller: ASUS lists the headers, HWiNFO shows none, the registers are those of the Hero and of Linux. He plans water blocks for GPU and RAM. Nobody has compared the voltages in CapFrameX yet |
+| ROG MAXIMUS Z790 APEX ENCORE (NCT6798D, issue 541) | Confirmed with three screenshots beside HWiNFO, 2026-12-30: VRM, T_Sensor, W_PUMP+ and System agree. Fans and voltages follow from his log and the ranges in HWiNFO | CPU Fan and AIO Pump stay estimates, nothing is connected there, and so do Water In, Water Out, Water Flow and CPU Optional Fan of the controller: ASUS lists the headers, HWiNFO shows none, the registers are those of the Hero and of Linux. He plans water blocks for GPU and RAM. On 2027-01-01 he wrote that all he tried works, with "IMC VDD" as an example, but gave no values: the voltages are not compared one by one |
 | ROG STRIX Z790-A GAMING WIFI D4 (NCT6798D) | Confirmed in CapFrameX beside HWiNFO, 51 readings at the same time, 2026-12-31: the voltages, System, chipset and the three connected fans agree; Vcore by its steps and range, as it changes faster than both programs read | `Model.Unknown`, so the controller is not read: its registers are not known. "CPU #2 (est.)" (CPUTIN) stays an estimate, as HWiNFO does not show it: its "CPU" moves with the load and CPUTIN hardly does. AUXTIN1 to 4 and the thermistor are not in HWiNFO either |
+| MS Terminator B760M GKD5 (MAXSUN, issue 541) | On 2027-01-02 he wrote that all works, with two pictures of the overlay: VDD2 1.408 V at idle, as in AIDA64 the day before, and 1.432 V under TestMem5. The inputs follow from two starts in his log of 2027-01-01 beside one screenshot of AIDA64: VDD2 is input 4 (1.408 V), CPU auxiliary input 1 (1.800 V), PCH input 12 (1.056 V), each the only input with that value without a divider. Fan inputs 0 (chassis) and 1 (processor) by their speeds | AIDA64 was not in the pictures, so VDD2 under load is not compared, nor are CPU auxiliary, PCH and the fans one by one in CapFrameX. He did not change VDD2 in the BIOS. The core voltage (input 0: 0.616 and 0.624 V, AIDA64 1.120 V at another moment) probably has the factor 2 and is left out. He names the chip as an NCT5585D, which has the ID of the NCT6796D-R we take it for: the voltages are the same, CPU and CPUTIN look right |
+
+MAXSUN is no maker the tables know, so none of its boards gets an estimate from others. The names are those of the board itself
+("MS Terminator", not "MSI").
 
 To find a divider, compare the values of HWiNFO with the steps of the chip (8 mV): on the Apex Encore 1.341, 1.350, 1.368, 1.376 and
 1.385 V are 151, 152, 154, 155 and 156 steps times 1.11, and no other factor fits all of them. With the log lines of the user,
@@ -210,7 +214,8 @@ chipset, the fans and two sensors of the embedded controller agree. Everything e
 - `SimulatedSuperIoBoard`: chips by their registers behind 0x2E and 0x4E, with the bridge IT8883 and the banks of
   ITE (`MainboardChipsTest`: IT8689E, IT8792E, NCT6686D, NCT6687D, from the detection to the value).
 - `EmbeddedControllerTest`: the protocol of the ACPI controller, its banks and every board of the tables.
-- `MainboardAdditionsTest`: the reported boards with the values of their logs.
+- `MainboardAdditionsTest`: the reported boards with the values of their logs (`SimulatedNct6798D` with the ID 0x2A is an
+  NCT6796D-R).
 
 Without a test: NCT6701D and the other register maps of `Nct677X`, Fintek, Winbond, the controller of Framework
 laptops, and the driver modules in `PawnIo/`, which only real hardware can check.
