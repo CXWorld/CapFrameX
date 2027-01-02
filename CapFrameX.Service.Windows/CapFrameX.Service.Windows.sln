@@ -91,6 +91,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "CapFrameX.Service.Mcp", "..
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "CapFrameX.Service.OverlayAuthoring", "..\CapFrameX.Service.Shared\src\CapFrameX.Service.OverlayAuthoring\CapFrameX.Service.OverlayAuthoring.csproj", "{C3E8F0A9-5D24-4E71-9B36-8F1D7A2C64E5}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "CapFrameX.Service.Pmd", "..\CapFrameX.Service.Shared\src\CapFrameX.Service.Pmd\CapFrameX.Service.Pmd.csproj", "{3B6F0C1D-7A52-4E8B-9D34-61C0A8F2E7B5}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -593,6 +595,18 @@ Global
 		{72E4A370-CAF2-4FCD-AA8F-F5F9C46A99C9}.Release|x64.Build.0 = Release|Any CPU
 		{72E4A370-CAF2-4FCD-AA8F-F5F9C46A99C9}.Release|x86.ActiveCfg = Release|Any CPU
 		{72E4A370-CAF2-4FCD-AA8F-F5F9C46A99C9}.Release|x86.Build.0 = Release|Any CPU
+		{3B6F0C1D-7A52-4E8B-9D34-61C0A8F2E7B5}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{3B6F0C1D-7A52-4E8B-9D34-61C0A8F2E7B5}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{3B6F0C1D-7A52-4E8B-9D34-61C0A8F2E7B5}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{3B6F0C1D-7A52-4E8B-9D34-61C0A8F2E7B5}.Debug|x64.Build.0 = Debug|Any CPU
+		{3B6F0C1D-7A52-4E8B-9D34-61C0A8F2E7B5}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{3B6F0C1D-7A52-4E8B-9D34-61C0A8F2E7B5}.Debug|x86.Build.0 = Debug|Any CPU
+		{3B6F0C1D-7A52-4E8B-9D34-61C0A8F2E7B5}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{3B6F0C1D-7A52-4E8B-9D34-61C0A8F2E7B5}.Release|Any CPU.Build.0 = Release|Any CPU
+		{3B6F0C1D-7A52-4E8B-9D34-61C0A8F2E7B5}.Release|x64.ActiveCfg = Release|Any CPU
+		{3B6F0C1D-7A52-4E8B-9D34-61C0A8F2E7B5}.Release|x64.Build.0 = Release|Any CPU
+		{3B6F0C1D-7A52-4E8B-9D34-61C0A8F2E7B5}.Release|x86.ActiveCfg = Release|Any CPU
+		{3B6F0C1D-7A52-4E8B-9D34-61C0A8F2E7B5}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE

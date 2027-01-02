@@ -1,7 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
-  <!-- Power measurement devices as CapFrameX 1.9 speaks to them. 1.9's own files are compiled in from where they lie and not changed; its project cannot be
-       referenced, since it brings WPF. What is not taken over is in PoweneticsMeter.cs. -->
+  <!-- What is Windows' alone of the power measurement devices: its serial ports, and the BENCHLAB through its maker's service, as CapFrameX 1.9 asks it. 1.9's own
+       files are compiled in from where they lie and not changed; its project cannot be referenced, since it brings WPF. The Powenetics itself is shared
+       (CapFrameX.Service.Pmd). -->
   <PropertyGroup>
     <TargetFramework>net11.0-windows</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
@@ -13,7 +14,7 @@
 
   <ItemGroup>
     <Compile Include="$(_Cfx1)CapFrameX.PMD\Benchlab\*.cs" Exclude="$(_Cfx1)CapFrameX.PMD\Benchlab\BenchlabMetricsManager.cs" Link="CapFrameX1\%(Filename)%(Extension)" />
-    <Compile Include="$(_Cfx1)CapFrameX.PMD\Powenetics\PoweneticsPacketClock.cs;$(_Cfx1)CapFrameX.Contracts\PMD\EPmdDriverStatus.cs" Link="CapFrameX1\%(Filename)%(Extension)" />
+    <Compile Include="$(_Cfx1)CapFrameX.Contracts\PMD\EPmdDriverStatus.cs" Link="CapFrameX1\%(Filename)%(Extension)" />
   </ItemGroup>
 
   <!-- BENCHLAB's own service, which speaks to the device; it is started when somebody measures and ends with us. Its settings are ours: CapFrameX asks it by its pipe
@@ -34,6 +35,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\..\CapFrameX.Service.Shared\src\CapFrameX.Service.Core\CapFrameX.Service.Core.csproj" />
+    <ProjectReference Include="..\..\..\CapFrameX.Service.Shared\src\CapFrameX.Service.Pmd\CapFrameX.Service.Pmd.csproj" />
   </ItemGroup>
 
   <ItemGroup>

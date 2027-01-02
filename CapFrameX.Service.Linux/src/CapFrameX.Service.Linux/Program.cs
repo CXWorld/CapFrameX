@@ -22,10 +22,12 @@ using CapFrameX.Service.Linux.Capture.FrameSource;
 using CapFrameX.Service.Linux.Capture.Hotkeys;
 using CapFrameX.Service.Linux.Overlay;
 using CapFrameX.Service.Linux.Platform;
+using CapFrameX.Service.Linux.Pmd;
 using CapFrameX.Service.Linux.SystemInfo;
 using CapFrameX.Service.Linux.Telemetry;
 using CapFrameX.Service.OverlayAuthoring;
 using CapFrameX.Service.OverlayEditor;
+using CapFrameX.Service.Pmd;
 using CapFrameX.Service.Rendering;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Hosting;
@@ -149,7 +151,17 @@ builder.Services.AddSingleton<IHotkeyBackend>(provider => new LayerHotkeyBackend
     provider.GetRequiredService<DaemonLayerLink>(),
     provider.GetService<TimeProvider>(),
     provider.GetRequiredService<ILogger<LayerHotkeyBackend>>()));
-// No device of Linux yet, which the capability says.
+// Power measurement devices, both at a serial port. Nothing looks for a port before somebody asks which there are.
+builder.Services.AddSingleton(_ => new LinuxSerialPorts());
+builder.Services.AddSingleton<IPowerMeter>(provider => new PoweneticsMeter(
+    // It sends a thousand times a second, and is heard a hundred times.
+    port => provider.GetRequiredService<LinuxSerialPorts>().Open(port, PoweneticsMeter.BaudRate, gather: 10),
+    () => provider.GetRequiredService<LinuxSerialPorts>().Names(),
+    provider.GetRequiredService<ILogger<PoweneticsMeter>>()));
+builder.Services.AddSingleton<IPowerMeter>(provider => new BenchlabSerialMeter(
+    () => provider.GetRequiredService<LinuxSerialPorts>().Names(BenchlabSerialMeter.UsbVendor, BenchlabSerialMeter.UsbProduct),
+    port => provider.GetRequiredService<LinuxSerialPorts>().Open(port, BenchlabSerialMeter.BaudRate, ruled: true),
+    provider.GetRequiredService<ILogger<BenchlabSerialMeter>>()));
 builder.Services.AddCapFrameXPower();
 builder.Services.AddCapFrameXCapture();
 

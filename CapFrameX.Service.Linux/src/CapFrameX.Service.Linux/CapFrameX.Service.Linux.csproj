@@ -22,10 +22,12 @@
     <ProjectReference Include="..\..\..\CapFrameX.Service.Shared\src\CapFrameX.Service.Data\CapFrameX.Service.Data.csproj" />
     <ProjectReference Include="..\..\..\CapFrameX.Service.Shared\src\CapFrameX.Service.OverlayAuthoring\CapFrameX.Service.OverlayAuthoring.csproj" />
     <ProjectReference Include="..\..\..\CapFrameX.Service.Shared\src\CapFrameX.Service.OverlayEditor\CapFrameX.Service.OverlayEditor.csproj" />
+    <ProjectReference Include="..\..\..\CapFrameX.Service.Shared\src\CapFrameX.Service.Pmd\CapFrameX.Service.Pmd.csproj" />
     <ProjectReference Include="..\..\..\CapFrameX.Service.Shared\src\CapFrameX.Service.Rendering\CapFrameX.Service.Rendering.csproj" />
     <ProjectReference Include="..\CapFrameX.Service.Linux.Capture\CapFrameX.Service.Linux.Capture.csproj" />
     <ProjectReference Include="..\CapFrameX.Service.Linux.Overlay\CapFrameX.Service.Linux.Overlay.csproj" />
     <ProjectReference Include="..\CapFrameX.Service.Linux.Platform\CapFrameX.Service.Linux.Platform.csproj" />
+    <ProjectReference Include="..\CapFrameX.Service.Linux.Pmd\CapFrameX.Service.Linux.Pmd.csproj" />
     <ProjectReference Include="..\CapFrameX.Service.Linux.SystemInfo\CapFrameX.Service.Linux.SystemInfo.csproj" />
     <ProjectReference Include="..\CapFrameX.Service.Linux.Telemetry\CapFrameX.Service.Linux.Telemetry.csproj" />
   </ItemGroup>

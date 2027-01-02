@@ -75,6 +75,7 @@ CapFrameX.Service.Shared/                      net11.0, no OS-specific API
 |   |-- CapFrameX.Service.OverlayEditor        editing sessions around the model of 1.9's designer
 |   |-- CapFrameX.Service.OverlayAuthoring     the same model for a program that writes designs: tile documents and their edit operations
 |   |-- CapFrameX.Service.Mcp                  the MCP server at /mcp and its tools, most of them 1.9's files
+|   |-- CapFrameX.Service.Pmd                  what a power measurement device says over a serial port; the ports are the host's
 |   `-- CapFrameX.Service.Api                  **class library**: AddCapFrameXApi() / MapCapFrameXApi(),
 |                                              controllers, SSE, WebSocket, token auth, problem-details
 `-- tests/                                     unit tests + API conformance suite (fake ports)
@@ -88,7 +89,7 @@ CapFrameX.Service.Windows/                     net11.0-windows
 |   |-- CapFrameX.Service.Windows.Input        hotkeys           (today: ...Service.Input)
 |   |-- CapFrameX.Service.Windows.Overlay      the overlay backend: 1.9's Vulkan layer, hook and hook-free window, linked from source/
 |   |-- CapFrameX.Service.Windows.RtssDataProvider  CapFrameXDataProvider for RTSS (was ...Service.Overlay)
-|   |-- CapFrameX.Service.Windows.Pmd          PMD / Benchlab
+|   |-- CapFrameX.Service.Windows.Pmd          serial ports of Windows, BENCHLAB through its maker's service
 |   `-- CapFrameX.Service.Windows.Platform     paths, trash, system info, privilege, task registration
 |-- installer/                                 WiX (today: ...Service.Installer)
 |-- tools/                                     CapFrameX.DatabaseTool
@@ -102,6 +103,7 @@ CapFrameX.Service.Linux/                       net11.0, RID linux-x64 (linux-arm
 |   |-- CapFrameX.Service.Linux.Telemetry      kernel interfaces + NVML, NVAPI planned (Linux plan 4.1)
 |   |-- CapFrameX.Service.Linux.Input          hotkeys
 |   |-- CapFrameX.Service.Linux.Overlay        layer overlay control
+|   |-- CapFrameX.Service.Linux.Pmd            serial ports of Linux
 |   `-- CapFrameX.Service.Linux.Platform       XDG paths, trash, system info
 |-- native/
 |   |-- layer/                                 the capture layer VK_LAYER_capframex_capture (since 2026-12-16; the overlay's layer is built from `CapFrameX.OSD.Linux` of the OSD repository and runs beside it)
@@ -243,8 +245,8 @@ tells a user where updates come from - the service's own updater, or the package
   tests run against both composition roots with fake ports, in CI on both operating systems. They
   cover routes, status codes, auth, event framing and the rule that a capability reported
   `unavailable` answers its endpoints with `409` + problem-details instead of `404` or `500`.
-- Platform-only features are **capabilities, not routes**: `/api/overlay/*` exists on both; RTSS,
-  PMD, in-game hook settings are capability-gated sub-resources that a Linux service reports as
+- Platform-only features are **capabilities, not routes**: `/api/overlay/*` exists on both; RTSS and
+  in-game hook settings are capability-gated sub-resources that a Linux service reports as
   `unavailable` with reason `not supported on this platform`.
 - Architecture tests (NetArchTest or equivalent): nothing in `CapFrameX.Service.Shared` references
   an assembly of `CapFrameX.Service.Windows` or `CapFrameX.Service.Linux`; no `OperatingSystem.Is*`,

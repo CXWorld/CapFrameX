@@ -23,6 +23,8 @@
     <ProjectReference Include="..\..\src\CapFrameX.Service.Linux.Capture\CapFrameX.Service.Linux.Capture.csproj" />
     <ProjectReference Include="..\..\src\CapFrameX.Service.Linux.Overlay\CapFrameX.Service.Linux.Overlay.csproj" />
     <ProjectReference Include="..\..\src\CapFrameX.Service.Linux.Platform\CapFrameX.Service.Linux.Platform.csproj" />
+    <ProjectReference Include="..\..\src\CapFrameX.Service.Linux.Pmd\CapFrameX.Service.Linux.Pmd.csproj" />
+    <ProjectReference Include="..\..\..\CapFrameX.Service.Shared\src\CapFrameX.Service.Pmd\CapFrameX.Service.Pmd.csproj" />
     <ProjectReference Include="..\..\src\CapFrameX.Service.Linux.Telemetry\CapFrameX.Service.Linux.Telemetry.csproj" />
     <ProjectReference Include="..\..\src\CapFrameX.Service.Linux.SystemInfo\CapFrameX.Service.Linux.SystemInfo.csproj" />
   </ItemGroup>
@@ -37,6 +39,13 @@
   <ItemGroup>
     <!-- The pictures the tests of the shared decoder make up, for the scenes of this platform. -->
     <Compile Include="..\..\..\CapFrameX.Service.Shared\tests\CapFrameX.Service.Shared.Tests\Rendering\TestPng.cs" Link="Overlay\TestPng.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The power measurement devices the tests of the meters play, here at a serial port of the kernel. -->
+    <Compile Include="..\..\..\CapFrameX.Service.Shared\tests\CapFrameX.Service.Shared.Tests\Power\PlayedBenchlab.cs" Link="Pmd\PlayedBenchlab.cs" />
+    <Compile Include="..\..\..\CapFrameX.Service.Windows\tests\CapFrameX.Service.Windows.Pmd.Tests\PlayedPowenetics.cs" Link="Pmd\PlayedPowenetics.cs" />
+    <EmbeddedResource Include="..\..\..\CapFrameX.Service.Shared\tests\CapFrameX.Service.Shared.Tests\Power\benchlab-contracts.json" Link="Pmd\benchlab-contracts.json" LogicalName="benchlab-contracts.json" />
   </ItemGroup>
 
   <ItemGroup>

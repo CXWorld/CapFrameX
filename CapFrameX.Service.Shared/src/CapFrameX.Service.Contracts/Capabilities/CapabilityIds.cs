@@ -31,7 +31,7 @@ public static class CapabilityIds
     /// <summary>RTSS integration; Windows only.</summary>
     public const string Rtss = "overlay.rtss";
 
-    /// <summary>Power measurement device integration; Windows only.</summary>
+    /// <summary>Power measurement device integration.</summary>
     public const string Pmd = "pmd";
 
     /// <summary>Sensors read from HWiNFO's shared memory; Windows only.</summary>

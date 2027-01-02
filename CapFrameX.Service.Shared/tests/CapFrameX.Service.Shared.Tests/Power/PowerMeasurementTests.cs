@@ -181,7 +181,7 @@ public sealed class PowerMeasurementTests : IAsyncDisposable
         Assert.Null(_power.Record());
 
         Assert.NotEmpty((await _settings.ApplyAsync(new AppSettingsPatch(Power: new PowerSettingsPatch(SampleMs: 5000)))).Errors);
-        Assert.NotEmpty((await _settings.ApplyAsync(new AppSettingsPatch(Power: new PowerSettingsPatch(Port: new string('x', 65))))).Errors);
+        Assert.NotEmpty((await _settings.ApplyAsync(new AppSettingsPatch(Power: new PowerSettingsPatch(Port: new string('x', 256))))).Errors);
         await _settings.ApplyAsync(new AppSettingsPatch(Power: new PowerSettingsPatch(SampleMs: 0)));
         Assert.Equal(new PowerSettingsDto("played", "COM7", null, false, false), _settings.Current.Power);
     }
@@ -191,7 +191,7 @@ public sealed class PowerMeasurementTests : IAsyncDisposable
     {
         var none = new PowerMeasurement([], _settings, _events, _time, NullLogger<PowerMeasurement>.Instance);
 
-        Assert.Equal("Power measurement devices are supported on Windows only.", none.Availability.Reason);
+        Assert.Equal("This service knows no power measurement device.", none.Availability.Reason);
         Assert.Empty(none.Status().Meters);
     }
 }

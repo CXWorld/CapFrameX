@@ -1,16 +1,10 @@
-#nullable enable
-
 using System.Diagnostics;
-using System.Globalization;
-using System.Runtime.Versioning;
 using CapFrameX.PMD.Powenetics;
 using CapFrameX.Service.Core.Platform;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
-using Microsoft.Win32;
-using RJCP.IO.Ports;
 
-namespace CapFrameX.Service.Windows.Pmd;
+namespace CapFrameX.Service.Pmd;
 
 /// <summary>A Powenetics v2 at a serial port.</summary>
 /// <remarks>
@@ -24,9 +18,11 @@ namespace CapFrameX.Service.Windows.Pmd;
 /// thread of its own, and an error is the end of the measurement. The bytes mean the same, which a test compares.
 /// </para>
 /// </remarks>
-[SupportedOSPlatform("windows")]
 public sealed class PoweneticsMeter : IPowerMeter
 {
+    /// <summary>How fast its port is, with eight data bits, no parity and one stop bit.</summary>
+    public const int BaudRate = 921600;
+
     /// <summary>How long the device may take to say something.</summary>
     internal static readonly TimeSpan Patience = TimeSpan.FromSeconds(3);
 
@@ -38,16 +34,16 @@ public sealed class PoweneticsMeter : IPowerMeter
     private readonly Func<IReadOnlyList<string>> _ports;
 
     /// <summary>Creates it; opens nothing.</summary>
+    /// <param name="open">
+    /// Opens one of the ports at <see cref="BaudRate"/>. A read that hears nothing for a while answers with 0, a closed port ends one that waits. What a user
+    /// can do about a port that does not open is said with a <see cref="PowerMeterException"/>.
+    /// </param>
+    /// <param name="ports">The serial ports there are now.</param>
     /// <param name="logger">Records what goes wrong.</param>
-    public PoweneticsMeter(ILogger<PoweneticsMeter>? logger = null)
-        : this(Open, SerialPorts, logger)
+    public PoweneticsMeter(Func<string, Stream> open, Func<IReadOnlyList<string>> ports, ILogger<PoweneticsMeter>? logger = null)
     {
-    }
-
-    internal PoweneticsMeter(Func<string, Stream> open, Func<IReadOnlyList<string>> ports, ILogger<PoweneticsMeter>? logger = null)
-    {
-        _open = open;
-        _ports = ports;
+        _open = open ?? throw new ArgumentNullException(nameof(open));
+        _ports = ports ?? throw new ArgumentNullException(nameof(ports));
         _logger = (ILogger?)logger ?? NullLogger.Instance;
     }
 
@@ -108,38 +104,6 @@ public sealed class PoweneticsMeter : IPowerMeter
         }
 
         return measurement;
-    }
-
-    private static Stream Open(string port)
-    {
-        var stream = new SerialPortStream(port, 921600, 8, Parity.None, StopBits.One) { ReadTimeout = 500, WriteTimeout = 500 };
-
-        try
-        {
-            stream.Open();
-        }
-        catch
-        {
-            stream.Dispose();
-
-            throw;
-        }
-
-        return stream;
-    }
-
-    /// <summary>The serial ports Windows has now, COM2 before COM10.</summary>
-    private static IReadOnlyList<string> SerialPorts()
-    {
-        using var map = Registry.LocalMachine.OpenSubKey(@"HARDWARE\DEVICEMAP\SERIALCOMM");
-
-        return [.. (map?.GetValueNames() ?? [])
-            .Select(name => map!.GetValue(name) as string)
-            .OfType<string>()
-            .Where(name => name.StartsWith("COM", StringComparison.OrdinalIgnoreCase) && int.TryParse(name.AsSpan(3), NumberStyles.None, CultureInfo.InvariantCulture, out _))
-            .Distinct(StringComparer.OrdinalIgnoreCase)
-            .OrderBy(name => name.Length)
-            .ThenBy(name => name, StringComparer.OrdinalIgnoreCase)];
     }
 
     /// <summary>The lines of the device: where each lies in a packet, and what it feeds.</summary>

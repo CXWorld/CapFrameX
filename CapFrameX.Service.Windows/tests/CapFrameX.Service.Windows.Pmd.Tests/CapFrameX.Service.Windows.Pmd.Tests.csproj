@@ -14,6 +14,12 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- The BENCHLAB the tests of the shared meter play: what both ways make of the same bytes is compared. -->
+    <Compile Include="..\..\..\CapFrameX.Service.Shared\tests\CapFrameX.Service.Shared.Tests\Power\PlayedBenchlab.cs" Link="Shared\PlayedBenchlab.cs" />
+    <EmbeddedResource Include="..\..\..\CapFrameX.Service.Shared\tests\CapFrameX.Service.Shared.Tests\Power\benchlab-contracts.json" Link="Shared\benchlab-contracts.json" LogicalName="benchlab-contracts.json" />
+  </ItemGroup>
+
+  <ItemGroup>
     <PackageReference Include="coverlet.collector" Version="6.0.2" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.12.0" />
     <PackageReference Include="xunit" Version="2.9.2" />

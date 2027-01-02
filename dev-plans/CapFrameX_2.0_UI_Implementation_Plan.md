@@ -331,7 +331,7 @@ Legacy views **not** on the mockup rail:
 - **Synchronization** (`SynchronizationView`: display times, input lag approximation) -> tabs inside
   Analysis ("Display times", "Input lag"), not a rail item.
 - **PMD** (`PmdView`) -> a rail item of its own below Sensor, "PMD" (the owner, 2026-12-30: "Ja, eigener Eintrag"; it was a tab inside Sensor before, where he did not find it). It stays with the service's reason while
-  the `pmd` capability is not available (Linux). It says whether the service can speak to such a device; whether one is connected shows when it is started.
+  the `pmd` capability is not available; both services have it since 2027-01-02. It says whether the service can speak to such a device; whether one is connected shows when it is started.
   Its analysis of a capture is in Sensor, under Capture statistics. The mockups show the tab still.
 - **StateView** -> the status bar. **ControlView** (record tree, record info editing) -> the context
   list + a record detail drawer (comment, custom CPU/GPU/RAM strings, game name).

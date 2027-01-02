@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Reflection;
 using CapFrameX.PMD.Powenetics;
 using CapFrameX.Service.Core.Platform;
+using CapFrameX.Service.Pmd;
 using Microsoft.Extensions.Logging.Abstractions;
 
 namespace CapFrameX.Service.Windows.Pmd.Tests;
@@ -121,7 +122,7 @@ public sealed class PoweneticsMeterTests
 
     [Fact]
     public void The_ports_of_this_PC_can_be_asked_for() =>
-        Assert.All(new PoweneticsMeter().GetPorts(), port => Assert.StartsWith("COM", port));
+        Assert.All(new PoweneticsMeter(WindowsSerialPorts.Open, WindowsSerialPorts.Names).GetPorts(), port => Assert.StartsWith("COM", port));
 
     // What its event of the port does with what was read.
     private static void Feed(PoweneticsUSBDriver driver, byte[] packet)

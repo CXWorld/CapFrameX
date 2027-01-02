@@ -1,0 +1,33 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- What a power measurement device says over a serial port, and what becomes of it. How a port is found and opened is the host's: each service hands that in. -->
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\CapFrameX.Service.Core\CapFrameX.Service.Core.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- How 1.x finds out when a packet of a Powenetics was sent: arithmetic alone. -->
+    <Compile Include="..\..\..\source\CapFrameX.PMD\Powenetics\PoweneticsPacketClock.cs" Link="CapFrameX1\PoweneticsPacketClock.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The notice of what Benchlab\ is made from, which has to travel with this assembly. -->
+    <None Include="THIRD-PARTY-NOTICES.txt"
+          Link="CapFrameX.Service.Pmd.THIRD-PARTY-NOTICES.txt"
+          CopyToOutputDirectory="PreserveNewest"
+          CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="CapFrameX.Service.Shared.Tests" />
+    <InternalsVisibleTo Include="CapFrameX.Service.Linux.Tests" />
+    <InternalsVisibleTo Include="CapFrameX.Service.Windows.Pmd.Tests" />
+  </ItemGroup>
+
+</Project>

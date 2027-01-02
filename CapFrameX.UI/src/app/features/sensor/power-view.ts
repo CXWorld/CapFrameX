@@ -203,8 +203,11 @@ import { WINDOWS } from './sensor-model';
       font-size: var(--cx-text-11);
     }
 
+    /* A port is COM3 on Windows, and says on Linux what is connected to it. */
     .field select {
       min-width: 118px;
+      max-width: 360px;
+      text-overflow: ellipsis;
     }
 
     .state {

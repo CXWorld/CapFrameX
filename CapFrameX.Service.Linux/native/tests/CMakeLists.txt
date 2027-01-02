@@ -70,6 +70,9 @@ endif()
 if(Python3_FOUND)
     add_test(NAME mainboard_driver
         COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/mainboard_driver_test.py ${PROJECT_SOURCE_DIR})
+    # The rule for the BENCHLAB, likewise (pmd_access_test.py).
+    add_test(NAME pmd_access
+        COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/pmd_access_test.py ${PROJECT_SOURCE_DIR})
 endif()
 
 # The user installation, with stand-ins for the overlay layer and for systemctl (install_test.py).

@@ -7697,6 +7697,27 @@ before there were readings (it waits for them now, 1.5 s there), and the empty t
 **Known gaps.** On Windows it ran in tests only, not in the elevated service. No assistant has worked with it yet: the client was connected, no model asked. On a PC with two graphics cards `cfx_detect_system_drift` compares the one the game ran on with the one the PC is described by, and reports a difference.
 The README still describes 1.9's server.
 
+## 2027-01-02 - Power measurement devices on Linux
+
+**Scope.** Powenetics v2 and BENCHLAB in the Linux service (Linux plan 4.2). New: `CapFrameX.Service.Pmd` in the shared core, `CapFrameX.Service.Linux.Pmd`, a rule of udev with `pmd-access.sh`. Neither device was here; both were played.
+
+**How it works.**
+- *What a device says over a serial port is shared now.* The Powenetics meter moved to `CapFrameX.Service.Pmd` from the Windows folder, and each service hands in its ports. Windows behaves as before.
+- *The BENCHLAB is asked directly on Linux*, since its maker's service is a program for Windows. The code is ported from the maker's Python library (benchlab-pycore, MIT, commit `d9a672a0`); the notice lies beside both services.
+- *The serial port* is a stream over the kernel's calls. The speed is set with `termios2`: glibc 2.42 changed what its own functions take.
+- *Ports* are listed by their name in `/dev/serial/by-id`, and only those on USB. `power.port` may have 255 characters for that.
+
+**Decisions.**
+- *An unknown firmware is refused.* The answer of a BENCHLAB has no frame, no checksum and does not say its form, so another form would give numbers that look right. The maker describes twelve firmwares; a new one needs a line in `BenchlabLayout`.
+- *A rule for the BENCHLAB only.* `pmd-access.sh` opens USB number 0483:5740 to whoever sits at the PC. It is the chip maker's number for everybody, so other devices are opened with it, and the rule is a step of its own. A Powenetics is a plain USB serial adapter, whose
+  rule would open printers, controllers and modems as well: there the message names the command for the group the port has.
+
+**Verification.** The same bytes through both ways, 1.9's protocol with the meter of Windows and the new one, give the same lines, names and sums for all twelve firmwares. On the Linux notebook the real service was asked through its API, with both devices at pseudo terminals and then as
+virtual USB devices (`vhci_hcd`) with the kernel's `cdc_acm` and the rule at work: 979 packets a second, none lost. A read that collects for 10 ms wakes the service 187 instead of 894 times a second, about 1.7 instead of 4.3 % of one processor. In a real capture a step of the load is in
+the record within 2 ms of when it came. Everything was taken back there.
+
+**Known gaps.** A real device of either kind, and which USB chip a Powenetics v2 has. A connected BENCHLAB is in the list of ports for a Powenetics too.
+
 ## Documentation Rules For Future Steps
 
 For every meaningful backend/frontend migration step, update this log with:

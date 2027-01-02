@@ -276,6 +276,26 @@ The service finds the socket at `/run/capframex-telemetry-helper/<uid>/helper.so
 the service says why CPU package power is missing and takes the Intel GPU's load from the DRM
 clients' `fdinfo` as before.
 
+## Power measurement devices
+
+The service reads a Powenetics v2 and a BENCHLAB at their serial port, which Linux keeps for a group
+(`dialout`, on Arch `uucp`). For the **BENCHLAB** there is a rule of udev that opens it to whoever
+sits at the PC; nobody has to join a group or sign in again:
+
+```sh
+sudo packaging/pmd-access.sh install      # /etc/udev/rules.d/70-capframex-pmd.rules; also: remove, status
+```
+
+Its number on USB is the one ST gives to everybody, so other devices with such a chip are opened as
+well. A package installs the rule itself (`cmake --install build --component pmd`).
+
+A **Powenetics v2** has no rule, because it is a plain USB serial adapter and shares its numbers with
+3D printers, controllers and modems. Join the group, then sign out and in again:
+
+```sh
+sudo usermod -aG dialout $USER
+```
+
 ## Not done
 
 - **Display times by default**, and for X11 windows, which is what Proton games are today. The
