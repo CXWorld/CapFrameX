@@ -150,18 +150,6 @@ public sealed class IntelRegisterReaderTests
     }
 
     [Fact]
-    public async Task An_amd_processor_has_no_register_table_yet()
-    {
-        var lowLevel = new FakeTelemetryHelper();
-        await using var source = Machines.AmdDesktop().CpuModel(25, 0x61).CreateSource(new FakeTelemetryHelper(), lowLevel);
-
-        var sensors = await source.GetSensorsAsync();
-
-        Assert.DoesNotContain(sensors, sensor => sensor.Type == "voltage" && sensor.HardwareId == "/amdcpu/0");
-        Assert.DoesNotContain(source.Readers, reader => reader.Reader == "cpu.registers");
-    }
-
-    [Fact]
     public async Task The_two_helpers_are_asked_for_their_own_values_only()
     {
         var perf = new FakeTelemetryHelper();

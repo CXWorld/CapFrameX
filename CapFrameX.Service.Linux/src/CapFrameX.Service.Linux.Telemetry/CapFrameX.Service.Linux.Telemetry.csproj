@@ -16,6 +16,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- Which AMD processors use SVI3: the list of the Windows service, compiled in from where it lies and not changed. -->
+    <Compile Include="..\..\..\CapFrameX.Service.Windows\src\CapFrameX.Service.Windows.Telemetry\Hardware\Cpu\AmdCoreVid.cs" Link="Readers\Cpu\AmdCoreVid.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\..\..\CapFrameX.Service.Shared\src\CapFrameX.Service.Contracts\CapFrameX.Service.Contracts.csproj" />
     <ProjectReference Include="..\..\..\CapFrameX.Service.Shared\src\CapFrameX.Service.Core\CapFrameX.Service.Core.csproj" />
     <ProjectReference Include="..\CapFrameX.Service.Linux.Mainboard\CapFrameX.Service.Linux.Mainboard.csproj" />

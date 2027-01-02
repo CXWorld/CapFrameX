@@ -29,8 +29,8 @@ namespace CapFrameX.Service.Linux.Telemetry.Readers.Cpu;
 /// has it on a processor without effective clocks.
 /// </para>
 /// <para>
-/// Not covered: AMD processors (plan 5.1, stage 3), and Intel's server processors, whose limit
-/// reasons have another layout and whose ring clock the kernel reports per die.
+/// Not covered: Intel's server processors, whose limit reasons have another layout and whose ring
+/// clock the kernel reports per die. AMD processors have <see cref="AmdRegisterReader"/>.
 /// </para>
 /// </remarks>
 internal sealed class IntelRegisterReader : ITelemetryReader

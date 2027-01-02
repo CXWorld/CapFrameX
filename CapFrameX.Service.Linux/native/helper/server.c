@@ -232,8 +232,10 @@ static uint32_t sample_register(subscribed_value* item, uint64_t interval_ns, in
                 return CFX_HELPER_VALUE_UNAVAILABLE;
             }
 
-            *number = cfx_round_value((double)field * value->scale, value->info.kind);
-            return CFX_HELPER_VALUE_OK;
+            *number = cfx_round_value((double)field * value->scale + value->offset, value->info.kind);
+
+            /* The codes at the end of SVI2 stand for "off", which no core that answers is. */
+            return *number > 0 ? CFX_HELPER_VALUE_OK : CFX_HELPER_VALUE_UNAVAILABLE;
         }
 
         case CFX_METHOD_REGISTER_BIT:

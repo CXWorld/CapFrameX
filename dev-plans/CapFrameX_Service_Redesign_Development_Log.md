@@ -7642,6 +7642,33 @@ The tables double that input on three ASUS boards, with the note "This is wrong"
 
 **Known gaps.** Nothing of this was run on a real board with 2.0: the second Linux PC only gave the numbers, its driver is not loaded. Nobody has compared the core voltage with HWiNFO on an X670E board, or the voltage of the cores on a Ryzen in CapFrameX. LibreHardwareMonitor has lists of some 2,170 more boards under review. The overlay window tests were left out: they open windows, and nothing of the overlay changed.
 
+## 2027-01-02 - Linux: the voltage each core of a Ryzen asks for
+
+**Scope.** The first value of stage 3 of the Linux service plan (5.1): "Core #n VID" of AMD processors from Zen to Zen 5. New: `AmdRegisterReader` in the Linux telemetry, entries for AMD in the low-level helper (`registers.c`). The rest of stage 3 (core energy, the SMU's table through `ryzen_smu`) is still planned.
+
+**How it works.**
+- *The helper decodes.* It reads bits 21:14 of 0xC0010293 on the first thread of each core, at most once a second and only while somebody asks, and hands out millivolts. With SVI3 they are 245 mV and 5 mV per step, with SVI2 1550 mV less 6.25 mV per step. The protocol did not change: the value is a "core-vid" as on Intel.
+- *Which processors* is `AmdCoreVid` of the Windows service, compiled in, and the blocks of models with SVI2. The helper has the same table, in C. Both tests have the same processors.
+- *Names* are those of Windows, the ids begin at voltage 11, behind the two rails of zenpower.
+
+**Decisions.**
+- *No sensor without a source.* Zen 6 and family 1Bh have none. Windows keeps the former formula there, since the sensor always existed; on Linux it would be a new value that may be wrong.
+- *"Off" is no voltage.* The code 0 and the last codes of SVI2 read as unavailable, no core that answers asks for them.
+
+**Measured on the second Linux PC** (Ryzen 7 9800X3D, kernel 7.3.9). The helper ran with the settings of its units, as transient units, and the telemetry probe beside it; a program of its own read the register as root every 0.1 s.
+
+| | helper, median | own reading, median |
+|---|---|---|
+| idle | 0.400 V | 0.400 V |
+| one thread busy | 1.220 V | 1.220 V |
+| 16 threads busy | 1.130 V | 1.130 V |
+
+209 of 224 readings lie within what the other one saw in the quarter of a second around them. Seven are 5 to 10 mV off, and eight are one sample at idle, 0.925 V where the other read 0.400 V: the processor leaves its deepest state for a moment when something wakes it, a read of its registers included. Everything was removed again: no unit, no folder in `/run`, nothing installed, no module loaded (`msr` is built into that kernel).
+
+**Verification.** 675 Linux tests and the 22 tests of the helper pass, three of them new, the cases of Intel unchanged.
+
+**Known gaps.** SVI2 was not read on a real processor under Linux, only with its formula. Nothing ran with the service itself or an overlay. Processors with Zen 5 and Zen 5c cores have no core types on Linux, so their names lack the letter Windows adds.
+
 ## Documentation Rules For Future Steps
 
 For every meaningful backend/frontend migration step, update this log with:

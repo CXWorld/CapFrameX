@@ -152,6 +152,17 @@ class Machine:
         self.write("/fake-registers/tsc", "1000 2.5e9")
         return self
 
+    def ryzen_registers(self):
+        """An AMD processor for the low-level helper: four cores, the second threads after the first of
+        all cores. The upper half of the register and the fields beside the VID as on the second test PC."""
+        for cpu in range(8):
+            self.write(f"/sys/devices/system/cpu/cpu{cpu}/topology/core_id", str(cpu % 4))
+            self.write(f"/sys/devices/system/cpu/cpu{cpu}/topology/physical_package_id", "0")
+            self.write(f"/fake-registers/cpu{cpu}", "1")
+        for cpu, vid in enumerate((31, 201, 250, 0)):
+            self.write(f"/fake-registers/{cpu}-c0010293", hex(0x40 << 32 | 1 << 22 | vid << 14 | 0x3AC))
+        return self
+
     def cleanup(self):
         shutil.rmtree(self.root, ignore_errors=True)
 
@@ -579,10 +590,52 @@ def test_a_model_the_windows_reader_does_not_list_has_no_limit_reasons(helper):
     assert "core-voltage" in names and not any(name.startswith("limit-") for name in names), names
 
 
-@run(machine_factory=Machine.alder_lake, lowlevel="AuthenticAMD:25:97")
+@run(machine_factory=Machine.ryzen_registers, lowlevel="AuthenticAMD:26:224")
 def test_a_processor_without_a_table_has_an_empty_catalogue(helper):
+    """Zen 6: nobody knows how it encodes the VID, so there is no value."""
     catalog = Client(helper).hello()
     assert catalog["accepted"] == 1 and catalog["values"] == []
+
+
+def core_vids(helper):
+    client = Client(helper)
+    catalog = client.hello()
+    assert [(v["source"], v["kind"], v["package"], v["cpu"], v["name"], v["interval"]) for v in catalog["values"]] \
+        == [(REGISTER, VOLTAGE, 0, cpu, "core-vid", 1000) for cpu in range(4)], catalog["values"]
+    client.subscribe(1000, [v["id"] for v in catalog["values"]])
+    readings = client.values(3)["readings"]
+    return [readings[v["id"]] for v in catalog["values"]]
+
+
+@run(machine_factory=Machine.ryzen_registers, lowlevel="AuthenticAMD:26:68")
+def test_a_zen_5_core_asks_for_its_voltage_in_the_code_of_svi3(helper):
+    """31 and 201 are a Ryzen 7 9800X3D at idle and at 4.7 GHz: 0.400 and 1.250 V. 0 is "off", which no core that answers is."""
+    assert core_vids(helper) == [(OK, 400), (OK, 1250), (OK, 1495), (UNAVAILABLE, 0)]
+
+
+@run(machine_factory=Machine.ryzen_registers, lowlevel="AuthenticAMD:25:33")
+def test_a_zen_3_core_asks_for_its_voltage_in_the_code_of_svi2(helper):
+    """It counts down from 1.55 V, and its last codes stand for "off"."""
+    assert core_vids(helper) == [(OK, 1356), (OK, 294), (UNAVAILABLE, 0), (UNAVAILABLE, 0)]
+
+
+def test_every_amd_processor_has_the_interface_of_its_generation():
+    """The same processors as in the service's AmdRegisterReaderTests. 31 is 0.400 V with SVI3 and 1.356 V with SVI2."""
+    expected = {(0x17, 0x08): 1356, (0x17, 0x71): 1356, (0x17, 0xA0): 400, (0x19, 0x18): 400, (0x19, 0x21): 1356, (0x19, 0x44): 400,
+                (0x19, 0x61): 400, (0x1A, 0x24): 400, (0x1A, 0x44): 400, (0x15, 0x02): None, (0x1A, 0x51): None, (0x1A, 0xE0): None, (0x1B, 0x00): None}
+    for (family, model), millivolts in expected.items():
+        machine = Machine().ryzen_registers()
+        helper = Helper(machine, lowlevel=f"AuthenticAMD:{family}:{model}")
+        try:
+            client = Client(helper)
+            values = client.hello()["values"]
+            assert bool(values) == (millivolts is not None), (hex(family), hex(model), values)
+            if values:
+                client.subscribe(1000, [values[0]["id"]])
+                assert client.values(3)["readings"][values[0]["id"]] == (OK, millivolts), (hex(family), hex(model))
+        finally:
+            helper.cleanup()
+            machine.cleanup()
 
 
 @run(machine_factory=Machine.alder_lake, lowlevel="GenuineIntel:6:151")

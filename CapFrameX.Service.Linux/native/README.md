@@ -249,10 +249,10 @@ counters (Linux service plan, section 5.1):
   for writing, `ioctl` and positional writes, beside the unit's `SystemCallFilter`.
 
 The same program with `--lowlevel` is the second unit, `capframex-telemetry-helper-lowlevel`
-(stage 2): a fixed table of Intel registers - the core voltage and each core's VID (0x198), the
-base clock's ratio (0xCE), the performance limit reasons (0x64F) - read through `/dev/cpu/N/msr`
-opened read-only, and the kernel's ring clock file, which only root may read; at most once a
-second, because a register read wakes its core. It needs `CAP_SYS_RAWIO` and `CAP_DAC_READ_SEARCH`
+(stage 2): a fixed table of registers - on Intel the core voltage and each core's VID (0x198), the
+base clock's ratio (0xCE) and the performance limit reasons (0x64F), on AMD from Zen to Zen 5 each
+core's VID (0xC0010293) - read through `/dev/cpu/N/msr` opened read-only, and the kernel's ring
+clock file, which only root may read; at most once a second, because a register read wakes its core. It needs `CAP_SYS_RAWIO` and `CAP_DAC_READ_SEARCH`
 and is installed only with `--lowlevel`.
 
 Install it for the calling user (root; undo with `uninstall-helper.sh`):

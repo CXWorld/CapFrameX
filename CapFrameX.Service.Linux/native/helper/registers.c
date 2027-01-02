@@ -14,7 +14,12 @@
  *   intel_uncore_frequency/package_NN_die_00/current_freq_khz  "Uncore Ring Clock", the kernel's
  *                                    file (mode 0400 root) instead of MSR 0x621
  *
- * AMD (stage 3) has no entries: there was no machine to check them on.
+ * AMD, families 17h, 19h and 1Ah (Zen to Zen 5), the value the Windows reader (Amd17Cpu) takes:
+ *
+ *   HwPstateStatus (0xC0010293)      bits 21:14, CurCpuVid: the voltage each core asks for (first
+ *                                    thread of the core), in the code of SVI2 or SVI3
+ *
+ * The rest of stage 3 (core energy, the SMU's table) is not here yet.
  */
 #define _GNU_SOURCE
 #include "registers.h"
@@ -34,6 +39,7 @@
 #define IA32_PERF_STATUS 0x198u
 #define MSR_PLATFORM_INFO 0xCEu
 #define MSR_CORE_PERF_LIMIT_REASONS 0x64Fu
+#define MSR_AMD_HW_PSTATE_STATUS 0xC0010293u
 #define MAX_CPUS 1024
 
 static int msr_open(cfx_register_source* source, int cpu) {
@@ -148,6 +154,38 @@ bool cfx_has_limit_reasons(cfx_cpu_identity identity) {
     }
 }
 
+cfx_vid_interface cfx_amd_vid_interface(cfx_cpu_identity identity) {
+    if (strcmp(identity.vendor, "AuthenticAMD") != 0) {
+        return CFX_VID_UNKNOWN;
+    }
+
+    /* The models come in blocks of 16, one or two products each. */
+    switch (identity.family << 8 | (identity.model & 0xF0)) {
+        case 0x1700: case 0x1710: case 0x1720: /* Zen, Zen+ */
+        case 0x1730:                           /* Zen 2: Rome, Threadripper 3000 */
+        case 0x1750:                           /* Zen: Fire Flight */
+        case 0x1760: case 0x1770:              /* Zen 2: Renoir, Lucienne, Matisse */
+        case 0x1790:                           /* Zen 2: Van Gogh */
+        case 0x1900:                           /* Zen 3: Milan, Threadripper 5000 */
+        case 0x1920:                           /* Zen 3: Vermeer */
+        case 0x1950:                           /* Zen 3: Cezanne */
+            return CFX_VID_SVI2;
+
+        case 0x17A0:                           /* Zen 2: Mendocino */
+        case 0x1940:                           /* Zen 3+: Rembrandt */
+        case 0x1910:                           /* Zen 4: Genoa, Threadripper 7000 */
+        case 0x1960: case 0x1970:              /* Zen 4: Raphael, Phoenix, Hawk Point */
+        case 0x19A0:                           /* Zen 4c: Bergamo */
+        case 0x1A00: case 0x1A10: case 0x1A20: /* Zen 5: Turin, Threadripper 9000, Strix Point */
+        case 0x1A40:                           /* Zen 5: Granite Ridge */
+        case 0x1A60: case 0x1A70:              /* Zen 5: Krackan Point, Strix Halo */
+            return CFX_VID_SVI3;
+
+        default:
+            return CFX_VID_UNKNOWN;
+    }
+}
+
 /* The status bits of MSR_CORE_PERF_LIMIT_REASONS in the order of the Windows reader's sensors. */
 static const struct {
     uint32_t bit;
@@ -244,8 +282,41 @@ static cfx_value* add_register(cfx_catalog* catalog, uint32_t kind, uint32_t sou
     return value;
 }
 
+/* The voltage each core asks for, read on its first thread. */
+static void add_amd_vids(cfx_catalog* catalog, const char* root, cfx_vid_interface interface) {
+    static logical_cpu cpus[MAX_CPUS];
+    size_t count = read_cpus(root, cpus, MAX_CPUS);
+
+    for (size_t i = 0; i < count; i++) {
+        if (i > 0 && cpus[i].package == cpus[i - 1].package && cpus[i].core == cpus[i - 1].core) {
+            continue;
+        }
+
+        cfx_value* value = add_register(catalog, CFX_HELPER_KIND_VOLTAGE, CFX_HELPER_SOURCE_REGISTER, cpus[i].package,
+                                        cpus[i].cpu, "core-vid", CFX_METHOD_REGISTER_FIELD);
+
+        if (value != NULL) {
+            value->info.cpu = cpus[i].cpu;
+            value->msr = MSR_AMD_HW_PSTATE_STATUS;
+            value->low_bit = 14;
+            value->high_bit = 21;
+            value->scale = interface == CFX_VID_SVI3 ? 5.0 : -6.25; /* mV per step */
+            value->offset = interface == CFX_VID_SVI3 ? 245.0 : 1550.0;
+        }
+    }
+}
+
 void cfx_catalog_add_registers(cfx_catalog* catalog, const char* root, cfx_cpu_identity identity) {
     catalog->access |= CFX_HELPER_ACCESS_REGISTERS;
+
+    cfx_vid_interface interface = cfx_amd_vid_interface(identity);
+
+    if (interface != CFX_VID_UNKNOWN) {
+        add_amd_vids(catalog, root, interface);
+        LOG_DEBUG("catalogue: %u register values for %s family %#x model %#x", catalog->count, identity.vendor,
+                  identity.family, identity.model);
+        return;
+    }
 
     if (strcmp(identity.vendor, "GenuineIntel") != 0 || (identity.family != 6 && identity.family != 0x12)) {
         LOG_INFO("no register table for %s family %#x model %#x", identity.vendor, identity.family, identity.model);

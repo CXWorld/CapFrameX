@@ -15,7 +15,7 @@ typedef enum {
     CFX_METHOD_RATE = 1,
     /* Two counters that run together: the first's difference over the second's (xe's busy ticks). */
     CFX_METHOD_RATIO = 2,
-    /* Bits low..high of a register of one CPU, times scale: a VID. 0 reads as no value. */
+    /* Bits low..high of a register of one CPU, times scale plus offset: a VID. 0 reads as no value. */
     CFX_METHOD_REGISTER_FIELD = 3,
     /* Bit low of a register of one CPU: a flag. */
     CFX_METHOD_REGISTER_BIT = 4,
@@ -38,6 +38,7 @@ typedef struct {
     cfx_method method;
     cfx_counter_spec counters[2];
     double scale; /* RATE: units of the kind for one count per second; FIELD, FILE: per unit read */
+    double offset; /* FIELD: added to it, in units of the kind */
     int register_cpu;  /* REGISTER_*, BUS_CLOCK: the logical CPU the register is read on */
     uint32_t msr;
     uint32_t low_bit;

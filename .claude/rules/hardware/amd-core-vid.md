@@ -5,6 +5,8 @@ paths:
   - "source/CapFrameX.Test/Sensor/AmdCoreVidTest.cs"
   - "CapFrameX.Service.Windows/src/CapFrameX.Service.Windows.Telemetry/Hardware/Cpu/AmdCoreVid.cs"
   - "CapFrameX.Service.Windows/src/CapFrameX.Service.Windows.Telemetry/Hardware/Cpu/Amd17Cpu.cs"
+  - "CapFrameX.Service.Linux/src/CapFrameX.Service.Linux.Telemetry/Readers/Cpu/AmdRegisterReader.cs"
+  - "CapFrameX.Service.Linux/native/helper/registers.c"
 ---
 
 # Voltage a Zen core asks for
@@ -64,4 +66,13 @@ cores ask for the same voltage at a time. The board's own "Vcore" agrees (`mainb
 - "CPU Core (SVI2 TFN)" and "CPU SoC (SVI2 TFN)" come from other registers (SMN 0x5A000) and also use the formula of SVI2. They are switched off
   for the desktop processors with SVI3 (61h, 44h, E0h) only. What the notebooks and Threadripper show there was not looked into.
 
-Not seen in CapFrameX on a processor with SVI3 yet. Test: `AmdCoreVidTest`.
+Not seen in CapFrameX on a processor with SVI3 under Windows yet. Test: `AmdCoreVidTest`.
+
+## CapFrameX 2.0 on Linux
+
+The low-level helper reads the register and makes the voltage of it (`cfx_amd_vid_interface` in `registers.c`), the service lists "Core #n VID"
+(`AmdRegisterReader`, which takes the list of SVI3 from `AmdCoreVid`). Two lists of models have to stay the same: a new processor goes into
+`AmdCoreVid`, the blocks in `registers.c` and, with SVI2, `AmdRegisterReader.HasCoreVid`. The tests of both sides have the same processors.
+
+A processor without a source has no sensor there, unlike on Windows, where it keeps the value it always had. The codes of SVI2 for "off" and a failed
+read have no value either. Checked on the 9800X3D on 2027-01-02 beside a reading of the register of its own: development log.

@@ -42,15 +42,27 @@ typedef struct {
 cfx_cpu_identity cfx_cpuid(void);
 
 /*
- * Adds the register values the table has for this processor: per package the core voltage, the
- * bus clock, the ring clock (from the kernel's file, which only root may read) and the performance
- * limit reasons on the models that have their layout; per core its VID. Only sysfs below root is
- * read - which CPUs are online, which package and core they belong to - and nothing is opened.
+ * Adds the register values the table has for this processor. Intel: per package the core voltage,
+ * the bus clock, the ring clock (from the kernel's file, which only root may read) and the
+ * performance limit reasons on the models that have their layout; per core its VID. AMD, from Zen
+ * on: per core its VID. Only sysfs below root is read - which CPUs are online, which package and
+ * core they belong to - and nothing is opened.
  */
 void cfx_catalog_add_registers(cfx_catalog* catalog, const char* root, cfx_cpu_identity identity);
 
 /* Whether MSR_CORE_PERF_LIMIT_REASONS has the layout of the 6th generation Core: the models the
  * Windows reader (IntelPerfLimitReasons.IsSupported) lists. */
 bool cfx_has_limit_reasons(cfx_cpu_identity identity);
+
+/* The interface between an AMD processor and its voltage regulator, which gives a VID its meaning. */
+typedef enum {
+    CFX_VID_UNKNOWN = 0,
+    CFX_VID_SVI2 = 2, /* 1.55 V - 6.25 mV x VID */
+    CFX_VID_SVI3 = 3, /* 0.245 V + 5 mV x VID */
+} cfx_vid_interface;
+
+/* By family and model, as the Windows reader (AmdCoreVid) has it. Unknown for a processor nobody
+ * has a source for, Zen 6 above all: it gets no value instead of one that may be wrong. */
+cfx_vid_interface cfx_amd_vid_interface(cfx_cpu_identity identity);
 
 #endif /* CAPFRAMEX_HELPER_REGISTERS_H */

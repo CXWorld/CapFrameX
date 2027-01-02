@@ -96,6 +96,7 @@ public sealed class LinuxTelemetrySource : ITelemetrySource
         new CpuReader(),
         new RaplReader(),
         new IntelRegisterReader(),
+        new AmdRegisterReader(),
         new CpuHwmonReader(),
         new GpuReader(),
         new MemoryReader(),
