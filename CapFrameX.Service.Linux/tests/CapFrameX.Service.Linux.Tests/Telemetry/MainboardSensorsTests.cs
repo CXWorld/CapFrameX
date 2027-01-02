@@ -25,8 +25,13 @@ public sealed class MainboardSensorsTests
         string[] expected =
         [
             "Mainboard VRM = 29", "Mainboard System = 33", "Mainboard AUXTIN0 = 20", "Mainboard AUXTIN1 = 22", "Mainboard AUXTIN2 = 23", "Mainboard AUXTIN3 = 14",
-            "Mainboard Fan #1 = 0", "Mainboard Fan #2 = 716", "Mainboard Fan #3 = 0", "Mainboard Fan #4 = 0", "Mainboard Fan #5 = 0", "Mainboard Fan #6 = 376", "Mainboard Fan #7 = 0",
-            "Mainboard +12V = 12.096", "Mainboard +5V = 4.96", "Mainboard +3.3V = 3.344", "Mainboard Vcore = 0.36", "Mainboard AVCC = 3.424", "Mainboard +3V Standby = 3.424", "Mainboard CMOS Battery = 3.328",
+            "Mainboard Chassis Fan #1 = 0", "Mainboard CPU Fan = 716", "Mainboard Chassis Fan #2 = 0", "Mainboard Chassis Fan #3 = 0", "Mainboard Chassis Fan #4 = 0",
+            "Mainboard Chassis Fan #5 = 376", "Mainboard AIO Pump = 0",
+            "Mainboard +12V = 12.096", "Mainboard +5V = 4.96", "Mainboard +3.3V = 3.344", "Mainboard Vcore = 0.4", "Mainboard CPU VDDIO Memory = 1.456", "Mainboard AVCC = 3.424",
+            "Mainboard +3V Standby = 3.424", "Mainboard CMOS Battery = 3.328",
+
+            // Input 9, which the chip halves and the kernel doubles again. It is the 3.3 V of the input beside it, no voltage of the processor.
+            "Mainboard Voltage Termination = 3.344",
         ];
 
         Assert.Equal(expected.Order(), names.Where(sensor => sensor.Id.StartsWith(SuperIo, StringComparison.Ordinal)).Select(sensor => $"{sensor.Name} = {Text(values[sensor.Id])}").Order());
@@ -53,10 +58,8 @@ public sealed class MainboardSensorsTests
         var (names, _) = await Read(source);
 
         Assert.DoesNotContain(names, sensor => sensor.Id.StartsWith(Controller, StringComparison.Ordinal));
-        Assert.DoesNotContain(names, sensor => sensor.Name.Contains("CPU", StringComparison.Ordinal) || sensor.Name.Contains("PCH", StringComparison.Ordinal) || sensor.Name.Contains("AUXTIN5", StringComparison.Ordinal));
-
-        // The tables say themselves that this entry is wrong.
-        Assert.DoesNotContain(names, sensor => sensor.Name.Contains("Termination", StringComparison.Ordinal));
+        Assert.DoesNotContain(names, sensor => sensor.Type == "temperature" && sensor.Name.Contains("CPU", StringComparison.Ordinal));
+        Assert.DoesNotContain(names, sensor => sensor.Name.Contains("PCH", StringComparison.Ordinal) || sensor.Name.Contains("AUXTIN5", StringComparison.Ordinal));
     }
 
     /// <summary>Nothing loads the driver of a Super I/O chip by itself. The controller's comes alone, and its sensors have the names they had from the chip.</summary>
@@ -160,20 +163,26 @@ public sealed class MainboardSensorsTests
         Assert.DoesNotContain(names, sensor => sensor.Name == "Mainboard +12V");
     }
 
-    /// <summary>The tables double the core voltage of these boards and say that it is wrong. On one of them it was compared, on its sister it was not.</summary>
+    /// <summary>
+    /// The first input of these boards has a divider of 1.11. On the X670E-E it was read beside what the processor asked for (2027-01-02): 0.400 V at idle,
+    /// where no current flows, and 1.110 V with all threads, to which the board adds what is lost on the way.
+    /// </summary>
     [Theory]
-    [InlineData("ROG STRIX X670E-E GAMING WIFI", 1.072)]
-    [InlineData("ROG STRIX X670E-F GAMING WIFI", null)]
-    public async Task A_divider_the_tables_call_wrong_is_put_right_or_left_out(string board, double? volts)
+    [InlineData("ROG STRIX X670E-E GAMING WIFI", 360, 0.4)]
+    [InlineData("ROG STRIX X670E-E GAMING WIFI", 1072, 1.19)]
+    [InlineData("ROG STRIX X670E-A GAMING WIFI", 1072, 1.19)]
+    [InlineData("ROG STRIX X670E-F GAMING WIFI", 1000, 1.11)]
+    [InlineData("ProArt X670E-CREATOR WIFI", 1072, 1.19)]
+    public async Task The_core_voltage_has_the_divider_of_the_board(string board, long millivolts, double volts)
     {
         var machine = Board("ASUSTeK COMPUTER INC.", board, "7.3.9");
 
-        Chip(machine, "nct6799", [1072, 992, 3424, 3344, 1008], [716], [33, 29]);
+        Chip(machine, "nct6799", [millivolts, 992, 3424, 3344, 1008], [716], [33, 29]);
 
         await using var source = machine.CreateSource();
         var (names, values) = await Read(source);
 
-        Assert.Equal(volts, names.Where(sensor => sensor.Name == "Mainboard Vcore").Select(sensor => values[sensor.Id]).SingleOrDefault());
+        Assert.Equal(volts, values[names.Single(sensor => sensor.Name == "Mainboard Vcore").Id]!.Value, 3);
     }
 
     /// <summary>The firmware of this chip decides what a channel is, and the kernel labels it: the pin of a voltage, the source of a temperature.</summary>

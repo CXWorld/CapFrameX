@@ -24,7 +24,7 @@ namespace CapFrameX.Service.Linux.Telemetry.Readers.Hwmon;
 /// </para>
 /// <para>
 /// A sensor that cannot be right is not listed: a temperature without a plausible value, a supply that is off by more than a tenth, a temperature of the
-/// processor far below that of the board, an input the tables themselves call wrong and nobody put right. A fan at 0 stays, since it may be one at rest.
+/// processor far below that of the board. A fan at 0 stays, since it may be one at rest.
 /// </para>
 /// </remarks>
 internal sealed class MainboardSensors
@@ -38,20 +38,6 @@ internal sealed class MainboardSensors
     // What a header without a sensor reads, and what no sensor on a board does.
     private const double Blank = -40;
     private const double Hottest = 127;
-
-    // Voltages whose entry in the tables has the comment "This is wrong": the factor that is right, or null to leave them out. On the ROG STRIX X670E-E the
-    // first input follows the voltage the processor asks for, without the divider of the tables: 1.25 V asked and 1.14 V read with one busy core, 1.11 and
-    // 1.07 V with all (2027-01-02, the processor's register 0xC0010293 beside the chip). Nobody compared the sister boards.
-    private static readonly Dictionary<(Model Model, int Voltage), double?> Corrections = new()
-    {
-        [(Model.ROG_STRIX_X670E_E_GAMING_WIFI, 0)] = 1,
-        [(Model.ROG_STRIX_X670E_E_GAMING_WIFI, 9)] = null,
-        [(Model.ROG_STRIX_X670E_A_GAMING_WIFI, 0)] = null,
-        [(Model.ROG_STRIX_X670E_A_GAMING_WIFI, 9)] = null,
-        [(Model.ROG_STRIX_X670E_F_GAMING_WIFI, 0)] = null,
-        [(Model.ROG_STRIX_X670E_F_GAMING_WIFI, 9)] = null,
-        [(Model.PROART_X670E_CREATOR_WIFI, 0)] = null,
-    };
 
     private readonly DiscoveryContext _context;
     private readonly ReadPass _pass;
@@ -185,18 +171,8 @@ internal sealed class MainboardSensors
 
             if (definition.Type == SensorType.Voltage)
             {
-                if (!Corrections.TryGetValue((_board.Model, definition.Index), out var factor))
-                {
-                    factor = 1 + ((double)definition.Ri / definition.Rf);
-                    offset = -definition.Vf * definition.Ri / definition.Rf;
-                }
-
-                if (factor is null)
-                {
-                    continue;
-                }
-
-                gain = factor.Value;
+                gain = 1 + ((double)definition.Ri / definition.Rf);
+                offset = -definition.Vf * definition.Ri / definition.Rf;
             }
 
             var meaning = SensorIdentity.WithoutNote(definition.Name)[MainboardSensorNames.Prefix.Length..];

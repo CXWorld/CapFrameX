@@ -271,7 +271,8 @@ a board added here has its names there as well. A file these need has to be adde
 
 - `SuperIoLayout` says which channel of the kernel is which input: temperatures by label, supplies the kernel doubles, chips that share a
   name. When the order of the temperatures in `Nct677X` changes, `SuperIoLayoutParityTests` fails until the list there follows.
-- `MainboardSensors.Corrections` holds voltages whose entry in the tables has the comment "This is wrong". It goes once the tables are right.
+- The voltages among the first channels of an NCT6683D or NCT6686D (inputs 14 to 29) have no channel here: the kernel labels a voltage with its pin and
+  does not say which of its channels it is. So the three boards of ASRock that have names for them go without.
 - The drivers do not load by themselves; `mainboard-driver.sh` has the one that finds a chip loaded at boot.
 
 Background and measurements: development log, 2027-01-02.

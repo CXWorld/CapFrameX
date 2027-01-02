@@ -7625,6 +7625,23 @@ The tables double that input on three ASUS boards, with the note "This is wrong"
 
 **Known gaps.** One chip on one board. Gigabyte, MSI and ASRock are only tested against what their drivers would show; of the boards of the tables, kernel 7.3 knows the chip of 60 of 69 from ASUS and of 425 of 1,005 from Gigabyte (about 600 with 7.5). Not measured in a game. Windows and 1.9 still show the doubled core voltage on the three boards: the tables are theirs. The names come from files under the Mozilla Public License 2.0, whose text a Linux package has to bring along.
 
+## 2027-01-02 - Voltages of AM5 systems and the mainboard tables of 1.9.4
+
+**Scope.** `release/1.9.4` up to `a05a3783` merged (five commits), the hardware code brought over with `sync-hardware-copy.py apply` (eight files, one of them new: `AmdCoreVid.cs`). In the Linux telemetry `MainboardSensors` lost its own list of voltages (`Corrections`).
+
+**New in 2.0 through the copy.**
+- *"Core #n VID"* of Ryzen 7000, 9000 and the notebook processors with SVI3 is read with their own formula. It showed 0.3 V under load and more at idle. Zen 6 has no source for its encoding and keeps the former one.
+- *The board tables* are LibreHardwareMonitor's of 2027-01-02: 78 boards of ASUS, ASRock and MSI corrected, 19 of them had a voltage with a wrong factor, and 26 of Sapphire new. On Linux as well, since it compiles in the same tables.
+- *Two faults in reading the chips of Nuvoton*: AUXTIN0 always showed 3 °C on an NCT6791D, 6792D, 6793D and 6795D, and voltages among the first channels of an NCT6683D or 6686D were taken for temperatures.
+
+**Corrected: the core voltage of the ROG STRIX X670E-E on Linux.** The entry "Linux: the sensors of the mainboard under the names of the Windows service" of this day took input 0 without a divider, because it stays near the voltage the processor asks for. It has one of 1.11. ASUS' BIOS says so, and the currents decide it: at idle, where none flows, 0.36 V times 1.11 is the 0.40 V asked for, and under load the board is above the request by about 0.9 mV per ampere. Without the divider it would be 0.04 V below at idle and 0.11 V with one core, more than with all. So the service showed the core voltage a tenth too low. The sister boards -A and -F and the ProArt X670E-CREATOR have a core voltage now, too. Input 9 was left out as wrong; it is the 3.3 V beside it ("Voltage Termination", 3.344 V like "+3.3V" on the second Linux PC).
+
+**Held against 2.0.** The kernel reads the chips itself, so the two faults above do not exist on Linux. It labels a voltage of an NCT6686D with its pin and not with its channel, so the three boards of ASRock whose tables count by channel go without these voltages there.
+
+**Verification.** Both solutions build. Shared, API, application, data, records, analysis, telemetry, platform, power measurement, capture, setup and Linux tests pass (659 on Linux, with the values the second PC read that day). `sync-hardware-copy.py check` finds no difference, and the library and its sensor tests are those of 1.9.4, where all 5,695 unit tests passed.
+
+**Known gaps.** Nothing of this was run on a real board with 2.0: the second Linux PC only gave the numbers, its driver is not loaded. Nobody has compared the core voltage with HWiNFO on an X670E board, or the voltage of the cores on a Ryzen in CapFrameX. LibreHardwareMonitor has lists of some 2,170 more boards under review. The overlay window tests were left out: they open windows, and nothing of the overlay changed.
+
 ## Documentation Rules For Future Steps
 
 For every meaningful backend/frontend migration step, update this log with:
