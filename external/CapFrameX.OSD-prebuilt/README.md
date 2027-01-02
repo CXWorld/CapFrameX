@@ -12,6 +12,26 @@ only prebuilts even when OSD sources are available.
 
 ## Build provenance
 
+### Images of designs that are gone (2027-01-02)
+
+All five native DLLs (unsigned `RelWithDebInfo`, VS 2026/v145, a fresh clone with new build folders, x64 and Win32) are builds of OSD
+commit `015a19e` (`claude/image-cache-1.9`, on top of `main` `3da6f60`). The renderer kept the images of every design it had drawn
+until 64 MB were full, as pixels, as a bitmap and as a copy in place. Every frame now begins by dropping those that no design holds any
+more, and after a repaint that dropped some the window above the game asks the graphics driver for its buffers, on its own device only.
+Six designs by turns in a program of their own (Arc B390), twice each: 173 MB before, 135 now. It is the change `5092555` of the 2.0 line.
+
+Exports and imports are the same; Interop and Controls are unchanged. All 125 native tests pass (core 19, hook 41 and layer 12 per
+bitness), among them the new ones of `design`. The 52 templates and starter designs of 1.9.4 are, at two sizes and twice in a row,
+the same picture byte for byte as with the former core, and all unit tests of CapFrameX.Test pass with these files. Not measured in the app, and not run in a game.
+
+| Updated component | SHA-256 |
+| --- | --- |
+| native\cfx_osd_core.dll | `401F3E472E134B2C519693E658F2E6A16FCF2CA64C0CFC09B9959A22CA65DF19` |
+| native\cfx_osd_hook.dll | `22928EC1ECD430103BACF077E1C9E1A8764E4D399914C8BEFA38F8D6EFAE5160` |
+| native\x86\cfx_osd_hook.dll | `EBA6B1CFD280900FB2E797F0F6889F4E0A89B3332052F1F11F9F79966B7AC5BE` |
+| native\vk\cfx_osd_vklayer.dll | `E1C2B4514719AF547C1F4ACDBC84D36B7F3FA9965B517B2E1658C1C230CEF8E8` |
+| native\vk\x86\cfx_osd_vklayer.dll | `398A24244172998EE3D2302B068162F3DA7D9F690423A2CD1AE7D4466FD52AAD` |
+
 ### Sensor list that closes, bars with the range of their sensor (2026-12-29)
 
 Controls was rebuilt from OSD commit `379feb15a2d336758a5e64844919c630f272f77a`
