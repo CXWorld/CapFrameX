@@ -1082,12 +1082,12 @@ internal sealed class Amd17Cpu : AmdCpu
             // CurCpuFid [7:0] zen1..4
             // CurCpuFid [11:0] zen5
             uint msrPstate = 0;
-            int curCpuVid = 0;
+            uint curCpuVid = 0;
             if (updateClockCounters || updateVoltage)
             {
                 _cpu._pawnModule.ReadMsr(MSR_HARDWARE_PSTATE_STATUS, out eax, out _);
                 msrPstate = eax;
-                curCpuVid = (int)((eax >> 14) & 0xff);
+                curCpuVid = (eax >> 14) & 0xff;
             }
 
             for (int i = 0; i < Threads.Count; i++)
@@ -1211,12 +1211,7 @@ internal sealed class Amd17Cpu : AmdCpu
             _effectiveClockPollingActive = updateEffectiveClocks;
 
             if (updateVoltage)
-            {
-                // Vcore voltage
-                const double vidStep = 0.00625;
-                double vcc = 1.550 - (vidStep * curCpuVid);
-                _vcore.Value = (float)vcc;
-            }
+                _vcore.Value = AmdCoreVid.ToVoltage(thread.Cpu.Family, thread.Cpu.Model, curCpuVid);
 
             // core power consumption
             //current delta time

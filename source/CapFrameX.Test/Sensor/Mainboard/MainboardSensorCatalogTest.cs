@@ -168,6 +168,24 @@ namespace CapFrameX.Test.Sensor.Mainboard
             Assert.AreEqual(factor, AssertHas(sensors, SensorType.Voltage, "Mainboard Vcore").ToVoltage(1), 0.001f);
         }
 
+        /// <summary>
+        /// The tables name the inputs 21 and 22 "CPU" on some boards: the version of the BIOS decides which one has the processor.
+        /// </summary>
+        [TestMethod]
+        [DataRow(21, 22)]
+        [DataRow(22, 21)]
+        public void OnlyTheInputTheBiosUsesIsTheProcessor(int used, int unused)
+        {
+            var chip = new FakeSuperIO(Chip.NCT6701D);
+            chip.Temperatures[unused] = null;
+
+            var sensors = Create(chip, "ASUSTeK COMPUTER INC.", "PRIME X870-P", out bool isKnown);
+
+            Assert.IsTrue(isKnown);
+            Assert.AreEqual(used, AssertHas(sensors, SensorType.Temperature, "Mainboard CPU").Index);
+            Assert.IsFalse(sensors.Any(sensor => sensor.Name == "Mainboard CPU #2"));
+        }
+
         // These chips measure behind dividers of their own firmware.
         [TestMethod]
         public void AnUnknownBoardWithTheFirmwareOfMsiKeepsItsCoreVoltage()
@@ -210,6 +228,7 @@ namespace CapFrameX.Test.Sensor.Mainboard
         [DataRow(Chip.IT87952E)]
         [DataRow(Chip.NCT6798D)]
         [DataRow(Chip.NCT6701D)]
+        [DataRow(Chip.NCT6686D)]
         [DataRow(Chip.NCT6687D)]
         [DataRow(Chip.NCT6687DR)]
         [DataRow(Chip.IT8720F)]

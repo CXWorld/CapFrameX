@@ -170,6 +170,84 @@ namespace CapFrameX.Test.Sensor.Mainboard
             Assert.IsEmpty(chip.Writes, "The monitor runs already.");
         }
 
+        /// <summary>
+        /// LibreHardwareMonitor's pull request 2752: on this board the first channels are voltages, and it showed them as 73, 62 and 63 °C.
+        /// HWiNFO had 1.168, 4.980 and 12.096 V. A channel the firmware set to a thermistor is none of the voltages of the table.
+        /// </summary>
+        [TestMethod]
+        public void AnNct6686DHasVoltagesAmongItsFirstChannels()
+        {
+            var chip = CreateNct668X(0xD441)
+                .With(0x100, 61, 0, 38, 0, 29, 0, 0, 0, 73, 0, 62, 0, 63, 0, 0, 0, 44, 0, 70, 0)
+                .With(0x1A0, 0x42, 0x01, 0x0D, 0x00, 0x66, 0x67, 0x68, 0x00, 0x0E, 0x6A);
+
+            CreateBoard(new SimulatedSuperIoBoard(chip), "ASRock", "B850I Lightning WiFi");
+            ReadAll();
+
+            Assert.AreEqual(1.168f, Value(SensorType.Voltage, "Mainboard Vcore").Value, 0.001f);
+            Assert.AreEqual(4.980f, Value(SensorType.Voltage, "Mainboard +5V").Value, 0.001f);
+            Assert.AreEqual(12.096f, Value(SensorType.Voltage, "Mainboard +12V").Value, 0.001f);
+            Assert.AreEqual(1.120f, Value(SensorType.Voltage, "Mainboard VDD Misc").Value, 0.001f);
+            Assert.IsFalse(Sensors().Any(sensor => sensor.Name.Contains("SoC")), "Its channel has a thermistor here.");
+            Assert.AreEqual(38f, Value(SensorType.Temperature, "Mainboard System"));
+            Assert.IsFalse(Sensors().Any(sensor => sensor.SensorType == SensorType.Temperature && sensor.Value is 62 or 63 or 73));
+            Assert.IsEmpty(chip.Writes);
+        }
+
+        // Nobody knows the dividers there, but a voltage is no temperature either.
+        [TestMethod]
+        public void AVoltageChannelOfAnUnknownBoardIsNoTemperature()
+        {
+            var chip = CreateNct668X(0xD441)
+                .With(0x100, 61, 0, 38, 0, 29, 0, 0, 0, 73, 0, 62, 0)
+                .With(0x1A0, 0x42, 0x01, 0x0D, 0x00, 0x66, 0x67);
+
+            CreateBoard(new SimulatedSuperIoBoard(chip), "ASRock", "B650E Test WiFi");
+            ReadAll();
+
+            CollectionAssert.AreEquivalent(new float?[] { 61, 38, 29 }, Sensors().Where(sensor => sensor.SensorType == SensorType.Temperature).Select(sensor => sensor.Value).ToArray());
+            Assert.IsFalse(Sensors().Any(sensor => sensor.SensorType == SensorType.Voltage));
+        }
+
+        /// <summary>
+        /// LibreHardwareMonitor's pull request 2749: these chips have entries without a register, which were read from register 0. It holds 3
+        /// on real boards, so the third sensor (AUXTIN0) always showed 3 °C instead of its own value.
+        /// </summary>
+        [TestMethod]
+        [DataRow((byte)0xC8, (byte)0x03)] // NCT6791D
+        [DataRow((byte)0xC9, (byte)0x11)] // NCT6792D
+        [DataRow((byte)0xD1, (byte)0x21)] // NCT6793D
+        [DataRow((byte)0xD3, (byte)0x52)] // NCT6795D
+        public void AnOlderNuvotonChipShowsItsOwnThirdTemperature(byte id, byte revision)
+        {
+            var chip = new SimulatedNct6798D(revision, id)
+                .Register(0x000, 3)
+                .Temperature(0x075, 0x200, 2, 48).Temperature(0x077, 0x300, 1, 36).Temperature(0x079, 0x800, 3, 42);
+
+            CollectionAssert.AreEquivalent(new float?[] { 48, 36, 42 }, ReadTemperatures(chip));
+        }
+
+        // Bit 7 of the source says that the fan may stop. With it the temperature got lost on this chip.
+        [TestMethod]
+        [DataRow((byte)0x03)]
+        [DataRow((byte)0x83)]
+        public void AnNct6779DKeepsTheTemperatureOfAFanThatMayStop(byte source)
+        {
+            var chip = new SimulatedNct6798D(0x62, 0xC5)
+                .Temperature(0x075, 0x200, 2, 48).Temperature(0x077, 0x300, 1, 36).Temperature(0x079, 0x800, source, 42);
+
+            CollectionAssert.AreEquivalent(new float?[] { 48, 36, 42 }, ReadTemperatures(chip));
+        }
+
+        private static float?[] ReadTemperatures(SimulatedNct6798D chip)
+        {
+            var board = MainboardSensorDemandTest.CreateBoard(chip, null, "ASUSTeK COMPUTER INC.", "SOMETHING OLD");
+            foreach (var hardware in board.SubHardware)
+                hardware.Update();
+
+            return board.SubHardware.SelectMany(hardware => hardware.Sensors).Where(sensor => sensor.SensorType == SensorType.Temperature && sensor.Value.HasValue).Select(sensor => sensor.Value).ToArray();
+        }
+
         [TestMethod]
         public void AnMsiBoardWithAnNct6687DHasConvertedVoltages()
         {

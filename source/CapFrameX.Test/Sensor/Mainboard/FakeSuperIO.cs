@@ -19,7 +19,7 @@ namespace CapFrameX.Test.Sensor.Mainboard
             int fans = chip == Chip.NCT6687DR ? 16 : isNct668X ? 17 : name.StartsWith("NCT") ? 7 : chip is Chip.IT8792E or Chip.IT87952E ? 3 : 6;
             Temperatures = Filled(temperatures, temperature);
             Fans = Filled(fans, 900);
-            Voltages = Filled(isNct668X ? 14 : name.StartsWith("NCT") ? 16 : 10, 1);
+            Voltages = Filled(chip is Chip.NCT6683D or Chip.NCT6686D ? 30 : isNct668X ? 14 : name.StartsWith("NCT") ? 16 : 10, 1);
         }
 
         public Chip Chip { get; }
