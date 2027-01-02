@@ -622,7 +622,9 @@ instance is the user's numeric id):
   `PrivateNetwork=yes`, `PrivateTmp=yes`, `RestrictAddressFamilies=AF_UNIX`, a system call filter
   that has `perf_event_open` and no write to a device; the low-level unit additionally
   `DeviceAllow=char-cpu/msr r` and the `msr` module loaded by `modules-load.d`.
-- `native/packaging/install-helper.sh [--lowlevel]` and `uninstall-helper.sh` (root): copy the
+- `native/packaging/mainboard-driver.sh install|remove|status` (root, called by the two scripts
+  below): has the kernel's driver for the Super-I/O chip of a desktop loaded at boot.
+- `native/packaging/install-helper.sh [--lowlevel] [--no-mainboard]` and `uninstall-helper.sh` (root): copy the
   program to `/usr/local/libexec`, install the units, enable the socket for the calling user.
   The packages of section 8 do the same.
 

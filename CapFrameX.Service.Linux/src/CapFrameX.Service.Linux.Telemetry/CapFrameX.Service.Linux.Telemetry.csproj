@@ -18,6 +18,7 @@
   <ItemGroup>
     <ProjectReference Include="..\..\..\CapFrameX.Service.Shared\src\CapFrameX.Service.Contracts\CapFrameX.Service.Contracts.csproj" />
     <ProjectReference Include="..\..\..\CapFrameX.Service.Shared\src\CapFrameX.Service.Core\CapFrameX.Service.Core.csproj" />
+    <ProjectReference Include="..\CapFrameX.Service.Linux.Mainboard\CapFrameX.Service.Linux.Mainboard.csproj" />
   </ItemGroup>
 
 </Project>

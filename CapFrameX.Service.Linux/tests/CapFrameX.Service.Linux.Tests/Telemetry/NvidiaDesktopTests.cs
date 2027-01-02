@@ -45,10 +45,9 @@ public sealed class NvidiaDesktopTests
                 "/nvme/0000-04-00.0/temperature/1 | Composite | temperature | °C | - | -",
                 "/storage/drivetemp-0000-07-00.0/temperature/1 | Temperature #1 | temperature | °C | - | -",
                 "/storage/drivetemp-0000-07-00.0-2/temperature/1 | Temperature #1 | temperature | °C | - | -",
-                "/motherboard/it8688-it87.2624/temperature/1 | Temperature #1 | temperature | °C | - | -",
-                "/motherboard/it8688-it87.2624/temperature/2 | Temperature #2 | temperature | °C | - | -",
-                "/motherboard/it8688-it87.2624/fan/1 | Fan #1 | fan | RPM | - | -",
-                "/motherboard/it8688-it87.2624/voltage/0 | Voltage #0 | voltage | V | - | -",
+                "/motherboard/it8688-it87.2624/temperature/1 | Mainboard Temperature #1 | temperature | °C | - | -",
+                "/motherboard/it8688-it87.2624/temperature/2 | Mainboard Temperature #2 | temperature | °C | - | -",
+                "/motherboard/it8688-it87.2624/fan/1 | Mainboard Fan #1 | fan | RPM | - | -",
             ];
 
         Assert.Equal(expected, Catalogue.Summary(sensors));

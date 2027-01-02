@@ -277,7 +277,7 @@ public sealed class IntelHybridLaptopTests
         var sensors = await source.GetSensorsAsync();
         var board = sensors.Where(sensor => sensor.HardwareId == "/motherboard/asusec-asus-ec-sensors").ToList();
 
-        Assert.Equal(new[] { "CPU Package", "GPU Core", "CPU Package" }, board.Select(sensor => sensor.Name));
+        Assert.Equal(new[] { "Mainboard CPU Package", "Mainboard GPU Core", "Mainboard CPU Package" }, board.Select(sensor => sensor.Name));
         Assert.All(board, sensor => Assert.Null(sensor.MetricKey));
         Assert.All(board, sensor => Assert.False(sensor.LoggedByDefault));
         Assert.Single(sensors, sensor => sensor.MetricKey == WellKnownMetrics.CpuTemperature);

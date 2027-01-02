@@ -55,9 +55,10 @@ public sealed partial class LinuxTelemetrySourceTests
 
         Assert.NotEmpty(sensors);
 
-        // A reading can wake a sleeping graphics card or take milliseconds on a slow bus. The one
-        // exception is the RAPL counter: whether it may be read is only known by trying.
-        Assert.DoesNotContain(machine.Files.Reads, path => Reading().IsMatch(path));
+        // A reading can wake a sleeping graphics card or take milliseconds on a slow bus. The
+        // exceptions are the RAPL counter, since whether it may be read is only known by trying, and
+        // the mainboard's chip, whose unused inputs only their values tell.
+        Assert.DoesNotContain(machine.Files.Reads, path => Reading().IsMatch(path) && !path.StartsWith("/sys/devices/platform/nct6775.656/", StringComparison.Ordinal));
         Assert.Contains(machine.Files.Reads, path => path.EndsWith("/intel-rapl:0/energy_uj", StringComparison.Ordinal));
     }
 

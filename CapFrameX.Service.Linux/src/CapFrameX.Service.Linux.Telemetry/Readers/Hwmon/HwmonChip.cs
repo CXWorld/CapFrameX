@@ -28,7 +28,8 @@ internal sealed record HwmonChannel(string Type, int Number, string? Label, IRea
 /// <para>
 /// Reading a chip here lists its directory and reads its name and labels, which are texts the
 /// driver holds. No reading is read: some of them wake a sleeping graphics card or take
-/// milliseconds on a slow bus, and discovering the hardware must do neither.
+/// milliseconds on a slow bus, and discovering the hardware must do neither. Only the chips of
+/// the mainboard are read then, by <see cref="MainboardSensors"/>.
 /// </para>
 /// </remarks>
 internal sealed partial class HwmonChip

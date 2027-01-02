@@ -11,9 +11,9 @@ namespace CapFrameX.Service.Linux.Telemetry.Readers.Hwmon;
 /// <remarks>
 /// <para>
 /// Listed as the kernel shows them: temperatures, fans, voltages, currents and power, each under
-/// the label its driver gives it and otherwise under its channel ("Temperature #3", "Fan #2"). A
-/// Super-I/O chip does not know what its channels are wired to, so most mainboard readings are
-/// such numbers; naming them per board is a later step (validation plan, section 5).
+/// the label its driver gives it and otherwise under its channel ("Temperature #3", "Fan #2").
+/// The chips of the mainboard come last and, where the board tables know how to read them, under
+/// the names of the Windows service (<see cref="MainboardSensors"/>).
 /// </para>
 /// <para>
 /// None of these sensors serves a well-known metric and none is logged by default, as the Windows
@@ -21,9 +21,9 @@ namespace CapFrameX.Service.Linux.Telemetry.Readers.Hwmon;
 /// source vouches for.
 /// </para>
 /// <para>
-/// A channel is offered when its file exists. Whether it is connected to anything is not asked:
-/// an unused fan header reads 0 and an unused input reads whatever it floats at, exactly as in
-/// <c>sensors</c>.
+/// A channel of the others is offered when its file exists. Whether it is connected to anything is
+/// not asked: an unused fan header reads 0 and an unused input reads whatever it floats at, exactly
+/// as in <c>sensors</c>.
 /// </para>
 /// </remarks>
 internal sealed class HwmonReader : ITelemetryReader
@@ -36,8 +36,34 @@ internal sealed class HwmonReader : ITelemetryReader
     {
         var taken = new Dictionary<string, int>(StringComparer.Ordinal);
         var chips = 0;
+        var mainboard = MainboardSensors.Find(context);
 
-        foreach (var chip in context.Hwmon.Unclaimed.ToArray())
+        foreach (var chip in context.Hwmon.Unclaimed.Where(chip => !mainboard.Has(chip)).ToArray())
+        {
+            var hardware = Hardware(chip, null);
+            var before = context.Sensors.Count;
+
+            AddChannels(context, hardware, chip);
+
+            if (context.Sensors.Count > before)
+            {
+                context.Hwmon.Claim(chip);
+                chips++;
+            }
+        }
+
+        foreach (var chip in mainboard.AddSensors(Hardware))
+        {
+            context.Hwmon.Claim(chip);
+            chips++;
+        }
+
+        if (chips > 0)
+        {
+            context.Report(Name, chips == 1 ? "1 hwmon chip" : $"{chips.ToString(CultureInfo.InvariantCulture)} hwmon chips");
+        }
+
+        HardwareInfo Hardware(HwmonChip chip, string? name)
         {
             var (hardwareClass, segment) = HwmonClassifier.Classify(chip.Name);
             var id = $"/{segment}/{Key(chip, segment)}";
@@ -50,21 +76,7 @@ internal sealed class HwmonReader : ITelemetryReader
                 id = $"{id}-{taken[id].ToString(CultureInfo.InvariantCulture)}";
             }
 
-            var hardware = new HardwareInfo(id, DisplayName(context.FileSystem, chip, hardwareClass), hardwareClass);
-            var before = context.Sensors.Count;
-
-            AddChannels(context, hardware, chip);
-
-            if (context.Sensors.Count > before)
-            {
-                context.Hwmon.Claim(chip);
-                chips++;
-            }
-        }
-
-        if (chips > 0)
-        {
-            context.Report(Name, chips == 1 ? "1 hwmon chip" : $"{chips.ToString(CultureInfo.InvariantCulture)} hwmon chips");
+            return new HardwareInfo(id, name ?? DisplayName(context.FileSystem, chip, hardwareClass), hardwareClass);
         }
     }
 

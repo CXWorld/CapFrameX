@@ -18,6 +18,11 @@
     <Using Include="Xunit" />
   </ItemGroup>
 
+  <!-- The Linux service numbers the inputs of a monitoring chip as the hardware library does; SuperIoLayoutParityTests compares its list with the original. -->
+  <ItemGroup>
+    <Compile Include="..\..\..\CapFrameX.Service.Linux\src\CapFrameX.Service.Linux.Telemetry\Readers\Hwmon\SuperIoLayout.cs" Link="Linux\SuperIoLayout.cs" />
+  </ItemGroup>
+
   <ItemGroup>
     <ProjectReference Include="..\..\src\CapFrameX.Service.Windows.Telemetry\CapFrameX.Service.Windows.Telemetry.csproj" />
   </ItemGroup>

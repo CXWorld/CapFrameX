@@ -36,9 +36,10 @@ namespace CapFrameX.Service.Linux.Telemetry;
 /// <para>
 /// <b>When the machine is touched.</b> Creating the source reads nothing. The hardware is
 /// discovered by <see cref="GetSensorsAsync"/>: directories are listed and names and labels are
-/// read, but no reading is - some wake a sleeping graphics card. Every call discovers anew, which
-/// took 80 to 90 ms on the machine it was measured on and is what a refresh after a driver was
-/// loaded needs; a caller that only wants the list keeps it, as the sensor hub does.
+/// read, but no reading is - some wake a sleeping graphics card. The exception are the chips of
+/// the mainboard, which are read once: which of their inputs have a sensor shows only their value
+/// (<see cref="MainboardSensors"/>). Every call discovers anew, which took 80 to 90 ms on the
+/// machine it was measured on and is what a refresh after a driver was loaded needs; a caller that only wants the list keeps it, as the sensor hub does.
 /// <see cref="ReadAsync"/> then reads exactly the files behind the ids it is given, each at most
 /// once per call - and the slow ones at most once per interval (<see cref="ReadIntervals"/>).
 /// </para>
@@ -64,12 +65,13 @@ namespace CapFrameX.Service.Linux.Telemetry;
 /// one lock, as in the Windows source.
 /// </para>
 /// <para>
-/// Run on one real machine so far: a ThinkPad P16 with an Intel Core i5-12600HX, its UHD 770 on
+/// Run on two real machines. The first is a ThinkPad P16 with an Intel Core i5-12600HX, its UHD 770 on
 /// i915 and an NVIDIA RTX A2000 on NVIDIA's driver 595, kernel 7.2 (2026-12-17). There the loads,
 /// clocks, temperatures and - with the counters made readable - the package power agreed with
 /// independent readings, as did the NVIDIA card's values with <c>nvidia-smi</c> and the Intel
-/// GPU's load with the driver's own counters. AMD processors and graphics cards, Intel Arc, a
-/// desktop's Super-I/O chip and a battery that discharges are still only tested against file
+/// GPU's load with the driver's own counters. A second one is a desktop with a Ryzen 7 9800X3D, a
+/// Radeon RX 9070 XT and an NCT6799D on an ASUS board (2027-01-02 for the chip). Intel Arc, the
+/// chips of other mainboards and a battery that discharges are still only tested against file
 /// systems in memory that hold what such machines show.
 /// </para>
 /// </remarks>

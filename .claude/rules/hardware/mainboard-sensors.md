@@ -10,6 +10,9 @@ paths:
   - "scripts/Update-MainboardTables.ps1"
   - "CapFrameX.Service.Windows/src/CapFrameX.Service.Windows.Telemetry/Hardware/Motherboard/**"
   - "CapFrameX.Service.Windows/src/CapFrameX.Service.Windows.Telemetry/Telemetry/**"
+  - "CapFrameX.Service.Linux/src/CapFrameX.Service.Linux.Mainboard/**"
+  - "CapFrameX.Service.Linux/src/CapFrameX.Service.Linux.Telemetry/Readers/Hwmon/**"
+  - "CapFrameX.Service.Linux/native/packaging/mainboard-driver.sh"
 ---
 
 # Mainboard sensors
@@ -219,3 +222,16 @@ chipset, the fans and two sensors of the embedded controller agree. Everything e
 
 Without a test: NCT6701D and the other register maps of `Nct677X`, Fintek, Winbond, the controller of Framework
 laptops, and the driver modules in `PawnIo/`, which only real hardware can check.
+
+## CapFrameX 2.0 on Linux
+
+The kernel reads the chips (`nct6775`, `nct6683`, `it87`, `asus-ec-sensors`), CapFrameX reads its files. The Linux service compiles in
+the tables, the catalog, the names and `MainboardAdditions` from the copy of the Windows service (`CapFrameX.Service.Linux.Mainboard`), so
+a board added here has its names there as well. A file these need has to be added to that project, or it does not build.
+
+- `SuperIoLayout` says which channel of the kernel is which input: temperatures by label, supplies the kernel doubles, chips that share a
+  name. When the order of the temperatures in `Nct677X` changes, `SuperIoLayoutParityTests` fails until the list there follows.
+- `MainboardSensors.Corrections` holds voltages whose entry in the tables has the comment "This is wrong". It goes once the tables are right.
+- The drivers do not load by themselves; `mainboard-driver.sh` has the one that finds a chip loaded at boot.
+
+Background and measurements: development log, 2027-01-02.

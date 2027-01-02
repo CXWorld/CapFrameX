@@ -121,8 +121,9 @@ serials, home paths, hostnames - verified by a test).
   one with raw register access is installed separately - Linux service plan 5.1.)
 - Poll scheduler with per-reader minimum intervals from T4 and demand-driven activation
   (architecture plan, section 8): a reader whose metrics nobody consumes is never read.
-- Sensor naming: driver labels where present; a shipped, community-extendable mapping file for
-  Super-I/O channels per board (DMI board name -> channel labels); raw names otherwise.
+- Sensor naming: driver labels where present, raw names otherwise. Super-I/O channels have the
+  names of the Windows service since 2027-01-02, by its board tables and its code (DMI board name ->
+  inputs, dividers, estimates); no mapping file of our own. The installation has the driver loaded.
 - Minimum supported kernel derived from T1 (expected: 6.1 LTS or newer; older kernels lose xe,
   parts of `gpu_metrics`, fdinfo keys).
 

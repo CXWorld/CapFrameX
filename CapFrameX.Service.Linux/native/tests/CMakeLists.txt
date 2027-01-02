@@ -66,6 +66,12 @@ if(CFX_BUILD_DAEMON)
     endif()
 endif()
 
+# The driver of the mainboard's chip, with a system and a modprobe of the test's own (mainboard_driver_test.py).
+if(Python3_FOUND)
+    add_test(NAME mainboard_driver
+        COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/mainboard_driver_test.py ${PROJECT_SOURCE_DIR})
+endif()
+
 # The user installation, with stand-ins for the overlay layer and for systemctl (install_test.py).
 if(CFX_BUILD_LAYER AND Python3_FOUND AND NOT CFX_SANITIZE AND CMAKE_VERSION VERSION_GREATER_EQUAL 3.19)
     add_executable(cfx-vulkan-instance-test vulkan_instance_test.c)

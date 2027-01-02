@@ -11,7 +11,10 @@
 #   /etc/modules-load.d/capframex-msr.conf (the msr module, loaded now and at every boot)
 #   capframex-telemetry-helper-lowlevel@<uid>.socket, enabled and started
 #
-#   sudo install-helper.sh <build directory> [--lowlevel] [--user <name or uid>]
+# It also has the kernel load its driver for the monitoring chip of a desktop's mainboard, unless
+# --no-mainboard says not to (mainboard-driver.sh says what that changes).
+#
+#   sudo install-helper.sh <build directory> [--lowlevel] [--no-mainboard] [--user <name or uid>]
 #
 # The user is the one who called sudo unless --user names another. The helper runs only when that
 # user's CapFrameX service asks it for a value, as a dynamic user with CAP_PERFMON alone (the
@@ -23,17 +26,19 @@ set -eu
 build=
 user=${SUDO_UID:-}
 lowlevel=
+mainboard=1
 
 while [ $# -gt 0 ]; do
     case $1 in
         --user) user=${2:?--user needs a name or a uid}; shift 2 ;;
         --lowlevel) lowlevel=1; shift ;;
+        --no-mainboard) mainboard=; shift ;;
         -*) echo "unknown option: $1" >&2; exit 2 ;;
         *) build=$1; shift ;;
     esac
 done
 
-[ -n "$build" ] || { echo "usage: install-helper.sh <build directory> [--lowlevel] [--user <name or uid>]" >&2; exit 2; }
+[ -n "$build" ] || { echo "usage: install-helper.sh <build directory> [--lowlevel] [--no-mainboard] [--user <name or uid>]" >&2; exit 2; }
 [ "$(id -u)" = 0 ] || { echo "install-helper.sh installs a system service and runs as root (sudo)." >&2; exit 1; }
 [ -n "$user" ] || { echo "no user: run it through sudo, or give --user" >&2; exit 2; }
 
@@ -69,3 +74,6 @@ systemctl enable --now "capframex-telemetry-helper@$uid.socket"
 
 echo "Telemetry helper installed for uid $uid: /run/capframex-telemetry-helper/$uid/helper.sock"
 [ -z "$lowlevel" ] || echo "Low-level telemetry helper installed for uid $uid: /run/capframex-telemetry-helper/$uid/lowlevel.sock"
+
+# Without it only the sensors of the board are missing, so a failure here fails nothing.
+[ -z "$mainboard" ] || sh "$packaging/mainboard-driver.sh" install || echo "The driver of the mainboard's monitoring chip was not set up." >&2

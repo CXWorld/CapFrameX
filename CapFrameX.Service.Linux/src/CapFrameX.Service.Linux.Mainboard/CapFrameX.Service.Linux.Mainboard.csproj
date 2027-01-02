@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- What the inputs of a mainboard's monitoring chip are wired to: the tables and the rules of the Windows service, compiled in from where they lie and not
+       changed. They name the inputs; the kernel reads them (CapFrameX.Service.Linux.Telemetry, Readers/Hwmon). Nothing here touches hardware.
+       The files are LibreHardwareMonitor's and under the Mozilla Public License 2.0, so a package that ships this assembly ships that license. -->
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <_Hardware>$(MSBuildThisFileDirectory)..\..\..\CapFrameX.Service.Windows\src\CapFrameX.Service.Windows.Telemetry\Hardware\</_Hardware>
+    <_Mainboard>$(_Hardware)Motherboard\</_Mainboard>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="$(_Mainboard)MainboardSensorTables.cs;$(_Mainboard)MainboardSensorCatalog.cs;$(_Mainboard)MainboardSensorDefinition.cs;$(_Mainboard)MainboardSensorNames.cs;$(_Mainboard)MainboardAdditions.cs" Link="Hardware\%(Filename)%(Extension)" />
+    <Compile Include="$(_Mainboard)Identification.cs;$(_Mainboard)Manufacturer.cs;$(_Mainboard)Model.cs" Link="Hardware\%(Filename)%(Extension)" />
+    <Compile Include="$(_Mainboard)Voltage.cs;$(_Mainboard)Temperature.cs;$(_Mainboard)Fan.cs;$(_Mainboard)Control.cs" Link="Hardware\%(Filename)%(Extension)" />
+    <Compile Include="$(_Mainboard)Lpc\ISuperIO.cs;$(_Mainboard)Lpc\Chip.cs" Link="Hardware\%(Filename)%(Extension)" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="CapFrameX.Service.Linux.Telemetry" />
+    <InternalsVisibleTo Include="CapFrameX.Service.Linux.Tests" />
+  </ItemGroup>
+
+</Project>

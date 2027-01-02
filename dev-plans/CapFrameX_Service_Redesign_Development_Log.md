@@ -7592,6 +7592,39 @@ In the service asking the driver gains less than in the small program: the trial
 
 **Known gaps.** 2.0 has still not read a desktop board under Windows. The overlay window tests were left out: they open windows, and nothing of the overlay changed.
 
+## 2027-01-02 - Linux: the sensors of the mainboard under the names of the Windows service
+
+**Scope.** The owner chose the small solution: the kernel's own drivers, the names of the board tables, the driver loaded by the installation, values that cannot be right left out. No drivers of others (DKMS) and no access of ours to the chip's ports. New: project `CapFrameX.Service.Linux.Mainboard`, in the Linux telemetry `SuperIoLayout`, `HwmonSuperIo` and `MainboardSensors`, and `native/packaging/mainboard-driver.sh`.
+
+**How it works.**
+- *The kernel reads, the tables name.* `nct6775`, `nct6683` and `it87` show the channels of a Super I/O chip as files for everybody. `HwmonSuperIo` hands them to `MainboardSensorCatalog`, the same code and the same tables as on Windows, so a sensor has one name on both systems and a design finds it on either. Estimates, reported boards and the rules for unknown boards come with it.
+- *What differs is in `SuperIoLayout`.* A temperature is found by the kernel's label, since the kernel numbers them otherwise. The kernel doubles the supplies inside the chip, on an NCT6798D and NCT6799D also the inputs 9 to 11 since kernel 6.5; before that they are left out. `nct6799` stands for three chips, which the maker and the chipset tell apart.
+- *ASUS' embedded controller* (`asusec`, loaded by itself) goes through the same names. On a board of the tables it only adds what the Super I/O chip does not have.
+- *The chipset* is "Mainboard Chipset": Intel's from its thermal driver, AMD's Promontory 21 from that of its USB controller.
+
+**Decisions.**
+- *A platform project compiles in files of the other.* The tables and the catalog are linked from the hardware code of the Windows service and not copied, as 2.0 does with files of 1.9. They touch no hardware. `SuperIoLayoutParityTests` compares the one list that had to be written again, the order of the temperatures, with `Nct677X`.
+- *The chips are read once when the hardware is discovered*, as on Windows: which inputs of an unknown board have a sensor shows only their value. All other hardware is still not read then.
+- *Left out*: temperatures outside 1 to 110 °C at the start, a processor more than 10 K colder than the board, +12 V and +5 V off by more than a tenth, unnamed voltages, the internal supplies of an NCT668X (kernel and Windows service disagree by a factor of two, no such chip at hand). A fan at 0 stays.
+- *Read while somebody asks*: a design, a capture or the open sensors page, at most every 2 s. A driver reads the whole chip at once; there is no way to ask for less.
+- *The installation* (`install-helper.sh`, `--no-mainboard` leaves it out) asks each driver once, on a desktop only, and has the one that finds a chip loaded at every boot. No option is set, none is forced.
+
+**Measured on the second Linux PC** (ASUS ROG STRIX X670E-E, NCT6799D, kernel 7.3.9).
+
+| | |
+|---|---|
+| one read of the chip | 45 ms of processor time, without a sleep: the driver goes through the firmware on ASUS boards. `asusec` 10 to 12 ms |
+| other programs meanwhile | on the same core they wait up to 1.65 ms (0.1 to 0.3 ms otherwise), on the others nothing |
+| service, two processor sensors / and "Mainboard VRM" / all | 1.5 / 2.6 / 3.1 % of one processor |
+| VRM and +5 V under 24 s of load | 29 to 38 °C, 4.96 to 4.92 V |
+| input 0 without a divider beside the voltage the processor asks for (0xC0010293) | 1.14 and 1.25 V with one busy core, 1.11 and 1.15 V with eight, 1.07 and 1.11 V with all threads |
+
+The tables double that input on three ASUS boards, with the note "This is wrong". On Linux the compared board has it without the divider, the others not at all (`MainboardSensors.Corrections`).
+
+**Verification.** Linux tests 656, among them the second PC with its values, a board a user reported and one of Gigabyte with two chips; parity test in the Windows telemetry tests. `mainboard_driver_test.py` on both PCs (bash and dash). On the second PC the script was run for real, the probe and the whole service with it, and everything was taken back.
+
+**Known gaps.** One chip on one board. Gigabyte, MSI and ASRock are only tested against what their drivers would show; of the boards of the tables, kernel 7.3 knows the chip of 60 of 69 from ASUS and of 425 of 1,005 from Gigabyte (about 600 with 7.5). Not measured in a game. Windows and 1.9 still show the doubled core voltage on the three boards: the tables are theirs. The names come from files under the Mozilla Public License 2.0, whose text a Linux package has to bring along.
+
 ## Documentation Rules For Future Steps
 
 For every meaningful backend/frontend migration step, update this log with:

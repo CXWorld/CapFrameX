@@ -20,6 +20,7 @@ rm -f "$units"/capframex-telemetry-helper@.service "$units"/capframex-telemetry-
 rm -f "$units"/capframex-telemetry-helper-lowlevel@.service "$units"/capframex-telemetry-helper-lowlevel@.socket
 rm -f /usr/local/libexec/capframex-telemetry-helper
 rm -f /etc/modules-load.d/capframex-msr.conf
+sh "$(dirname "$0")/mainboard-driver.sh" remove
 rmdir /run/capframex-telemetry-helper/* /run/capframex-telemetry-helper 2> /dev/null || true
 
 systemctl daemon-reload

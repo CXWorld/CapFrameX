@@ -63,14 +63,12 @@ public sealed class AmdDesktopTests
                 "/nvme/0000-04-00.0/temperature/3 | Sensor 2 | temperature | °C | - | -",
                 "/memory/spd5118-0000-00-14.0-i2c-0051/temperature/1 | Temperature #1 | temperature | °C | - | -",
                 "/memory/spd5118-0000-00-14.0-i2c-0053/temperature/1 | Temperature #1 | temperature | °C | - | -",
-                "/motherboard/nct6799-nct6775.656/temperature/1 | SYSTIN | temperature | °C | - | -",
-                "/motherboard/nct6799-nct6775.656/temperature/2 | CPUTIN | temperature | °C | - | -",
-                "/motherboard/nct6799-nct6775.656/fan/1 | Fan #1 | fan | RPM | - | -",
-                "/motherboard/nct6799-nct6775.656/fan/2 | Fan #2 | fan | RPM | - | -",
-                "/motherboard/nct6799-nct6775.656/fan/7 | Fan #7 | fan | RPM | - | -",
-                "/motherboard/nct6799-nct6775.656/voltage/0 | Voltage #0 | voltage | V | - | -",
-                "/motherboard/nct6799-nct6775.656/voltage/1 | Voltage #1 | voltage | V | - | -",
-                "/motherboard/nct6799-nct6775.656/voltage/2 | Voltage #2 | voltage | V | - | -",
+                "/motherboard/nct6799-nct6775.656/temperature/1 | Mainboard System (est.) | temperature | °C | - | -",
+                "/motherboard/nct6799-nct6775.656/temperature/2 | Mainboard CPU Socket (est.) | temperature | °C | - | -",
+                "/motherboard/nct6799-nct6775.656/fan/1 | Mainboard Fan #1 | fan | RPM | - | -",
+                "/motherboard/nct6799-nct6775.656/fan/2 | Mainboard Fan #2 | fan | RPM | - | -",
+                "/motherboard/nct6799-nct6775.656/fan/7 | Mainboard Fan #7 | fan | RPM | - | -",
+                "/motherboard/nct6799-nct6775.656/voltage/2 | Mainboard AVCC | voltage | V | - | -",
             ];
 
         Assert.Equal(expected, Catalogue.Summary(sensors));
@@ -123,7 +121,7 @@ public sealed class AmdDesktopTests
                 ("/nvme/0000-04-00.0", "Samsung SSD 990 PRO 2TB", "storage"),
                 ("/memory/spd5118-0000-00-14.0-i2c-0051", "spd5118", "memory"),
                 ("/memory/spd5118-0000-00-14.0-i2c-0053", "spd5118", "memory"),
-                ("/motherboard/nct6799-nct6775.656", "nct6799", "motherboard"),
+                ("/motherboard/nct6799-nct6775.656", "Nuvoton NCT6799D", "motherboard"),
             ];
 
         Assert.Equal(expected, hardware);
@@ -159,7 +157,7 @@ public sealed class AmdDesktopTests
         // Millivolts, revolutions per minute as they are, and a duty cycle of 76 in 255.
         Assert.Equal(0.868, values[$"{Card}/voltage/0"]);
         Assert.Equal(0.968, values[$"{Integrated}/voltage/11"]);
-        Assert.Equal(1.304, values["/motherboard/nct6799-nct6775.656/voltage/0"]);
+        Assert.Equal(3.392, values["/motherboard/nct6799-nct6775.656/voltage/2"]);
         Assert.Equal(1180, values[$"{Card}/fan/0"]);
         Assert.Equal(0, values["/motherboard/nct6799-nct6775.656/fan/7"]);
         Assert.Equal(29.8, values[$"{Card}/control/0"]);

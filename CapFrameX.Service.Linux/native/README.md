@@ -264,6 +264,14 @@ tools/cfx-helper.py watch --filter energy-pkg --interval 250
 tools/cfx-helper.py --socket /run/capframex-telemetry-helper/$(id -u)/lowlevel.sock watch --filter core
 ```
 
+`install-helper.sh` also sets up the **driver of the mainboard's monitoring chip** (Super I/O), unless
+it is told `--no-mainboard`: fan speeds, voltages and the temperatures of the board are in the
+kernel's `nct6775`, `nct6683` and `it87`, and nothing loads them by itself.
+`packaging/mainboard-driver.sh install` asks each once, on a desktop only, and writes the one that
+finds a chip into `/etc/modules-load.d/capframex-mainboard.conf`; `remove` and `status` do what they say. It
+downloads nothing, sets no option and forces no driver. The service then lists the sensors under
+the names of the Windows service.
+
 The service finds the socket at `/run/capframex-telemetry-helper/<uid>/helper.sock`. Without it,
 the service says why CPU package power is missing and takes the Intel GPU's load from the DRM
 clients' `fdinfo` as before.

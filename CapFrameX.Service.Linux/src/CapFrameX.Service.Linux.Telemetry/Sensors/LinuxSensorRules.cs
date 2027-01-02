@@ -9,8 +9,9 @@ namespace CapFrameX.Service.Linux.Telemetry.Sensors;
 /// </summary>
 /// <remarks>
 /// <para>
-/// The two sources share no code - a platform library never references the other platform - so
-/// this is a copy of those rules, and the contract between them is the sensor names: a reading the
+/// The two sources share no code - a platform library never references the other platform - but
+/// for the names of the mainboard's sensors (<c>CapFrameX.Service.Linux.Mainboard</c>), so this is
+/// a copy of those rules, and the contract between them is the sensor names: a reading the
 /// kernel offers under the name the Windows source gives its counterpart ("CPU Total", "CPU
 /// Package", "GPU Core", ...) gets the same metric key and the same default here. That is also what
 /// makes a capture from Linux readable by the shared report and sensor statistics, which find a

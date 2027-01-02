@@ -39,7 +39,7 @@ internal static class HwmonClassifier
         "nct", "it8", "it9", "w83", "f718", "f81", "f75", "sch5", "smsc", "pc87", "dme1737", "lm", "adt7",
         "asus", "gigabyte", "msi", "dell", "hp", "thinkpad", "lenovo", "ideapad", "legion", "acer",
         "acpitz", "pch_", "applesmc", "surface", "oxp", "steamdeck", "jupiter", "cros_ec", "framework",
-        "system76", "tuxedo", "gpd", "ayaneo",
+        "system76", "tuxedo", "gpd", "ayaneo", "prom21_xhci",
     ];
 
     /// <summary>The class of a chip and the first part of its hardware id.</summary>
