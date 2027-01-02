@@ -167,7 +167,7 @@ namespace CapFrameX.Test.Sensor.Mainboard
 
         /// <summary>
         /// The inputs of his log of 2027-01-01 and what AIDA64 showed on the board: CPU auxiliary 1.800 V, +3.3 V standby
-        /// 3.360 V, PCH 1.056 V, VDD2 1.408 V, processor 959 RPM, chassis 1062 RPM. Nobody has compared them in CapFrameX yet.
+        /// 3.360 V, PCH 1.056 V, VDD2 1.408 V, processor 959 RPM, chassis 1062 RPM. On 2027-01-02 he wrote that all works.
         /// </summary>
         [TestMethod]
         public void TheMaxsunB760MShowsVdd2AsAida64Does()
@@ -176,14 +176,14 @@ namespace CapFrameX.Test.Sensor.Mainboard
 
             foreach (var (name, volts) in new[]
             {
-                ("CPU VDD2 (est.)", 1.408f), ("CPU Input Auxiliary (est.)", 1.800f), ("PCH (est.)", 1.056f),
+                ("CPU VDD2", 1.408f), ("CPU Input Auxiliary", 1.800f), ("PCH", 1.056f),
                 ("AVCC", 3.376f), ("+3.3V", 3.296f), ("+3V Standby", 3.360f)
             })
                 Assert.AreEqual(volts, sensors[(SensorType.Voltage, "Mainboard " + name)].Value, 0.001f, name);
             Assert.AreEqual(6, sensors.Keys.Count(key => key.SensorType == SensorType.Voltage), "The divider of the core voltage is not known, and the monitor of the battery is off.");
 
-            Assert.AreEqual(1070f, sensors[(SensorType.Fan, "Mainboard Chassis Fan #1 (est.)")].Value, 2f);
-            Assert.AreEqual(1003f, sensors[(SensorType.Fan, "Mainboard CPU Fan (est.)")].Value, 2f);
+            Assert.AreEqual(1070f, sensors[(SensorType.Fan, "Mainboard Chassis Fan #1")].Value, 2f);
+            Assert.AreEqual(1003f, sensors[(SensorType.Fan, "Mainboard CPU Fan")].Value, 2f);
 
             CollectionAssert.AreEquivalent(new[] { "Mainboard CPU", "Mainboard CPU Socket (est.)", "Mainboard AUXTIN3" },
                 sensors.Keys.Where(key => key.SensorType == SensorType.Temperature).Select(key => key.Name).ToArray(), "SYSTIN is open.");

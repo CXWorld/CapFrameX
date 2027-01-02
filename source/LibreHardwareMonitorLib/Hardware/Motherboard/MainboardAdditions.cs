@@ -95,9 +95,10 @@ internal static class MainboardAdditions
 
         // Issue 541, a board of MAXSUN. VDD2 is what he asked for, and only AIDA64 showed it. The inputs follow from his log of
         // 2027-01-01 beside AIDA64: each is the only one that gives its value without a divider. The two fans follow from
-        // their speeds. The core voltage (input 0) is left out, as its divider is not known.
+        // their speeds. On 2027-01-02 he wrote that all works and showed VDD2 in CapFrameX: 1.408 V at idle, as in AIDA64,
+        // and 1.432 V under load. The core voltage (input 0) is left out, as its divider is not known.
         new("MS Terminator B760M GKD5",
-            false,
+            true,
             Model.Unknown,
             [],
             [],
