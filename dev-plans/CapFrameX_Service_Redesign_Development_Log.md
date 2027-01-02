@@ -7572,6 +7572,14 @@ In the service asking the driver gains less than in the small program: the trial
 
 **Known gaps.** After seven designs 43 MB more of graphics memory are in use than with the first alone (77 against 34), which are not images of former designs; what they are was not looked into. Not in a game, and not on NVIDIA or AMD. The memory the in-game overlay saves inside the game was not measured.
 
+## 2027-01-02 - The prebuilt overlay core where only prebuilt files are wanted
+
+**Found** while the entry before was merged: the service in the main folder still had the core of December 25. The project of the Windows service took `cfx_osd_core.dll` from the build of a CapFrameX.OSD folder beside this repository, also with `CfxOsdFromSource=false`, which the hook and the Vulkan layer heed. A release built that way could have carried an old core beside new hooks, and the preview and the window above the game use that core.
+
+**Corrected.** `CfxOsdFromSource=false` takes the prebuilt core. Without the switch nothing changes: the OSD folder goes first when it is built. A folder named by `CfxOsdPreviewDir` goes before both.
+
+**Verification.** All five combinations of switch and folders evaluated with MSBuild, and a build with the switch beside a built OSD folder: the core is the prebuilt one, byte for byte.
+
 ## Documentation Rules For Future Steps
 
 For every meaningful backend/frontend migration step, update this log with:

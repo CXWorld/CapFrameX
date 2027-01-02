@@ -56,12 +56,14 @@
   </ItemGroup>
 
   <!-- The overlay's renderer, which draws the preview of a design: from a checkout of CapFrameX.OSD
-       beside this repository when it is built there, else the prebuilt one. One that is older than the
-       service is recognised, and the service says that it has no preview. -->
+       beside this repository when it is built there, else the prebuilt one. With CfxOsdFromSource=false it
+       is the prebuilt one in any case, as with the hook and the Vulkan layer; a folder named by
+       CfxOsdPreviewDir goes before both. One that is older than the service is recognised, and the service
+       says that it has no preview. -->
   <PropertyGroup>
     <CfxOsdSourceDir Condition="'$(CfxOsdSourceDir)' == ''">$(MSBuildThisFileDirectory)..\..\..\..\CapFrameX.OSD\</CfxOsdSourceDir>
-    <CfxOsdPreviewDir Condition="'$(CfxOsdPreviewDir)' == ''">$([MSBuild]::EnsureTrailingSlash('$(CfxOsdSourceDir)'))CapFrameX.OSD.Windows\native\build\bin\RelWithDebInfo\</CfxOsdPreviewDir>
-    <_CfxOsdPreviewDir>$([MSBuild]::EnsureTrailingSlash('$(CfxOsdPreviewDir)'))</_CfxOsdPreviewDir>
+    <CfxOsdPreviewDir Condition="'$(CfxOsdPreviewDir)' == '' And '$(CfxOsdFromSource)' != 'false'">$([MSBuild]::EnsureTrailingSlash('$(CfxOsdSourceDir)'))CapFrameX.OSD.Windows\native\build\bin\RelWithDebInfo\</CfxOsdPreviewDir>
+    <_CfxOsdPreviewDir Condition="'$(CfxOsdPreviewDir)' != ''">$([MSBuild]::EnsureTrailingSlash('$(CfxOsdPreviewDir)'))</_CfxOsdPreviewDir>
     <_CfxOsdPreviewDir Condition="!Exists('$(_CfxOsdPreviewDir)cfx_osd_core.dll')">$(MSBuildThisFileDirectory)..\..\..\external\CapFrameX.OSD-prebuilt\native\</_CfxOsdPreviewDir>
   </PropertyGroup>
 
