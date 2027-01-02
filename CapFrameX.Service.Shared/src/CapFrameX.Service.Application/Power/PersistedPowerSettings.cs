@@ -8,8 +8,11 @@ public sealed class PersistedPowerSettings
     /// <summary>The longest time one reading may stand for.</summary>
     public const int LongestSample = 1000;
 
-    /// <summary>The longest name of a device or a port.</summary>
+    /// <summary>The longest name of a device.</summary>
     public const int LongestName = 64;
+
+    /// <summary>The longest name of a port: on Linux it is that of a file, which says what is connected.</summary>
+    public const int LongestPort = 255;
 
     /// <summary>The device used last.</summary>
     public string? Meter { get; set; }
@@ -42,9 +45,9 @@ public sealed class PersistedPowerSettings
         ArgumentNullException.ThrowIfNull(result);
         ArgumentNullException.ThrowIfNull(errors);
 
-        if (patch.Meter is { Length: > LongestName } || patch.Port is { Length: > LongestName })
+        if (patch.Meter is { Length: > LongestName } || patch.Port is { Length: > LongestPort })
         {
-            errors.Add($"power.meter and power.port have at most {LongestName} characters.");
+            errors.Add($"power.meter has at most {LongestName} characters, power.port {LongestPort}.");
         }
         else
         {

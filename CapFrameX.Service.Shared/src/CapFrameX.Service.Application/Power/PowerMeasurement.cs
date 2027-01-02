@@ -91,7 +91,7 @@ public sealed class PowerMeasurement : IAsyncDisposable
 
     /// <summary>Whether this host can speak to any device.</summary>
     public PlatformAvailability Availability =>
-        _meters.Count == 0 ? PlatformAvailability.Unavailable("Power measurement devices are supported on Windows only.")
+        _meters.Count == 0 ? PlatformAvailability.Unavailable("This service knows no power measurement device.")
         : _meters.FirstOrDefault(meter => meter.Availability.IsAvailable) is { } able ? able.Availability
         : _meters[0].Availability;
 
@@ -134,7 +134,7 @@ public sealed class PowerMeasurement : IAsyncDisposable
     {
         var meter = _meters.FirstOrDefault(known => known.Id == meterId) ?? throw new PowerMeterException("This service does not know such a device.");
 
-        // The name of a port opens a device of Windows, so it has to be one of those there are.
+        // The name of a port opens a device of the system, so it has to be one of those there are.
         var at = meter.NeedsPort
             ? meter.GetPorts().FirstOrDefault(known => string.Equals(known, port, StringComparison.OrdinalIgnoreCase))
                 ?? throw new PowerMeterException(string.IsNullOrWhiteSpace(port) ? $"Choose the serial port {meter.Name} is at." : $"There is no serial port {port}. Is {meter.Name} connected?")

@@ -30,6 +30,7 @@ using CapFrameX.Service.Windows.Platform.Updates;
 using CapFrameX.Service.Windows.SystemInfo;
 using CapFrameX.Service.Monitoring.Telemetry;
 using CapFrameX.Service.OverlayEditor;
+using CapFrameX.Service.Pmd;
 using CapFrameX.Service.Rendering;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Hosting;
@@ -214,7 +215,8 @@ builder.Services.AddSingleton<IHotkeyBackend, Win32HotkeyBackend>();
 builder.Services.AddSingleton<ISoundPlayer, WindowsSoundPlayer>();
 // Asked in the background when a capture could start; a factory, so that its bindings load then.
 builder.Services.AddSingleton<ISystemInfoProvider>(provider => new WindowsSystemInfoProvider(provider.GetRequiredService<ILoggerFactory>()));
-builder.Services.AddSingleton<IPowerMeter, PoweneticsMeter>();
+builder.Services.AddSingleton<IPowerMeter>(provider => new PoweneticsMeter(
+    WindowsSerialPorts.Open, WindowsSerialPorts.Names, provider.GetRequiredService<ILogger<PoweneticsMeter>>()));
 builder.Services.AddSingleton<IPowerMeter, BenchlabMeter>();
 builder.Services.AddCapFrameXPower();
 builder.Services.AddCapFrameXCapture();

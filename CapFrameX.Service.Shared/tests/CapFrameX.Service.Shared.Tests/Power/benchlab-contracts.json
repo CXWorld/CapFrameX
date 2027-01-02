@@ -1,0 +1,18 @@
+{
+  "source": "https://github.com/BenchLab-io/benchlab-pycore, commit d9a672a05ad511e96c0883dad759c66f2ddd4927, benchlab_pycore/contracts/*.json",
+  "license": "MIT License, Copyright (c) 2025 BENCHLAB (CapFrameX.Service.Pmd/THIRD-PARTY-NOTICES.txt)",
+  "contracts": [
+    {"contract": "benchlab-original-fw02.json", "status": "released", "vendor": 238, "product": 16, "firmware": 2, "welcome": 9, "vendorData": 3, "sensors": 216, "powers": 48, "lines": 11, "lineLength": 12, "voltage": 0, "current": 4, "power": 8},
+    {"contract": "benchlab-original-fw03.json", "status": "released", "vendor": 238, "product": 16, "firmware": 3, "welcome": 9, "vendorData": 3, "sensors": 216, "powers": 48, "lines": 11, "lineLength": 12, "voltage": 0, "current": 4, "power": 8},
+    {"contract": "benchlab-original-fw04.json", "status": "draft", "vendor": 238, "product": 16, "firmware": 4, "welcome": 9, "vendorData": 3, "sensors": 216, "powers": 48, "lines": 11, "lineLength": 12, "voltage": 0, "current": 4, "power": 8},
+    {"contract": "benchlab-original-fw05.json", "status": "released", "vendor": 238, "product": 16, "firmware": 5, "welcome": 32, "vendorData": 3, "sensors": 216, "powers": 48, "lines": 11, "lineLength": 12, "voltage": 0, "current": 4, "power": 8},
+    {"contract": "benchlab-original-fw06.json", "status": "released", "vendor": 238, "product": 16, "firmware": 6, "welcome": 32, "vendorData": 3, "sensors": 216, "powers": 48, "lines": 11, "lineLength": 12, "voltage": 0, "current": 4, "power": 8},
+    {"contract": "benchlab-original-fw07.json", "status": "released", "vendor": 238, "product": 16, "firmware": 7, "welcome": 32, "vendorData": 4, "sensors": 232, "powers": 48, "lines": 11, "lineLength": 12, "voltage": 0, "current": 4, "power": 8},
+    {"contract": "benchlab2-fw03.json", "status": "draft", "vendor": 238, "product": 17, "firmware": 3, "welcome": 9, "vendorData": 3, "sensors": 368, "powers": 56, "lines": 23, "lineLength": 12, "voltage": 0, "current": 4, "power": 8},
+    {"contract": "benchlab2-fw04.json", "status": "released", "vendor": 238, "product": 17, "firmware": 4, "welcome": 9, "vendorData": 3, "sensors": 368, "powers": 56, "lines": 23, "lineLength": 12, "voltage": 0, "current": 4, "power": 8},
+    {"contract": "benchlab2-fw05.json", "status": "draft", "vendor": 238, "product": 17, "firmware": 5, "welcome": 9, "vendorData": 3, "sensors": 384, "powers": 56, "lines": 23, "lineLength": 12, "voltage": 0, "current": 4, "power": 8},
+    {"contract": "benchlab2-fw06.json", "status": "released", "vendor": 238, "product": 17, "firmware": 6, "welcome": 32, "vendorData": 3, "sensors": 384, "powers": 56, "lines": 23, "lineLength": 12, "voltage": 0, "current": 4, "power": 8},
+    {"contract": "benchlab2-fw07.json", "status": "released", "vendor": 238, "product": 17, "firmware": 7, "welcome": 32, "vendorData": 3, "sensors": 384, "powers": 56, "lines": 23, "lineLength": 12, "voltage": 0, "current": 4, "power": 8},
+    {"contract": "benchlab2-fw08.json", "status": "released", "vendor": 238, "product": 17, "firmware": 8, "welcome": 32, "vendorData": 4, "sensors": 384, "powers": 56, "lines": 23, "lineLength": 12, "voltage": 0, "current": 4, "power": 8}
+  ]
+}

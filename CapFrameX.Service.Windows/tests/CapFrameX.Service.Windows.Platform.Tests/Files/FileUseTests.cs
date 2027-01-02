@@ -30,7 +30,7 @@ public sealed class FileUseTests
 
     /// <summary>Looked at by <c>SharedCoreBoundaryTests</c>.</summary>
     private static readonly string[] Shared =
-        ["Analysis", "Api", "Application", "Contracts", "Core", "Data", "OverlayEditor", "Records", "Rendering"];
+        ["Analysis", "Api", "Application", "Contracts", "Core", "Data", "OverlayEditor", "Pmd", "Records", "Rendering"];
 
     [Fact]
     public void Nothing_else_of_the_service_touches_files_itself()
