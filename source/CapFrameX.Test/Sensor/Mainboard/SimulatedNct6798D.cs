@@ -16,7 +16,8 @@ namespace CapFrameX.Test.Sensor.Mainboard
         private bool _isFirstSlot = true;
 
         /// <param name="revision">The low byte of the chip ID: 0x2A is an NCT6796D-R, with the same registers for what is simulated here.</param>
-        public SimulatedNct6798D(byte revision = 0x2B) : this(new State { Revision = revision }) { }
+        /// <param name="id">The high byte: 0xD1 with 0x21 is an NCT6793D, 0xC5 with 0x62 an NCT6779D.</param>
+        public SimulatedNct6798D(byte revision = 0x2B, byte id = 0xD4) : this(new State { Id = id, Revision = revision }) { }
 
         private SimulatedNct6798D(State state) => _state = state;
 
@@ -50,6 +51,13 @@ namespace CapFrameX.Test.Sensor.Mainboard
         public SimulatedNct6798D Calibrated(byte celsius)
         {
             _state.Registers[0x4F4] = celsius;
+            return this;
+        }
+
+        /// <summary>A single register, for what has no method here.</summary>
+        public SimulatedNct6798D Register(int register, byte value)
+        {
+            _state.Registers[register] = value;
             return this;
         }
 
@@ -92,7 +100,7 @@ namespace CapFrameX.Test.Sensor.Mainboard
             if (!_isFirstSlot)
                 return 0xFF;
 
-            return register switch { 0x20 => 0xD4, 0x21 => _state.Revision, 0x60 => BaseAddress >> 8, 0x61 => BaseAddress & 0xFF, _ => 0 };
+            return register switch { 0x20 => _state.Id, 0x21 => _state.Revision, 0x60 => BaseAddress >> 8, 0x61 => BaseAddress & 0xFF, _ => 0 };
         }
 
         public ushort ReadWord(byte register) => (ushort)((ReadByte(register) << 8) | ReadByte((byte)(register + 1)));
@@ -133,6 +141,7 @@ namespace CapFrameX.Test.Sensor.Mainboard
             public int Accesses;
             public byte Bank;
             public byte Index;
+            public byte Id;
             public byte Revision;
             public readonly HashSet<int> Reads = new();
             public readonly List<(int, byte)> Writes = new();
