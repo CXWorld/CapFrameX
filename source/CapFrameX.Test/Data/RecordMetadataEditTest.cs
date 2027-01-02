@@ -74,25 +74,123 @@ namespace CapFrameX.Test.Data
         }
 
         [TestMethod]
-        [DataRow(true)]
-        [DataRow(false)]
-        public async Task CsvEdit_UpdatesTheLoadedSessionLikeAFreshRead(bool withMotherboardHeader)
+        [DataRow(null)]
+        [DataRow("Processor")]
+        [DataRow("GPU")]
+        [DataRow("System RAM")]
+        [DataRow("Motherboard")]
+        [DataRow("GameName")]
+        [DataRow("Comment")]
+        public async Task CsvEdit_UpdatesTheLoadedSessionLikeAFreshRead(string missingEntry)
         {
             var manager = CreateRecordManager();
-            string path = Path.Combine(_folder, "record.csv");
-            var lines = File.ReadAllLines(@"TestRecordFiles\CapFrameXFileWithHeader.csv")
-                .Where(line => withMotherboardHeader || !line.StartsWith("//Motherboard="));
-            File.WriteAllLines(path, lines);
+            string path = WriteCsvRecord(line => line.StartsWith($"//{missingEntry}=") ? null : line);
             var session = manager.LoadData(path);
             var record = await manager.GetFileRecordInfo(new FileInfo(path));
-            string motherboard = session.Info.Motherboard;
 
             manager.UpdateCustomData(record, "CPU 2", "GPU 2", "RAM 2", "Board 2", "Game 2", "after");
 
             var reread = CreateRecordManager().LoadData(path);
+            CollectionAssert.AreEqual(new[] { "CPU 2", "GPU 2", "RAM 2", "Board 2", "Game 2", "after", null }, Metadata(reread.Info));
             CollectionAssert.AreEqual(Metadata(reread.Info), Metadata(session.Info));
-            Assert.AreEqual("after", session.Info.Comment);
-            Assert.AreEqual(withMotherboardHeader ? "Board 2" : motherboard, session.Info.Motherboard);
+            Assert.AreEqual("1", reread.Info.GPUCount);
+        }
+
+        [TestMethod]
+        [DataRow("CPU without GPU", "Game", "fps=60")]
+        [DataRow("CPU with GPU=off // OC", "GPU Simulator", "see https://example.com/?a=1&b=2")]
+        public async Task CsvEdit_KeepsValuesThatLookLikeEntries(string processor, string gameName, string comment)
+        {
+            string path = WriteCsvRecord();
+            int lineCount = File.ReadAllLines(path).Length;
+
+            // The second edit has to find the entries among the values of the first one.
+            foreach (string gpu in new[] { "GPU 1", "GPU 2" })
+            {
+                var manager = CreateRecordManager();
+                var record = await manager.GetFileRecordInfo(new FileInfo(path));
+                manager.UpdateCustomData(record, processor, gpu, "RAM", "Board", gameName, comment);
+            }
+
+            var reread = CreateRecordManager().LoadData(path);
+            CollectionAssert.AreEqual(new[] { processor, "GPU 2", "RAM", "Board", gameName, comment, null }, Metadata(reread?.Info));
+            Assert.AreEqual(lineCount, File.ReadAllLines(path).Length);
+        }
+
+        [TestMethod]
+        public async Task CsvEdit_LeavesOutAnEmptyValueTheHeaderLacks()
+        {
+            var manager = CreateRecordManager();
+            string path = WriteCsvRecord(line => line.StartsWith("//Motherboard=") ? null : line);
+            var record = await manager.GetFileRecordInfo(new FileInfo(path));
+
+            manager.UpdateCustomData(record, "CPU", "GPU", "RAM", null, "Game", "after");
+
+            Assert.IsFalse(File.ReadAllLines(path).Any(line => line.StartsWith("//Motherboard")));
+            Assert.AreEqual("after", CreateRecordManager().LoadData(path).Info.Comment);
+        }
+
+        [TestMethod]
+        public async Task CsvEdit_ReplacesAnEntryQuotedByASpreadsheet()
+        {
+            var manager = CreateRecordManager();
+            string path = WriteCsvRecord(line => line.StartsWith("//Comment=") ? "\"//Comment=a, b\",,," : line);
+            var record = await manager.GetFileRecordInfo(new FileInfo(path));
+
+            manager.UpdateCustomData(record, "CPU 2", "GPU", "RAM", "Board", "Game", "after");
+
+            var reread = CreateRecordManager().LoadData(path);
+            Assert.AreEqual("CPU 2", reread.Info.Processor);
+            Assert.AreEqual("after", reread.Info.Comment);
+        }
+
+        [TestMethod]
+        public async Task CsvEdit_KeepsACommentWithLineBreaksInOneEntry()
+        {
+            var manager = CreateRecordManager();
+            string path = WriteCsvRecord();
+            var session = manager.LoadData(path);
+            var record = await manager.GetFileRecordInfo(new FileInfo(path));
+
+            manager.UpdateCustomData(record, "CPU", "GPU", "RAM", "Board", "Game", "first\r\nsecond\nthird");
+
+            Assert.AreEqual("first second third", CreateRecordManager().LoadData(path)?.Info.Comment);
+            Assert.AreEqual("first second third", session.Info.Comment);
+        }
+
+        [TestMethod]
+        public async Task CsvCommentEdit_KeepsAProcessorNamedWithItsGpuCores()
+        {
+            string path = Path.Combine(_folder, "record.csv");
+            File.Copy(@"TestRecordFiles\FrameView_RtxSparkN1X_Trimmed.csv", path);
+            var manager = CreateRecordManager();
+            var info = manager.LoadData(path).Info;
+            string processor = info.Processor, gpu = info.GPU;
+            var record = await manager.GetFileRecordInfo(new FileInfo(path));
+
+            manager.UpdateCustomData(record, processor, gpu, info.SystemRam, info.Motherboard, info.GameName, "after");
+
+            var reread = CreateRecordManager().LoadData(path);
+            StringAssert.Contains(processor, "6144-core GPU");
+            Assert.AreEqual(processor, reread?.Info.Processor);
+            Assert.AreEqual(gpu, reread.Info.GPU);
+            Assert.AreEqual("after", reread.Info.Comment);
+        }
+
+        [TestMethod]
+        [DataRow("//GPU=GPU 2")] // what an edit before 1.9.4 made of a processor named "CPU without GPU"
+        [DataRow("//no value")]
+        public async Task CsvRecordWithADamagedHeader_IsStillListedAndEditable(string damagedLine)
+        {
+            var manager = CreateRecordManager();
+            string path = WriteCsvRecord(line => line.StartsWith("//Processor=") ? damagedLine : line);
+            var record = await manager.GetFileRecordInfo(new FileInfo(path));
+            Assert.IsNotNull(record);
+
+            manager.UpdateCustomData(record, "CPU", "GPU 3", "RAM", "Board", "Game", "after");
+
+            var reread = CreateRecordManager().LoadData(path);
+            CollectionAssert.AreEqual(new[] { "CPU", "GPU 3", "RAM", "Board", "Game", "after", null }, Metadata(reread.Info));
         }
 
         [TestMethod]
@@ -182,6 +280,15 @@ namespace CapFrameX.Test.Data
             session.Info.ResolutionInfo = "1920x1080";
             string path = Path.Combine(_folder, name);
             File.WriteAllText(path, JsonConvert.SerializeObject(session));
+            return path;
+        }
+
+        /// <param name="change">Gives a header line its new text; null leaves the line out.</param>
+        private string WriteCsvRecord(Func<string, string> change = null)
+        {
+            string path = Path.Combine(_folder, "record.csv");
+            File.WriteAllLines(path, File.ReadAllLines(@"TestRecordFiles\CapFrameXFileWithHeader.csv")
+                .Select(change ?? (line => line)).Where(line => line != null));
             return path;
         }
 

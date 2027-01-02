@@ -348,15 +348,23 @@ namespace CapFrameX.Data
 
 		private void FillPropertyDictionary(Dictionary<string, string> infoKeyValueDictionary)
 		{
-			int headerCount = 0;
-			while (_lines[headerCount].Contains(HEADER_MARKER))
+			foreach (var line in _lines.TakeWhile(line => line.Contains(HEADER_MARKER)))
 			{
-				var currentLine = _lines[headerCount];
-				var currentLineWithoutMarker = currentLine.Replace(HEADER_MARKER, "");
-				var infoKeyValue = currentLineWithoutMarker.Split(INFO_SEPERATOR);
-				infoKeyValueDictionary.Add(infoKeyValue[0], infoKeyValue[1]);
-				headerCount++;
+				// Edits before 1.9.4 could leave an entry twice. An edit replaces the first one.
+				var (name, value) = SplitHeaderLine(line);
+				infoKeyValueDictionary.TryAdd(name, value);
 			}
+		}
+
+		/// <summary>
+		/// The name and the value of a header line. Only the first marker and the first separator belong
+		/// to the format, the value can contain both.
+		/// </summary>
+		internal static (string Name, string Value) SplitHeaderLine(string line)
+		{
+			int start = line.IndexOf(HEADER_MARKER, StringComparison.Ordinal) + HEADER_MARKER.Length;
+			var entry = line.Substring(start).Split(INFO_SEPERATOR, 2);
+			return (entry[0], entry.Length > 1 ? entry[1] : string.Empty);
 		}
 
 		private void SetInfoProperties(Dictionary<string, string> infoKeyValueDictionary)
