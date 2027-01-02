@@ -53,6 +53,9 @@ if(CFX_BUILD_HELPER)
     add_subdirectory(helper)
 endif()
 
+# For a package, which needs no pmd-access.sh then.
+install(FILES packaging/70-capframex-pmd.rules DESTINATION lib/udev/rules.d COMPONENT pmd)
+
 if(BUILD_TESTING)
     add_subdirectory(tests)
 endif()

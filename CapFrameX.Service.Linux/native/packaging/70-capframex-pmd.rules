@@ -1,0 +1,8 @@
+# Lets whoever sits at this PC use a BENCHLAB, the power measurement device, for CapFrameX.
+# Put here by pmd-access.sh, or by a package into /usr/lib/udev/rules.d.
+#
+# These numbers are the ones ST gives to everybody who makes a serial port with its chips, so other
+# devices have them too and are covered as well; nothing the device says on USB tells them apart.
+# The file has to come before 73-seat-late.rules, which gives access to what is tagged here. And
+# ModemManager is told that this is no modem, which not every version of it finds out by itself.
+ACTION!="remove", SUBSYSTEM=="tty", ATTRS{idVendor}=="0483", ATTRS{idProduct}=="5740", TAG+="uaccess", ENV{ID_MM_PORT_IGNORE}="1"
