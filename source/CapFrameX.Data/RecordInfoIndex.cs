@@ -68,7 +68,8 @@ namespace CapFrameX.Data
     /// </summary>
     public sealed class RecordInfoIndex : IDisposable
     {
-        internal const int FormatVersion = 1;
+        // 2: values of CSV records are no longer cut at a "=" and keep their "//".
+        internal const int FormatVersion = 2;
         internal const int DefaultCapacity = 20_000;
         // A save waits for the changes of a folder listing to settle, but not forever.
         internal static readonly TimeSpan SaveDelay = TimeSpan.FromSeconds(2);

@@ -132,6 +132,28 @@ namespace CapFrameX.Test.Data
         }
 
         [TestMethod]
+        public async Task CsvValuesCutByAFormerVersion_AreReadAgain()
+        {
+            // Up to version 1 the index holds "fps" for the comment "fps=60". The edit dialog writes the
+            // values it shows back into the file.
+            string path = WriteRecord("record.csv", File.ReadAllText(Path.Combine("TestRecordFiles", "CapFrameXFileWithHeader.csv"))
+                .Replace("//Comment=Test", "//Comment=fps=60"));
+            using (var index = new RecordInfoIndex(_indexPath))
+            {
+                await CreateRecordManager(index).GetFileRecordInfo(new FileInfo(path));
+                index.Flush();
+            }
+            File.WriteAllText(_indexPath, File.ReadAllText(_indexPath)
+                .Replace("\"version\":" + RecordInfoIndex.FormatVersion, "\"version\":1")
+                .Replace("fps=60", "fps"));
+
+            using var next = new RecordInfoIndex(_indexPath);
+            var listed = await CreateRecordManager(next).GetFileRecordInfo(new FileInfo(path));
+
+            Assert.AreEqual("fps=60", listed.Comment);
+        }
+
+        [TestMethod]
         public async Task IndexedRecord_ShowsTheProcessListNameOfTheDay()
         {
             // The index keeps the game name stored in the file; the display name comes from the

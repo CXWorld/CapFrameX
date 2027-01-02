@@ -133,7 +133,6 @@ namespace CapFrameX.Data
             // The views keep showing the session loaded before the edit; it takes the new values,
             // so the record does not have to be parsed and analysed again for them.
             var loadedSession = GetLoadedSession(recordInfo.FullPath);
-            bool motherboardWritten = true;
 
             try
             {
@@ -156,36 +155,19 @@ namespace CapFrameX.Data
                 }
                 else if (recordInfo.FileInfo.Extension == ".csv")
                 {
-                    string[] lines = File.ReadAllLines(recordInfo.FileInfo.FullName);
+                    var lines = File.ReadAllLines(recordInfo.FileInfo.FullName).ToList();
+
+                    // An entry of the header is one line.
+                    customComment = customComment.ReplaceLineEndings(" ");
 
                     if (recordInfo.HasInfoHeader)
                     {
-                        // Processor
-                        int processorNameHeaderIndex = GetHeaderIndex(lines, "Processor");
-                        lines[processorNameHeaderIndex] = $"{FileRecordInfo.HEADER_MARKER}Processor{FileRecordInfo.INFO_SEPERATOR}{customCpuInfo}";
-
-                        // GPU
-                        int graphicCardNameHeaderIndex = GetHeaderIndex(lines, "GPU");
-                        lines[graphicCardNameHeaderIndex] = $"{FileRecordInfo.HEADER_MARKER}GPU{FileRecordInfo.INFO_SEPERATOR}{customGpuInfo}";
-
-                        // RAM
-                        int systemRamNameHeaderIndex = GetHeaderIndex(lines, "System RAM");
-                        lines[systemRamNameHeaderIndex] = $"{FileRecordInfo.HEADER_MARKER}System RAM{FileRecordInfo.INFO_SEPERATOR}{customRamInfo}";
-
-                        // Motherboard — records written before the mainboard became editable may
-                        // not carry the header at all, so skip it instead of losing the whole edit
-                        int motherboardNameHeaderIndex = FindHeaderIndex(lines, "Motherboard");
-                        motherboardWritten = motherboardNameHeaderIndex > -1;
-                        if (motherboardWritten)
-                            lines[motherboardNameHeaderIndex] = $"{FileRecordInfo.HEADER_MARKER}Motherboard{FileRecordInfo.INFO_SEPERATOR}{customMainboardInfo}";
-
-                        // GameName
-                        int gameNameHeaderIndex = GetHeaderIndex(lines, "GameName");
-                        lines[gameNameHeaderIndex] = $"{FileRecordInfo.HEADER_MARKER}GameName{FileRecordInfo.INFO_SEPERATOR}{customGameName}";
-
-                        // Comment
-                        int commentNameHeaderIndex = GetHeaderIndex(lines, "Comment");
-                        lines[commentNameHeaderIndex] = $"{FileRecordInfo.HEADER_MARKER}Comment{FileRecordInfo.INFO_SEPERATOR}{customComment}";
+                        SetHeaderEntry(lines, "Processor", customCpuInfo);
+                        SetHeaderEntry(lines, "GPU", customGpuInfo);
+                        SetHeaderEntry(lines, "System RAM", customRamInfo);
+                        SetHeaderEntry(lines, "Motherboard", customMainboardInfo);
+                        SetHeaderEntry(lines, "GameName", customGameName);
+                        SetHeaderEntry(lines, "Comment", customComment);
 
                         File.WriteAllLines(recordInfo.FullPath, lines);
                         InvalidateSessionCache(recordInfo.FullPath);
@@ -231,8 +213,7 @@ namespace CapFrameX.Data
                     info.Processor = customCpuInfo;
                     info.GPU = customGpuInfo;
                     info.SystemRam = customRamInfo;
-                    if (motherboardWritten)
-                        info.Motherboard = customMainboardInfo;
+                    info.Motherboard = customMainboardInfo;
                     info.GameName = customGameName;
                     info.Comment = customComment;
                     if (customResolution != null)
@@ -276,32 +257,19 @@ namespace CapFrameX.Data
             return null;
         }
 
-        private int GetHeaderIndex(string[] lines, string headerEntry)
-        {
-            int index = 0;
-            while (!lines[index].Contains(headerEntry))
-            {
-                index++;
-            }
-            return index;
-        }
-
         /// <summary>
-        /// Like <see cref="GetHeaderIndex(string[], string)"/>, but returns -1 for an entry the
-        /// header does not contain instead of running off the end of the file.
+        /// Replaces the value of a header entry. An entry the header lacks is added unless its value is empty.
         /// </summary>
-        private int FindHeaderIndex(string[] lines, string headerEntry)
+        private static void SetHeaderEntry(List<string> lines, string name, string value)
         {
-            for (int index = 0; index < lines.Length; index++)
-            {
-                if (!lines[index].StartsWith(FileRecordInfo.HEADER_MARKER))
-                    break;
+            int headerCount = lines.FindIndex(line => !line.Contains(FileRecordInfo.HEADER_MARKER));
+            int index = lines.FindIndex(0, headerCount, line => FileRecordInfo.SplitHeaderLine(line).Name == name);
+            string entry = $"{FileRecordInfo.HEADER_MARKER}{name}{FileRecordInfo.INFO_SEPERATOR}{value}";
 
-                if (lines[index].Contains(headerEntry))
-                    return index;
-            }
-
-            return -1;
+            if (index > -1)
+                lines[index] = entry;
+            else if (value.Length > 0)
+                lines.Insert(headerCount, entry);
         }
 
         /// <summary>The value of a capture file; an unknown status leaves it out.</summary>
