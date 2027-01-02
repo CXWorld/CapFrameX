@@ -69,6 +69,12 @@ internal static class MainboardSensorCatalog
                 if (TryResolveOnKnownBoard(superIO, input, out string name, out MainboardSensorOrigin origin))
                     resolved.Add((input, name, origin, origin == MainboardSensorOrigin.Board ? "table" : "input"));
             }
+
+            // The tables list the processor twice on some AM5 boards of ASUS, since the version of the BIOS decides which of the two
+            // inputs has it. The other one reads nothing.
+            bool IsProcessor(Input input, string name) => input.Type == SensorType.Temperature && name == "CPU";
+            if (resolved.Any(sensor => IsProcessor(sensor.Input, sensor.Name) && IsPlausible(superIO.Temperatures[sensor.Input.Index])))
+                resolved.RemoveAll(sensor => IsProcessor(sensor.Input, sensor.Name) && !IsPlausible(superIO.Temperatures[sensor.Input.Index]));
         }
         else
         {
@@ -214,7 +220,7 @@ internal static class MainboardSensorCatalog
     }
 
     /// <summary>
-    /// The inputs the tables list for a model, each once and with the voltages of <see cref="MainboardCorrections" />.
+    /// The inputs the tables list for a model, each once.
     /// </summary>
     internal static IReadOnlyList<Input> GetInputs(ISuperIO superIO, Manufacturer manufacturer, Model model, int chipIndex)
     {
@@ -232,15 +238,11 @@ internal static class MainboardSensorCatalog
             .Concat(fans.Where(fan => fan.Index < superIO.Fans.Length)
                 .Select(fan => new Input(SensorType.Fan, fan.Index, fan.Name, false, 0, 1, 0)))
             .Concat(voltages.Where(voltage => voltage.Index < superIO.Voltages.Length)
-                .Select(voltage => Correct(superIO.Chip, model, new Input(SensorType.Voltage, voltage.Index, voltage.Name, voltage.Hidden, voltage.Ri, voltage.Rf, voltage.Vf))))
+                .Select(voltage => new Input(SensorType.Voltage, voltage.Index, voltage.Name, voltage.Hidden, voltage.Ri, voltage.Rf, voltage.Vf)))
             .GroupBy(input => (input.Type, input.Index))
             .Select(group => group.First())
             .ToArray();
     }
-
-    private static Input Correct(Chip chip, Model model, Input voltage) => MainboardCorrections.Find(model, chip, voltage.Index) is { } correction
-        ? new Input(voltage.Type, voltage.Index, correction.Name, false, correction.Ri, correction.Rf, 0)
-        : voltage;
 
     private static bool TryResolveOnKnownBoard(ISuperIO superIO, Input input, out string name, out MainboardSensorOrigin origin)
     {
@@ -433,8 +435,8 @@ internal static class MainboardSensorCatalog
     // graphics unit at rest, stays: the choice of the user must not depend on it.
     private static bool IsNotMeasured(ISuperIO superIO, Input input) => input.Type == SensorType.Voltage && !superIO.IsVoltageMeasured(input.Index);
 
-    // Boards put a divider in front of these inputs or not; the tables have both. Of the 77 boards with these chips and a
-    // name for the core voltage 30 have one, with the factor 1.11 or 2, also boards with the same chip and socket as others
+    // Boards put a divider in front of these inputs or not; the tables have both. Of the 105 boards with these chips and a
+    // name for the core voltage 43 have one, with the factor 1.11 or 2, also boards with the same chip and socket as others
     // without. The processor usually reports its core voltage itself.
     private static bool HasDividerOfTheBoard(Chip chip, Input input) => IsNuvoton(chip) && !IsNct668X(chip) && MainboardSensorNames.Unify(input.Type, input.Name) is "CPU Termination" or "Vcore";
 

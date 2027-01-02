@@ -171,6 +171,45 @@ namespace CapFrameX.Test.Sensor.Mainboard
         }
 
         /// <summary>
+        /// LibreHardwareMonitor's pull request 2752: on this board the first channels are voltages, and it showed them as 73, 62 and 63 °C.
+        /// HWiNFO had 1.168, 4.980 and 12.096 V. A channel the firmware set to a thermistor is none of the voltages of the table.
+        /// </summary>
+        [TestMethod]
+        public void AnNct6686DHasVoltagesAmongItsFirstChannels()
+        {
+            var chip = CreateNct668X(0xD441)
+                .With(0x100, 61, 0, 38, 0, 29, 0, 0, 0, 73, 0, 62, 0, 63, 0, 0, 0, 44, 0, 70, 0)
+                .With(0x1A0, 0x42, 0x01, 0x0D, 0x00, 0x66, 0x67, 0x68, 0x00, 0x0E, 0x6A);
+
+            CreateBoard(new SimulatedSuperIoBoard(chip), "ASRock", "B850I Lightning WiFi");
+            ReadAll();
+
+            Assert.AreEqual(1.168f, Value(SensorType.Voltage, "Mainboard Vcore").Value, 0.001f);
+            Assert.AreEqual(4.980f, Value(SensorType.Voltage, "Mainboard +5V").Value, 0.001f);
+            Assert.AreEqual(12.096f, Value(SensorType.Voltage, "Mainboard +12V").Value, 0.001f);
+            Assert.AreEqual(1.120f, Value(SensorType.Voltage, "Mainboard VDD Misc").Value, 0.001f);
+            Assert.IsFalse(Sensors().Any(sensor => sensor.Name.Contains("SoC")), "Its channel has a thermistor here.");
+            Assert.AreEqual(38f, Value(SensorType.Temperature, "Mainboard System"));
+            Assert.IsFalse(Sensors().Any(sensor => sensor.SensorType == SensorType.Temperature && sensor.Value is 62 or 63 or 73));
+            Assert.IsEmpty(chip.Writes);
+        }
+
+        // Nobody knows the dividers there, but a voltage is no temperature either.
+        [TestMethod]
+        public void AVoltageChannelOfAnUnknownBoardIsNoTemperature()
+        {
+            var chip = CreateNct668X(0xD441)
+                .With(0x100, 61, 0, 38, 0, 29, 0, 0, 0, 73, 0, 62, 0)
+                .With(0x1A0, 0x42, 0x01, 0x0D, 0x00, 0x66, 0x67);
+
+            CreateBoard(new SimulatedSuperIoBoard(chip), "ASRock", "B650E Test WiFi");
+            ReadAll();
+
+            CollectionAssert.AreEquivalent(new float?[] { 61, 38, 29 }, Sensors().Where(sensor => sensor.SensorType == SensorType.Temperature).Select(sensor => sensor.Value).ToArray());
+            Assert.IsFalse(Sensors().Any(sensor => sensor.SensorType == SensorType.Voltage));
+        }
+
+        /// <summary>
         /// LibreHardwareMonitor's pull request 2749: these chips have entries without a register, which were read from register 0. It holds 3
         /// on real boards, so the third sensor (AUXTIN0) always showed 3 °C instead of its own value.
         /// </summary>

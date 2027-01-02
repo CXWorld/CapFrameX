@@ -57,7 +57,7 @@ Ryzen 7 9800X3D on 2027-01-02, register read under Linux:
 | all threads | 173 | 0.469 V | 1.110 V | 94 A |
 
 Its two P-states say the same without any load: 4.7 GHz has the code 201, 3.0 GHz 121. That is 1.25 and 0.85 V, or 0.29 and 0.79 V as SVI2. All
-cores ask for the same voltage at a time. The board's own "Vcore" agrees (`mainboard-sensors.md`, "Errors in the tables").
+cores ask for the same voltage at a time. The board's own "Vcore" agrees (`mainboard-sensors.md`, "Core voltage of ASUS' X670E boards").
 
 - **The ninth bit** (above 1.52 V) is not used: the upper half of 0xC0010293 read 0x40 or 0x80, never bit 32, and nobody says where it is. A
   core asking for more would read 1.28 V too low.

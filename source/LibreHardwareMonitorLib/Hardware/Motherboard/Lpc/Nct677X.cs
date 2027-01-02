@@ -27,6 +27,10 @@ internal class Nct677X : ISuperIO
     // NCT668X: the source each of the 32 monitoring channels is set to, one register per channel. Channel 0 is at 0x100.
     private const ushort NCT668X_MONITOR_CONFIG_REG = 0x1A0;
     private const int NCT668X_MONITOR_CHANNELS = 32;
+
+    // NCT6683D and NCT6686D: each of the first 16 channels is a temperature or a voltage. The voltages among them are the inputs from 14 on, as in the tables.
+    private const int NCT668X_MIXED_CHANNELS = 16;
+    private const int NCT668X_FIRST_MIXED_VOLTAGE = 14;
     // ReSharper restore InconsistentNaming
 
     // Chip identity
@@ -509,6 +513,13 @@ internal class Nct677X : ISuperIO
                 }
 
                 _monitorSources = ReadMonitorSources();
+
+                if (HasMixedChannels)
+                {
+                    _voltageRegisters = [.. _voltageRegisters, .. Enumerable.Range(0, NCT668X_MIXED_CHANNELS).Select(channel => (ushort)(0x100 + (2 * channel)))];
+                    Voltages = new float?[_voltageRegisters.Length];
+                }
+
                 break;
 
             case Chip.NCT6687DR:
@@ -744,7 +755,7 @@ internal class Nct677X : ISuperIO
                 case Chip.NCT6687DR:
                 case Chip.NCT6686D:
                 case Chip.NCT6683D:
-                    if (TryReadPair(ts.Register, out byte integer668X, out byte fractional668X))
+                    if (!IsMixedVoltage(ts.Register) && TryReadPair(ts.Register, out byte integer668X, out byte fractional668X))
                         Temperatures[i] = (sbyte)integer668X + 0.5f * (fractional668X >> 7);
 
                     break;
@@ -960,6 +971,17 @@ internal class Nct677X : ISuperIO
 
     private bool IsNct668X => Chip is Chip.NCT6683D or Chip.NCT6686D or Chip.NCT6687D or Chip.NCT6687DR;
 
+    private bool HasMixedChannels => Chip is Chip.NCT6683D or Chip.NCT6686D;
+
+    /// <summary>
+    /// Whether the firmware set one of the mixed channels to a voltage: to a supply of the chip or to one of its voltage inputs.
+    /// </summary>
+    private bool IsMixedVoltage(ushort register)
+    {
+        int channel = (register - 0x100) / 2;
+        return HasMixedChannels && channel < NCT668X_MIXED_CHANNELS && _monitorSources[channel] is >= 0x60 and <= 0x76;
+    }
+
     private byte[] ReadMonitorSources()
     {
         byte[] sources = new byte[NCT668X_MONITOR_CHANNELS];
@@ -981,12 +1003,16 @@ internal class Nct677X : ISuperIO
 
     /// <summary>
     /// LibreHardwareMonitor sets the last five channels of the NCT668X to the chip's own supplies before it reads them.
-    /// CapFrameX leaves the configuration of the firmware alone and reads such a channel only if it is set that way.
+    /// CapFrameX leaves the configuration of the firmware alone and reads such a channel only if it is set that way. A mixed
+    /// channel is a voltage only where the firmware made it one.
     /// </summary>
     private bool IsVoltageOfItsRegister(int index)
     {
         if (!IsNct668X || index < 9)
             return true;
+
+        if (index >= NCT668X_FIRST_MIXED_VOLTAGE)
+            return IsMixedVoltage(_voltageRegisters[index]);
 
         int channel = (_voltageRegisters[index] - 0x100) / 2;
         return channel < _monitorSources.Length && _monitorSources[channel] == index switch

@@ -107,13 +107,14 @@ Before the estimate comes what a user reported, see "Boards users reported".
 +5 V and +12 V of the power supply are the only voltages with a divider on the board that are estimated (owner, 2026-12-31):
 `EstimateSupply` takes name and divider when at least 10 boards of the maker have the input and 90 % agree, and the sensor is
 listed only if the value at the start is within 10 % of 5 or 12 V. A wrong divider shows there, which it does not for any other
-voltage. Of the makers with chips of Nuvoton only ASUS agrees: input 1 with the factor 5 on 40 of 40 boards, input 4 with 12 on
-39 of 40, and the value rejects the ROG Zenith II Extreme (7). ASRock has other dividers with almost every chipset, MSI too few
+voltage. Of the makers with chips of Nuvoton only ASUS agrees: input 1 with the factor 5 on 43 of 43 boards, input 4 with 12 on
+39 of 43 (2027-01-02; one more board with another factor and the 90 % are gone), and the value rejects the other four (7: ROG Zenith II
+Extreme, Maximus XI Formula and Hero, XII Formula). ASRock has other dividers with almost every chipset, MSI too few
 boards. Chips of other makers (ITE) are left out. Test: `TheVoltagesOfThePowerSupplyAreRight`.
 
 Unknown boards only list temperatures that read 1 to 110 °C at the start, and voltages with a divider inside the
 chip (3.3 V, standby, battery). "CPU Termination" and, on the chips of Nuvoton except the NCT668X, "Vcore" are left out there:
-the tables have both with and without a divider. Of the 77 boards of the tables with such a chip and a Vcore 30 have one (factor
+the tables have both with and without a divider. Of the 105 boards of the tables with such a chip and a Vcore 43 have one (factor
 1.11 or 2), and boards with the same chip and socket differ (TUF B760M-PLUS WIFI D4 and Z790 Dark Hero). Vcore was listed until
 2026-12-30 and was wrong on the first board somebody checked; the processor usually reports its core voltage itself. A voltage the chip is not set up to measure is no sensor (`ISuperIO.IsVoltageMeasured`; the battery
 monitor of an NCT6798D can be off). An input that only reads 0 at the start is one, as a fan or a graphics unit at rest:
@@ -122,14 +123,14 @@ firmware for MSI too: the tables have the NCT67xx layout for it, whose Vcore is 
 selecting its bank writes to it. So on ASUS a T_Sensor, water or VRM sensor of the controller needs an entry in the tables or
 in `MainboardAdditions`.
 
-`MainboardSensorEstimateTest` treats every known board as unknown. Share of right estimates on 2026-12-29:
+`MainboardSensorEstimateTest` treats every known board as unknown. Share of right estimates on 2027-01-02:
 
 | Maker, chips | Temperatures | Fans |
 |---|---|---|
 | Gigabyte, first chip | 98 % | 97 % |
 | Gigabyte, second chip | 94 % | 96 % |
-| ASUS, NCT679X | 95 % | 87 % |
-| ASRock, NCT679X | 97 % (30 estimates) | 87 % |
+| ASUS, NCT679X | 95 % | 92 % |
+| ASRock, NCT679X | 97 % (30 estimates) | 88 % |
 
 The log has every input at the start: value, pin, name and why (`Mainboard: …`). A user's log is enough to
 correct a name.
@@ -158,25 +159,15 @@ To find a divider, compare the values of HWiNFO with the steps of the chip (8 mV
 which have the value of every input, this gave one factor for each of his 15 inputs. The same value alone proves nothing: his
 "IVR VCCSA" (input 13) and our Vcore without its divider (input 0) both read 1.248 V, and he took one for the other.
 
-## Errors in the tables
+## Core voltage of ASUS' X670E boards
 
-`MainboardCorrections` holds voltages the tables have wrong, by board, chip and input, with the right name and divider. `GetInputs`
-applies them wherever the tables are read, so an estimate for another board counts the right value as well. An entry goes once the
-tables are right: `MainboardCorrectionsTest` fails then.
+Until 2026-12-31 the tables doubled Vcore (input 0) of the ROG STRIX X670E-A, -E and -F and had it without a divider on the ProArt X670E-CREATOR,
+each with the comment "This is wrong". It is 1.11 on all four, as on the ROG Crosshair:
 
-| Board (NCT6799D) | Input | Tables | Right | Known from |
-|---|---|---|---|---|
-| ROG STRIX X670E-E | 0, Vcore | × 2, "This is wrong" | × 1.11 | BIOS; input beside the processor, below |
-| ROG STRIX X670E-F | 0, Vcore | × 2, "This is wrong" | × 1.11 | BIOS; AIDA64 in upstream's issue 1720 shows 1.110 V, 125 steps of the chip (8 mV) times 1.11 and no step itself |
-| ROG STRIX X670E-A | 0, Vcore | × 2, "This is wrong" | × 1.11 | BIOS only |
-| ProArt X670E-CREATOR | 0, Vcore | × 1, "This is wrong" | × 1.11 | BIOS only |
-| ROG STRIX X670E-A, -E, -F | 9, "CPU Termination" | × 1, "This is wrong" | × 2, "Voltage Termination" | halved inside the chip (`scale_in_6798` of Linux' nct6775); on the -F 1.664 V, as input 3 (+3.3V) before its factor 2. It is 3.3 V and no voltage of the processor |
-
-"BIOS" is upstream's pull request 2746, merged on 2026-12-31: its author reads from ASUS' BIOS files which input is what and with which factor.
-
-**Without a divider is wrong, too**, although it looked right at first: on the X670E-E input 0 stays near the voltage the processor asks for
-(`amd-core-vid.md`). The current decides (Ryzen 7 9800X3D, 2027-01-02, input and request at the same moment, at idle the lowest of both,
-currents from a second run):
+- ASUS' BIOS says so. Upstream's pull request 2746 reads from the BIOS files which input is what and with which factor.
+- X670E-F: AIDA64 shows 1.110 V in upstream's issue 1720. That is no step of the chip (8 mV) but 125 of them times 1.11.
+- X670E-E with a Ryzen 7 9800X3D, 2027-01-02: input and request (`amd-core-vid.md`) at the same moment, at idle the lowest of both, currents from
+  a second run:
 
 | Load | Asked for | Input | × 1.11 | Above the request | Current |
 |---|---|---|---|---|---|
@@ -185,13 +176,12 @@ currents from a second run):
 | eight cores | 1.145 V | 1.104 V | 1.225 V | 0.08 V | 92 A |
 | all threads | 1.110 V | 1.072 V | 1.190 V | 0.08 V | 94 A |
 
-With 1.11 the board is above the request by about 0.9 mV per ampere, the loss on the way to the cores, and exact without a current. Without
-the divider it would be 0.04 V below at idle and 0.11 V with one core, more than with all of them, which no resistance does. Nobody has compared
-the value with HWiNFO on this board.
+**Without a divider is wrong, too**, although the input stays near the request: then the board would be 0.04 V below it at idle and 0.11 V
+with one core, more than with all of them, which no resistance does. With 1.11 it is above by about 0.9 mV per ampere, the loss on the way to the
+cores. So compare the current as well before you call an input right. Nobody has compared the value with HWiNFO on these boards.
 
-The pull request corrects 33 ASUS boards. The rest comes with the next import, until then the tables here have it wrong or not at all: Vcore ×
-1.11 on the ROG STRIX X870E-E, B760-I and Z790-E II, ProArt X870E and B760-CREATOR D4, ROG CROSSHAIR X870E HERO, ROG MAXIMUS XII FORMULA and Z690 FORMULA, HERO and EXTREME
-GLACIAL, Vcore × 2 on the TUF GAMING B550M-PLUS, and fan names.
+Input 9 of an NCT6799D is halved inside the chip (`scale_in_6798` of Linux' nct6775). On these boards it is the 3.3 V beside it and no voltage of
+the processor: "Voltage Termination", "CPU Termination" before. Test: `AsusX670EVoltageTest`, which an import has to get past.
 
 ## Temperature of the Intel chipset
 
@@ -214,8 +204,9 @@ formula. Test: `IntelChipsetTest`.
 
 ## Taking over new tables
 
-The tables are LibreHardwareMonitor's, revision **c511dc8** (2026-12-28), with the 884 Gigabyte boards its pull
-request 2718 read from their BIOSes. The author announced MSI next. `scripts/Update-MainboardTables.ps1 -Upstream
+The tables are LibreHardwareMonitor's, revision **7199651** (2027-01-02). 884 Gigabyte boards and 26 of Sapphire were read from their BIOSes, and
+so were most corrections of 78 boards of ASUS, ASRock and MSI that came with this revision (pull requests 2746 to 2748, 2751, 2753 and 2758): 19 of them
+had a voltage with a wrong factor. `scripts/Update-MainboardTables.ps1 -Upstream
 <checkout>` replaces `Identification.cs`, `Model.cs`, `Manufacturer.cs`, `MainboardSensorTables.cs` and
 `Lpc/EC/EmbeddedController.Boards.cs`; never edit those. It stops when upstream changed the code around the tables.
 Then run the tests in `CapFrameX.Test/Sensor/Mainboard` (`EveryBoardHasUniqueNumberedNames` prints all names) and
@@ -227,17 +218,18 @@ merge. CapFrameX writes to a chip only to reach its registers (configuration mod
 IT8883) and to start a hardware monitor that is switched off (NCT6701D, NCT668X). Upstream also sets five
 channels of the NCT668X to the chip's supplies; here such a channel is read only if the firmware set it so.
 
-Waiting upstream on 2027-01-02, revision 7199651; the script takes it over without a change:
+`Nct677X` has two changes since c511dc8:
 
-- **Merged, tables:** ASUS (2746, 33 boards), places of temperatures that moved (2747, ASUS and one MSI), MSI (2748, 16), ASRock (2751, 15),
-  Sapphire (2753 and 2758, 26 new boards). Seen through our catalog 78 known boards change, 15 of them with another factor besides those in
-  `MainboardCorrections`, which becomes unnecessary. "VTT" turns into "Voltage Termination". Six X870 and B850 boards list "CPU" twice, as
-  the ROG STRIX B850-I does already; which of the two has a value depends on the BIOS.
-- **Merged, chip:** 2752 reads voltages among the first 16 channels of an NCT6683D or NCT6686D as inputs 14 to 29. The script does not take it,
-  `Nct677X` is ours. Without it the B850I Lightning WiFi, Z790 Taichi and X870E Taichi miss the voltages the tables name there. The false
-  temperatures it removes upstream are no sensors here on unknown boards: their source is no temperature.
-- **Open:** 931 boards of ASUS (2745), 632 of MSI (2744), 607 of ASRock (2750), and 2749: on an NCT6791D, 6792D, 6793D and 6795D entries
-  without a register read 0x000, so one temperature, mostly AUXTIN0, shows a wrong value. `UpdateTemperatures` has the same fault.
+- **Voltages among the first channels** (pull request 2752). Each of the first 16 channels of an NCT6683D or NCT6686D is a temperature or a voltage,
+  as the firmware set its source (0x60 to 0x76 is a voltage). Those are the voltage inputs 14 to 29 and are not read as temperatures. Only three
+  boards of ASRock have names for them so far; on an unknown board they stay out, as their dividers are not known.
+- **Entries without a register** (pull request 2749, not merged upstream yet). On an NCT6791D, 6792D, 6793D and 6795D they were read from
+  0x000. It holds 3 on real boards, so AUXTIN0 always showed 3 °C. When upstream changes its request, compare.
+
+On some X870 and B850 boards the tables name the inputs 21 and 22 "CPU", as the version of the BIOS decides which one has the processor. The catalog
+drops the one without a value while the other has one.
+
+Open upstream on 2027-01-02: 931 boards of ASUS (2745), 632 of MSI (2744) and 607 of ASRock (2750), read from their BIOSes as well.
 
 Detection needs upstream's state of 2026-12-27 or later: before its pull request 2659, probing port 0x4E could hide
 the second ITE chip of Gigabyte's AM5 boards from every program until the next boot.
@@ -251,6 +243,7 @@ chipset, the fans and two sensors of the embedded controller agree. Everything e
 - `SimulatedSuperIoBoard`: chips by their registers behind 0x2E and 0x4E, with the bridge IT8883 and the banks of
   ITE (`MainboardChipsTest`: IT8689E, IT8792E, NCT6686D, NCT6687D, from the detection to the value).
 - `EmbeddedControllerTest`: the protocol of the ACPI controller, its banks and every board of the tables.
+- `MainboardChipsTest` has the older chips of Nuvoton through `SimulatedNct6798D` with their IDs: only their temperatures.
 - `MainboardAdditionsTest`: the reported boards with the values of their logs (`SimulatedNct6798D` with the ID 0x2A is an
   NCT6796D-R).
 
