@@ -96,6 +96,24 @@ namespace CapFrameX.Test.Data
         }
 
         [TestMethod]
+        public async Task CsvEdit_KeepsTheEntriesWhoseValuesNameOtherEntries()
+        {
+            var manager = CreateRecordManager();
+            string path = Path.Combine(_folder, "record.csv");
+            File.WriteAllLines(path, File.ReadAllLines(@"TestRecordFiles\CapFrameXFileWithHeader.csv")
+                .Select(line => line.StartsWith("//Processor=") ? "//Processor=CPU with GPU=off // OC" : line));
+            var record = await manager.GetFileRecordInfo(new FileInfo(path));
+            Assert.AreEqual("CPU with GPU=off // OC", record.ProcessorName);
+
+            manager.UpdateCustomData(record, record.ProcessorName, "GPU 2", "RAM 2", "Board 2", "Game 2", "after");
+
+            var reread = CreateRecordManager().LoadData(path);
+            Assert.AreEqual("CPU with GPU=off // OC", reread.Info.Processor);
+            Assert.AreEqual("GPU 2", reread.Info.GPU);
+            Assert.AreEqual("after", reread.Info.Comment);
+        }
+
+        [TestMethod]
         public async Task EditOfAFileChangedSinceItWasLoaded_LeavesThatSessionAlone()
         {
             var manager = CreateRecordManager();

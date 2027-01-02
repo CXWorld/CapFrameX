@@ -279,7 +279,7 @@ namespace CapFrameX.Data
         private int GetHeaderIndex(string[] lines, string headerEntry)
         {
             int index = 0;
-            while (!lines[index].Contains(headerEntry))
+            while (!IsHeaderLine(lines[index], headerEntry))
             {
                 index++;
             }
@@ -297,12 +297,17 @@ namespace CapFrameX.Data
                 if (!lines[index].StartsWith(FileRecordInfo.HEADER_MARKER))
                     break;
 
-                if (lines[index].Contains(headerEntry))
+                if (IsHeaderLine(lines[index], headerEntry))
                     return index;
             }
 
             return -1;
         }
+
+        // Compares the name of the entry only: a value can contain the name of another entry, such
+        // as a processor described as "... without GPU".
+        private static bool IsHeaderLine(string line, string headerEntry)
+            => line.StartsWith($"{FileRecordInfo.HEADER_MARKER}{headerEntry}{FileRecordInfo.INFO_SEPERATOR}", StringComparison.Ordinal);
 
         /// <summary>The value of a capture file; an unknown status leaves it out.</summary>
         internal static string DescribeResizableBar(EResizableBarStatus status)

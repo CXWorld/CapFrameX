@@ -352,8 +352,9 @@ namespace CapFrameX.Data
 			while (_lines[headerCount].Contains(HEADER_MARKER))
 			{
 				var currentLine = _lines[headerCount];
-				var currentLineWithoutMarker = currentLine.Replace(HEADER_MARKER, "");
-				var infoKeyValue = currentLineWithoutMarker.Split(INFO_SEPERATOR);
+				// Only the first marker and the first separator belong to the format; the value may hold both.
+				var currentLineWithoutMarker = currentLine.Substring(currentLine.IndexOf(HEADER_MARKER, StringComparison.Ordinal) + HEADER_MARKER.Length);
+				var infoKeyValue = currentLineWithoutMarker.Split(INFO_SEPERATOR, 2);
 				infoKeyValueDictionary.Add(infoKeyValue[0], infoKeyValue[1]);
 				headerCount++;
 			}
