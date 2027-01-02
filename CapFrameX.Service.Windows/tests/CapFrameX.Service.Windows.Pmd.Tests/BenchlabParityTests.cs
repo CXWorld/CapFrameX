@@ -16,7 +16,8 @@ namespace CapFrameX.Service.Windows.Pmd.Tests;
 /// The same readings of a BENCHLAB by both ways: through its maker's service, as Windows has it, and from its bytes, as Linux does. Both have to show the same.
 /// </summary>
 /// <remarks>
-/// The maker's service needs a device, so what it sends is made up here, with its names, their order and its sums. From there on everything is real: 1.9's
+/// The maker's service needs a device, so what it sends is made up here, with the names and sums the maker has published in benchlab-pytools (<c>CS_SHORT_NAME_MAP</c>
+/// of <c>core/datasource.py</c>) and benchlab-pycore. The source of the service itself is not public, and nothing here is taken from it. From there on everything is real: 1.9's
 /// protocol reads it, and the meter of Windows makes lines and powers of it.
 /// </remarks>
 public sealed class BenchlabParityTests

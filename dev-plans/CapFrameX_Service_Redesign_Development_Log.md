@@ -7704,6 +7704,8 @@ The README still describes 1.9's server.
 **How it works.**
 - *What a device says over a serial port is shared now.* The Powenetics meter moved to `CapFrameX.Service.Pmd` from the Windows folder, and each service hands in its ports. Windows behaves as before.
 - *The BENCHLAB is asked directly on Linux*, since its maker's service is a program for Windows. The code is ported from the maker's Python library (benchlab-pycore, MIT, commit `d9a672a0`); the notice lies beside both services.
+- *What of BENCHLAB may be in this repository.* The source of BENCHLAB's service is private, and nothing of it belongs here; the finished program does, as in `benchlab-service`. Its Python libraries benchlab-pycore and benchlab-pytools are public under the MIT
+  license (looked up without signing in on 2027-01-02). Code for a BENCHLAB is written from those two.
 - *The serial port* is a stream over the kernel's calls. The speed is set with `termios2`: glibc 2.42 changed what its own functions take.
 - *Ports* are listed by their name in `/dev/serial/by-id`, and only those on USB. `power.port` may have 255 characters for that.
 
