@@ -23,10 +23,10 @@ interface PowerService {
 /** A gentle wobble, the same on every run, so the pictures can be compared. */
 const wave = (seed: number, index: number) => Math.sin(index * 0.21 + seed) * 6 + Math.sin(index * 0.047 + seed * 2) * 11;
 
-async function stubPower(page: Page, theme: 'dark' | 'light' = 'dark'): Promise<PowerService> {
+async function stubPower(page: Page, theme: 'dark' | 'light' = 'dark', meters: typeof METERS = METERS): Promise<PowerService> {
   const settings = await answerSettingsSections(page, { theme });
   const service: PowerService = { settings, starts: [], stops: 0, readings: 0, refuse: null };
-  let status: Record<string, unknown> = { state: 'off', meters: METERS };
+  let status: Record<string, unknown> = { state: 'off', meters };
   const json = (body: unknown, code = 200) => ({ status: code, contentType: 'application/json', body: JSON.stringify(body) });
 
   await answerCapabilities(page, [
@@ -43,13 +43,13 @@ async function stubPower(page: Page, theme: 'dark' | 'light' = 'dark'): Promise<
     }
 
     const { meter, port } = route.request().postDataJSON() as { meter: string; port: string | null };
-    status = { state: 'measuring', meter, port, sampleMs: 1, deviceRate: port ? 979 : null, lost: port ? 0 : null, meters: METERS };
+    status = { state: 'measuring', meter, port, sampleMs: 1, deviceRate: port ? 979 : null, lost: port ? 0 : null, meters };
 
     return route.fulfill(json(status));
   });
   await page.route('**/api/power/stop', (route) => {
     service.stops++;
-    status = { state: 'off', meters: METERS };
+    status = { state: 'off', meters };
 
     return route.fulfill(json(status));
   });
@@ -92,6 +92,25 @@ async function picture(page: Page, testInfo: TestInfo, name: string): Promise<vo
 }
 
 test.describe('the power view', () => {
+  for (const look of LOOKS.slice(1)) {
+    test(`the long name of a port on Linux fits (${nameOf(look)})`, async ({ page }, testInfo) => {
+      const ports = ['usb-FTDI_FT232R_USB_UART_A50285BI-if00-port0', 'usb-Silicon_Labs_CP2102N_USB_to_UART_Bridge_Controller_9a8e5f3c2d1b0a49-if00-port0'];
+
+      await page.setViewportSize(NARROW);
+      await stubService(page, stubOptionsOf(look));
+      await stubPower(page, look.theme, [{ ...METERS[0], ports }, METERS[1]]);
+      await page.goto('/pmd');
+
+      const choice = page.locator('cx-power-view').getByRole('combobox', { name: /port/i });
+
+      await choice.selectOption(ports[1]);
+      await expect(choice).toHaveValue(ports[1]);
+      expect((await choice.boundingBox())!.width).toBeLessThanOrEqual(360);
+      await expectNoSidewaysScroll(page);
+      await picture(page, testInfo, 'pmd-linux-port');
+    });
+  }
+
   test('a device is chosen, started, read and stopped', async ({ page }, testInfo) => {
     await page.setViewportSize({ width: 1280, height: 900 });
     await stubService(page, stubOptionsOf(LOOKS[0]));
