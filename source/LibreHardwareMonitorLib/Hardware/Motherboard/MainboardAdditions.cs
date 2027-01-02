@@ -91,6 +91,22 @@ internal static class MainboardAdditions
                 new(SensorType.Voltage, 11, "CPU L2", 1),
                 new(SensorType.Voltage, 13, "CPU System Agent", 1),
                 new(SensorType.Voltage, 14, "CPU Input Auxiliary", 1)
+            ]),
+
+        // Issue 541, a board of MAXSUN. VDD2 is what he asked for, and only AIDA64 showed it. The inputs follow from his log of
+        // 2027-01-01 beside AIDA64: each is the only one that gives its value without a divider. The two fans follow from
+        // their speeds. The core voltage (input 0) is left out, as its divider is not known.
+        new("MS Terminator B760M GKD5",
+            false,
+            Model.Unknown,
+            [],
+            [],
+            [
+                new(SensorType.Fan, 0, "Chassis Fan #1"),
+                new(SensorType.Fan, 1, "CPU Fan"),
+                new(SensorType.Voltage, 1, "CPU Input Auxiliary"),
+                new(SensorType.Voltage, 4, "CPU VDD2"),
+                new(SensorType.Voltage, 12, "PCH")
             ])
     ];
 

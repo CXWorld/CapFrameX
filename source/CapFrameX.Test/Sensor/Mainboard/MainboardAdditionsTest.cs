@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Linq;
 using LibreHardwareMonitor.Hardware;
 using LibreHardwareMonitor.Hardware.Motherboard;
@@ -16,6 +17,7 @@ namespace CapFrameX.Test.Sensor.Mainboard
         private const string Asus = "ASUSTeK COMPUTER INC.";
         private const string ApexEncore = "ROG MAXIMUS Z790 APEX ENCORE";
         private const string StrixD4 = "ROG STRIX Z790-A GAMING WIFI D4";
+        private const string Maxsun = "MS Terminator B760M GKD5";
 
         [TestMethod]
         public void EveryEntryIsNeededAndPointsToSensorsThatExist()
@@ -161,6 +163,54 @@ namespace CapFrameX.Test.Sensor.Mainboard
             // Nothing is connected to these headers, so nobody could compare them.
             Assert.IsTrue(sensors.ContainsKey((SensorType.Fan, "Mainboard Chassis Fan #1 (est.)")));
             Assert.IsTrue(sensors.ContainsKey((SensorType.Fan, "Mainboard AIO Pump (est.)")));
+        }
+
+        /// <summary>
+        /// The inputs of his log of 2027-01-01 and what AIDA64 showed on the board: CPU auxiliary 1.800 V, +3.3 V standby
+        /// 3.360 V, PCH 1.056 V, VDD2 1.408 V, processor 959 RPM, chassis 1062 RPM. Nobody has compared them in CapFrameX yet.
+        /// </summary>
+        [TestMethod]
+        public void TheMaxsunB760MShowsVdd2AsAida64Does()
+        {
+            var sensors = ReadMaxsun(Maxsun);
+
+            foreach (var (name, volts) in new[]
+            {
+                ("CPU VDD2 (est.)", 1.408f), ("CPU Input Auxiliary (est.)", 1.800f), ("PCH (est.)", 1.056f),
+                ("AVCC", 3.376f), ("+3.3V", 3.296f), ("+3V Standby", 3.360f)
+            })
+                Assert.AreEqual(volts, sensors[(SensorType.Voltage, "Mainboard " + name)].Value, 0.001f, name);
+            Assert.AreEqual(6, sensors.Keys.Count(key => key.SensorType == SensorType.Voltage), "The divider of the core voltage is not known, and the monitor of the battery is off.");
+
+            Assert.AreEqual(1070f, sensors[(SensorType.Fan, "Mainboard Chassis Fan #1 (est.)")].Value, 2f);
+            Assert.AreEqual(1003f, sensors[(SensorType.Fan, "Mainboard CPU Fan (est.)")].Value, 2f);
+
+            CollectionAssert.AreEquivalent(new[] { "Mainboard CPU", "Mainboard CPU Socket (est.)", "Mainboard AUXTIN3" },
+                sensors.Keys.Where(key => key.SensorType == SensorType.Temperature).Select(key => key.Name).ToArray(), "SYSTIN is open.");
+        }
+
+        // VDD2 is at another input elsewhere, as on the Apex Encore.
+        [TestMethod]
+        [DataRow("MS Terminator B760M D4")]
+        [DataRow("MS Terminator Z790M GKD5")]
+        public void AnotherBoardOfMaxsunHasNoVdd2(string product)
+        {
+            Assert.IsFalse(ReadMaxsun(product).Keys.Any(key => key.Name.Contains("VDD2") || key.Name.Contains("Auxiliary")));
+        }
+
+        private static Dictionary<(SensorType SensorType, string Name), float?> ReadMaxsun(string product)
+        {
+            var chip = new SimulatedNct6798D(0x2A)
+                .Temperature(0x073, 0x100, 16, 38).Temperature(0x075, 0x200, 2, 36).Temperature(0x077, 0x300, 1, 120).Temperature(0x4A0, 0xB00, 6, 35)
+                .Fan(0, 1070).Fan(1, 1003).Fan(2, 0).Fan(3, 0).Fan(4, 0).Fan(5, 0).Fan(6, 0)
+                .Voltage(0, 0.6241).Voltage(1, 1.8001).Voltage(2, 1.6881).Voltage(3, 1.6481).Voltage(4, 1.4081).Voltage(5, 0.1521)
+                .Voltage(6, 0.1281).Voltage(7, 1.6801).Voltage(9, 0.5281).Voltage(10, 0.0721).Voltage(11, 0.0561).Voltage(12, 1.0561)
+                .Voltage(13, 0.1441).Voltage(14, 0.8241).Voltage(15, 0.1361);
+            var board = MainboardSensorDemandTest.CreateBoard(chip, null, "MAXSUN", product);
+            foreach (var hardware in board.SubHardware)
+                hardware.Update();
+
+            return board.SubHardware.SelectMany(hardware => hardware.Sensors).ToDictionary(sensor => (sensor.SensorType, sensor.Name), sensor => sensor.Value);
         }
 
         // Its registers are not known, and reading them writes to the controller.

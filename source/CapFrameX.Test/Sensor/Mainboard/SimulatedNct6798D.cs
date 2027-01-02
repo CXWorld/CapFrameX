@@ -15,7 +15,8 @@ namespace CapFrameX.Test.Sensor.Mainboard
         private readonly State _state;
         private bool _isFirstSlot = true;
 
-        public SimulatedNct6798D() : this(new State()) { }
+        /// <param name="revision">The low byte of the chip ID: 0x2A is an NCT6796D-R, with the same registers for what is simulated here.</param>
+        public SimulatedNct6798D(byte revision = 0x2B) : this(new State { Revision = revision }) { }
 
         private SimulatedNct6798D(State state) => _state = state;
 
@@ -91,7 +92,7 @@ namespace CapFrameX.Test.Sensor.Mainboard
             if (!_isFirstSlot)
                 return 0xFF;
 
-            return register switch { 0x20 => 0xD4, 0x21 => 0x2B, 0x60 => BaseAddress >> 8, 0x61 => BaseAddress & 0xFF, _ => 0 };
+            return register switch { 0x20 => 0xD4, 0x21 => _state.Revision, 0x60 => BaseAddress >> 8, 0x61 => BaseAddress & 0xFF, _ => 0 };
         }
 
         public ushort ReadWord(byte register) => (ushort)((ReadByte(register) << 8) | ReadByte((byte)(register + 1)));
@@ -132,6 +133,7 @@ namespace CapFrameX.Test.Sensor.Mainboard
             public int Accesses;
             public byte Bank;
             public byte Index;
+            public byte Revision;
             public readonly HashSet<int> Reads = new();
             public readonly List<(int, byte)> Writes = new();
             // Nuvoton's vendor ID, in two banks.
