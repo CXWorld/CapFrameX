@@ -7501,6 +7501,29 @@ No difference beyond what single runs have among themselves. The service took 1.
 
 **Known gaps.** The voltages were not seen in 2.0 on a processor that has them. The input and overlay window tests were left out.
 
+## 2027-01-02 - The memory of the Windows service with the new settings
+
+**Scope.** What the entry of 2027-01-01 on the service's memory left open. Measured only, no code changed.
+
+**How.** On the notebook (Core Ultra X7 358H, Intel Arc B390, 60 Hz, on battery), with administrator rights. Two copies of one build, which differ in `runtimeconfig.json` alone: as before `4a8b48ee` (server collector, nothing else) and as now. Old, new, new, old, 100 s each: the overlay in the window above vkcube, three captures, six designs, then 30 s in which a list of readings is open, then 20 s with the collector's events.
+
+| Mean of two runs | Before | Now |
+|---|---|---|
+| after captures and designs, 30 s later: working set | 449 MB | 394 MB |
+| of it private | 285 MB | 241 MB |
+| committed | 374 MB | 315 MB |
+| threads | 71 and 77 | 51 |
+| processor time until then | 10.1 and 9.4 s | 7.6 and 8.0 s |
+| collections in the 20 s, longest pause | none | 5, 3.8 and 4.7 ms |
+| pauses in 10 s, together | 0 to 9 ms | 3 to 16 ms |
+| longest gap of the drawing thread, at a period of 100 ms | 100 to 101 ms, 133 once after the start | 100 to 102 ms |
+
+**So the settings stay.** The collector works more often and the drawing thread does not notice: no stall and no slow tick in either mode. The 61 and 65 ms of December 22 are most likely sums over the 23 s of a run, as the loop adds pauses up, and not single pauses as the entry of 2027-01-01 reads them; the raw numbers are gone.
+
+**Does it grow?** No. With 252 changes of the design in 75 s the private part went up and down between 242 and 289 MB and was 263 in the end, as after the first 36. Without an overlay it falls to some 205 MB, and not to the 109 to 132 of one design alone.
+
+**Known gaps.** Windows takes 180 MB more than Linux on the desktop PC (213 MB), and the objects of the service are only 28 MB of it. What the rest is was not looked into; the window above the game draws in the service on Windows, and on Linux nothing does. Not measured: with the overlay in the game, in a real game, on a PC with a graphics card of its own. In portable mode, too, the overlay's core writes its report on the display (`OsdDiag.txt`) into the profile.
+
 ## Documentation Rules For Future Steps
 
 For every meaningful backend/frontend migration step, update this log with:
