@@ -227,9 +227,17 @@ merge. CapFrameX writes to a chip only to reach its registers (configuration mod
 IT8883) and to start a hardware monitor that is switched off (NCT6701D, NCT668X). Upstream also sets five
 channels of the NCT668X to the chip's supplies; here such a channel is read only if the firmware set it so.
 
-Waiting upstream on 2027-01-02: merged since our revision are corrections of 33 ASUS (2746) and 15 ASRock boards (2751) and 21 boards of
-Sapphire (2753); open are 931 boards of ASUS (2745) and 632 of MSI (2744). 2746 renames "VTT" to "Voltage Termination" and makes
-`MainboardCorrections` unnecessary.
+Waiting upstream on 2027-01-02, revision 7199651; the script takes it over without a change:
+
+- **Merged, tables:** ASUS (2746, 33 boards), places of temperatures that moved (2747, ASUS and one MSI), MSI (2748, 16), ASRock (2751, 15),
+  Sapphire (2753 and 2758, 26 new boards). Seen through our catalog 78 known boards change, 15 of them with another factor besides those in
+  `MainboardCorrections`, which becomes unnecessary. "VTT" turns into "Voltage Termination". Six X870 and B850 boards list "CPU" twice, as
+  the ROG STRIX B850-I does already; which of the two has a value depends on the BIOS.
+- **Merged, chip:** 2752 reads voltages among the first 16 channels of an NCT6683D or NCT6686D as inputs 14 to 29. The script does not take it,
+  `Nct677X` is ours. Without it the B850I Lightning WiFi, Z790 Taichi and X870E Taichi miss the voltages the tables name there. The false
+  temperatures it removes upstream are no sensors here on unknown boards: their source is no temperature.
+- **Open:** 931 boards of ASUS (2745), 632 of MSI (2744), 607 of ASRock (2750), and 2749: on an NCT6791D, 6792D, 6793D and 6795D entries
+  without a register read 0x000, so one temperature, mostly AUXTIN0, shows a wrong value. `UpdateTemperatures` has the same fault.
 
 Detection needs upstream's state of 2026-12-27 or later: before its pull request 2659, probing port 0x4E could hide
 the second ITE chip of Gigabyte's AM5 boards from every program until the next boot.
