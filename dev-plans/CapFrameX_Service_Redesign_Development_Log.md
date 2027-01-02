@@ -7524,6 +7524,28 @@ No difference beyond what single runs have among themselves. The service took 1.
 
 **Known gaps.** Windows takes 180 MB more than Linux on the desktop PC (213 MB), and the objects of the service are only 28 MB of it. What the rest is was not looked into; the window above the game draws in the service on Windows, and on Linux nothing does. Not measured: with the overlay in the game, in a real game, on a PC with a graphics card of its own. In portable mode, too, the overlay's core writes its report on the display (`OsdDiag.txt`) into the profile.
 
+## 2027-01-02 - Why the Windows service takes more memory than the one on Linux
+
+**Scope.** The gap of the entry before: 394 MB against 213. Every region of the service's address space by kind, after each step, with administrator rights on the notebook (Core Ultra X7 358H, Intel Arc B390). No code of this repository changed.
+
+**Found.** The service itself is as small as on Linux. The rest belongs to the window above the game, which the service draws itself; in the game the game draws.
+
+| Resident, MB | Overlay in the game (Vulkan layer) | Window above the game |
+|---|---|---|
+| started | 104 | 109 |
+| a game and a list of readings | 155 | 155 |
+| the first design | 173 | 242 |
+| after seven designs, the first again | 199 | 365 |
+| overlay off | 195 | 323 |
+
+- *One design in the window* costs 87 MB more than none: 26 of graphics memory, 21 of the graphics driver's program files, the rest in heaps.
+- *Each design with pictures* adds to that, 97 MB of graphics memory and 62 in native heaps in the end. The renderer of the OSD core keeps the pictures of all designs until 64 MB are full, as pixels, as a bitmap and as a copy in place. That is why the memory rises with the first designs and then stays.
+- *With the overlay off* the driver has given back what it counts (0 MB), but its blocks of 16 to 30 MB stay in the process.
+
+**What can be saved.** Tried, not taken over. Dropping the pictures of designs that are gone: 365 to 319 MB in the service (branch `claude/image-cache` of CapFrameX.OSD). Asking the driver for its buffers afterwards (`IDXGIDevice3::Trim`) helps as well: in a small program that draws the pictures of six designs over and over, 214 MB as it is, 184 with the first and 159 with both; back at one design 189, 157 and 158. One run each.
+
+**Known gaps.** One PC with Intel graphics; how NVIDIA's and AMD's drivers keep their blocks is not known. What the in-game renderer keeps in the game was not measured, which has the same cache.
+
 ## Documentation Rules For Future Steps
 
 For every meaningful backend/frontend migration step, update this log with:
